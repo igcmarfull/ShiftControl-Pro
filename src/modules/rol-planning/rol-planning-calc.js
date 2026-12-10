@@ -368,27 +368,35 @@ function motor(ctx){
     return '';
   }
   // ¿quedan manos para el resto de la semana si w toma ahora un turno extra?
+  // ¿quedan manos para el resto de la semana si w toma ahora un turno extra?
+  function puedeDomingo(x,kDom){
+    if(AUS[x*D+kDom])return false;
+    if(W[x].exento)return true;
+    const mi=ctx.mesIdx[kDom],a=anioIdx[x*D+kDom];
+    if(st.domMes[x*ctx.nMeses+mi]+1>ctx.domMesTot[mi]-2)return false;
+    if(a>=0){const an=W[x].anios[a],idx=an.doms.indexOf(days[kDom].n)+1;if(st.domAnio[x*NA+a]+1>Math.min(an.cupo,Math.ceil(an.cupo*idx/an.doms.length)+1))return false}
+    if(days[kDom].irr&&irrHist[x*D+kDom]===1)return false;
+    return true;
+  }
   function reservaOk(w,k){
     const ks=semana(k).filter(kk=>kk>k&&kk<=kFin);
     if(!ks.length)return true;
     let dem=0;ks.forEach(kk=>{dem+=req[kk*3]+req[kk*3+1]+req[kk*3+2]});
-    let cap=0,dom=0;
+    let cap=0,dom=0,wAntes=false,wDespues=false;
     const kDom=ks.find(kk=>days[kk].wd===6);
     for(let x=0;x<NW;x++){
-      let resto=tope(x,k)-usadoSemana(x,k)-(x===w?450:0);
+      const resto=tope(x,k)-usadoSemana(x,k);
       const libres=ks.filter(kk=>!AUS[x*D+kk]).length;
-      const n=Math.max(0,Math.min(Math.floor(resto/450),libres));
+      const n=Math.max(0,Math.min(Math.floor((resto-(x===w?450:0))/450),libres));
       cap+=n;
-      if(kDom!==undefined&&n>0&&!AUS[x*D+kDom]&&!W[x].exento){
-        const mi=ctx.mesIdx[kDom],a=anioIdx[x*D+kDom];
-        let okD=st.domMes[x*ctx.nMeses+mi]+1<=ctx.domMesTot[mi]-2;
-        if(okD&&a>=0){const an=W[x].anios[a],idx=an.doms.indexOf(days[kDom].n)+1;okD=st.domAnio[x*NA+a]+1<=Math.min(an.cupo,Math.ceil(an.cupo*idx/an.doms.length)+1)}
-        if(okD&&(st.irrSinHist&&days[kDom].irr&&irrHist[x*D+kDom]===1))okD=false;
-        if(okD)dom++;
-      }else if(kDom!==undefined&&n>0&&W[x].exento)dom++;
+      if(kDom===undefined)continue;
+      const okD=puedeDomingo(x,kDom);
+      if(x===w){wAntes=okD&&resto>=900;wDespues=okD&&n>0}
+      if(okD&&n>0)dom++;
     }
     if(cap<dem+2)return false;
-    if(kDom!==undefined){
+    // el turno extra solo se niega si le quita a w el domingo y sin w no alcanza para el domingo
+    if(kDom!==undefined&&wAntes&&!wDespues){
       const necesita=req[kDom*3]+req[kDom*3+1]+Math.max(req[(kDom-1)*3+2],req[kDom*3+2]);
       if(dom<necesita+1)return false;
     }
@@ -432,9 +440,12 @@ function motor(ctx){
     return x;
   }
   function planDia(k,rand,op,motivos,nivel,huecos){
-    const hoy=new Uint8Array(NW),cuenta=[0,0,0,0];
-    for(const c of [3,1,2]){
-      while(cuenta[c]<req[k*3+c-1]){
+    const hoy=new Uint8Array(NW),cuenta=[0,0,0,0],cerrado=[0,0,0,0];
+    for(let ronda=0;ronda<12;ronda++){
+      let alguno=false;
+      for(const c of [3,1,2]){
+        if(cerrado[c]||cuenta[c]>=req[k*3+c-1])continue;
+        alguno=true;
         let mejor=-1,mc=Infinity;
         for(const relajar of [false,true]){
           for(let w=0;w<NW;w++){
@@ -449,10 +460,11 @@ function motor(ctx){
         if(mejor<0){
           if(!huecos)return {fecha:days[k].iso,turno:NAME[c]};
           huecos.push({fecha:days[k].iso,turno:NAME[c],faltan:req[k*3+c-1]-cuenta[c]});   // nadie puede sin romper una regla
-          break;
+          cerrado[c]=1;continue;
         }
         aplicar(mejor,k,c);hoy[mejor]=1;cuenta[c]++;
       }
+      if(!alguno)break;
     }
     if(nivel>=3)return null;                     // semana difícil: solo la dotación mínima
     const orden=[...Array(NW).keys()].sort(()=>rand()-0.5);
@@ -471,7 +483,7 @@ function motor(ctx){
       if(!reservaOk(w,k))continue;
       let mejor=0,mc=Infinity;
       for(const c of [1,2,3]){
-        if(cuenta[c]>=4)continue;
+        if(cuenta[c]>=Math.max(4,req[k*3+c-1]+2))continue;
         // festivos: solo la dotación mínima; domingos: solo quien va adelantado en su cupo anual
         if(J[k*3+c-1].efe.some(([kk])=>!st.P[o+kk]&&(days[kk].wd===6?!holguraDomingo(w,kk):days[kk].fer)))continue;
         if(impedimento(w,k,c,false))continue;
@@ -503,7 +515,7 @@ function intento(ctx,rand,op){
       for(let r=0;r<=op.reintentos;r++){
         st=r?clonar(ini):st;m.set(st);
         const h=[];
-        for(const k of b)m.planDia(k,rand,op,motivos,r>=2?3:0,h);
+        for(const k of b)m.planDia(k,rand,op,motivos,0,h);
         if(!mejorH||h.length<mejorH.length){mejorSt=st;mejorH=h}
         if(!h.length)break;
       }
@@ -751,7 +763,7 @@ function crearGenerador(input,opts={}){
           if(!mejor||r.puntaje<mejor.puntaje)mejor=r;
         }else{
           const rand=rng(semilla+99991+hechosH*7919);
-          const r=intento(ctx,rand,{ruido:hechosH===0?0:40+hechosH*3,umbralRelleno:120,reintentos:4,huecos:true});
+          const r=intento(ctx,rand,{ruido:hechosH===0?0:40+hechosH*3,umbralRelleno:hechosH%2?220:160,reintentos:4,huecos:true});
           hechosH++;
           if(!mejorH||r.puntaje<mejorH.puntaje)mejorH=r;
         }
