@@ -1,0 +1,767 @@
+(function(){
+'use strict';
+
+/* Centro de Control de Efectivo (Finanzas → Control de efectivo, solo administrador).
+   Datos en Supabase (tablas cash_*), escritos solo con las funciones del servidor; cálculo en cash-calc.js;
+   lectura de archivos en cash-import.js; gráficos en cash-charts.js. Muestra solo datos importados: sin datos,
+   cada bloque dice «Sin información». Los registros antiguos de «Depósitos y arqueo» siguen abajo, solo lectura. */
+
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const C=()=>window.CashCalc,I=()=>window.CashImport,G=()=>window.CashCharts;
+const money=n=>(n<0?'-$':'$')+Math.abs(Math.round(Number(n)||0)).toLocaleString('es-CL');
+const toast=t=>{if(typeof window.showToast==='function')window.showToast(t)};
+const client=()=>window.ShiftControlAuth?.getClient?.();
+const companyId=()=>window.AuthContext?.get?.()?.companyId||null;
+const userName=()=>window.AuthContext?.get?.()?.displayName||'Administración';
+const isAdmin=()=>window.ShiftControlPermissions?.getRole?.()==='ADMIN';
+const pad=n=>String(n).padStart(2,'0');
+const dmy=iso=>iso?String(iso).slice(0,10).split('-').reverse().join('-'):'—';
+const hm=ts=>ts?String(ts).slice(11,16):'';
+const MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const SHEETJS_URL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const MAX_BYTES=8*1024*1024;
+const KIND_LABEL={trabajadora:'Trabajadora',custodia:'Transferencia de custodia',otro:'No es venta de isla',sin_atribuir:'Sin atribuir'};
+const ENV_LABEL={recibido:'Recibido',verificado:'Verificado',observado:'Observado',anulado:'Anulado'};
+const MESSAGES={forbidden:'Solo el administrador puede hacer esto.',day_closed:'La jornada está cerrada. Reábrela con un motivo para cambiarla.'};
+
+function nowLocal(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`}
+const todayOp=()=>C().operationalDateOf(nowLocal());
+
+const S={status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false};
+
+/* ------------------------------------------------------------------ servidor */
+function toError(error){
+  const raw=String(error?.message||'');
+  if(raw.startsWith('inv:')){const code=raw.slice(4);const e=new Error(error.hint||MESSAGES[code]||'No se pudo completar la operación.');e.code=code;return e}
+  if(['PGRST202','PGRST205','42P01','42883'].includes(error?.code)){const e=new Error('El control de efectivo todavía no está habilitado en el servidor.');e.code='unavailable';return e}
+  if(/Failed to fetch|NetworkError|Load failed/i.test(raw)||navigator.onLine===false){const e=new Error('Sin conexión. Revisa tu internet e inténtalo de nuevo.');e.code='network';return e}
+  return error instanceof Error?error:new Error('No se pudo completar la operación.');
+}
+async function rpc(name,args){
+  let r;try{r=await client().rpc(name,args)}catch(e){throw toError(e)}
+  if(r.error)throw toError(r.error);
+  return r.data;
+}
+async function q(builder){const r=await builder;if(r.error)throw toError(r.error);return r.data||[]}
+
+/* ------------------------------------------------------------------ período */
+function range(mode=S.mode,date=S.date){
+  if(mode==='day')return {from:date,to:date};
+  if(mode==='week'){const n=C().dayNum(date),dow=(new Date(n*864e5).getUTCDay()+6)%7;return {from:C().isoOf(n-dow),to:C().isoOf(n-dow+6)}}
+  const y=+date.slice(0,4),m=+date.slice(5,7),last=new Date(Date.UTC(y,m,0)).getUTCDate();
+  return {from:`${date.slice(0,7)}-01`,to:`${date.slice(0,7)}-${pad(last)}`};
+}
+function prevRange(r){const len=C().dayNum(r.to)-C().dayNum(r.from)+1;return {from:C().addDays(r.from,-len),to:C().addDays(r.from,-1)}}
+const monthRange=()=>range('month',S.date);
+function periodLabel(){
+  const r=range();
+  if(S.mode==='day')return `Jornada del ${dmy(r.from)}`;
+  if(S.mode==='week')return `Semana del ${dmy(r.from)} al ${dmy(r.to)}`;
+  return `${MONTHS[+S.date.slice(5,7)-1]} ${S.date.slice(0,4)}`.replace(/^./,c=>c.toUpperCase());
+}
+function shiftPeriod(k){
+  if(S.mode==='day')S.date=C().addDays(S.date,k);
+  else if(S.mode==='week')S.date=C().addDays(S.date,7*k);
+  else{const y=+S.date.slice(0,4),m=+S.date.slice(5,7)-1+k,d=new Date(Date.UTC(y,m,1));S.date=`${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-01`}
+  load();
+}
+
+/* ------------------------------------------------------------------ personas */
+const employees=()=>(window.state?.employees||[]).filter(e=>e&&e.id);
+const activeEmployees=()=>employees().filter(e=>e.active!==false).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));
+function nameOf(id){
+  if(!id)return 'Sin identificar';
+  if(id==='@custodia')return 'Administración (custodia)';
+  if(id==='@otro')return 'No es venta de isla';
+  return employees().find(e=>e.id===id)?.name||`Trabajadora ${id}`;
+}
+const people=()=>employees().map(e=>({id:e.id,name:e.name,rut:e.rut}));
+const planned=id=>C().plannedShifts(window.state?.plans||[],id);
+function aliases(){return (S.data?.aliases||[]).filter(a=>a.active).map(a=>({source:a.source,key:a.key,employeeId:a.employee_id}))}
+
+/* ------------------------------------------------------------------ carga */
+async function load(){
+  const company=companyId();
+  if(!company||!client()||!window.CashCalc){S.status='idle';render();return}
+  S.loading=true;S.message='';render();
+  const r=range(),p=prevRange(r),m=monthRange();
+  const from=[p.from,m.from].sort()[0],to=[r.to,m.to].sort().pop();
+  const db=client(),eq=t=>db.from(t).select('*').eq('company_id',company);
+  try{
+    const [itamImps,txs,custodyTx,envelopes,moves,links,adjustments,days,aliasRows,recent,audit]=await Promise.all([
+      q(db.from('cash_imports').select('id, operational_date, closure').eq('company_id',company).eq('kind','itam').is('voided_at',null).gte('operational_date',from).lte('operational_date',to)),
+      q(eq('cash_brinks_tx').is('voided_at',null).gte('operational_date',from).lte('operational_date',to).order('started_at').limit(5000)),
+      q(db.from('cash_brinks_tx').select('id, tx_id, amount, operational_date, started_at').eq('company_id',company).eq('kind','custodia').is('voided_at',null).limit(5000)),
+      q(eq('cash_envelopes').order('operational_date').limit(5000)),
+      q(eq('cash_custody_moves').is('voided_at',null).order('moved_on')),
+      q(eq('cash_custody_links').is('voided_at',null)),
+      q(eq('cash_adjustments').gte('operational_date',from).lte('operational_date',to).order('requested_at')),
+      q(eq('cash_days').gte('operational_date',from).lte('operational_date',to)),
+      q(eq('cash_aliases')),
+      q(eq('cash_imports').order('created_at',{ascending:false}).limit(30)),
+      q(db.from('inv_audit').select('at, user_name, action, details').eq('company_id',company).like('action','cash.%').order('at',{ascending:false}).limit(40))
+    ]);
+    const ids=itamImps.map(i=>i.id);
+    let lines=[];
+    for(let i=0;i<ids.length;i+=100)lines=lines.concat(await q(eq('cash_itam_lines').in('import_id',ids.slice(i,i+100)).limit(5000)));
+    S.data={itamImps,lines,txs,custodyTx,envelopes,moves,links,adjustments,days,aliases:aliasRows,recent,audit,from,to};
+    S.status='ready';
+  }catch(e){S.status=e.code==='unavailable'?'unavailable':'error';S.message=e.message}
+  finally{S.loading=false;render()}
+}
+
+/* ------------------------------------------------------------------ cálculo */
+function calcInput(r){
+  const d=S.data,inR=x=>x>=r.from&&x<=r.to;
+  return {
+    itam:d.lines.filter(l=>inR(l.operational_date)).map(l=>({date:l.operational_date,employeeId:l.employee_id,worker:l.worker_name,method:l.method,sales:+l.sales,cash:+l.cash})),
+    itamDays:d.itamImps.map(i=>i.operational_date).filter(inR),
+    brinks:d.txs.filter(t=>inR(t.operational_date)).map(t=>({txId:t.id,amount:+t.amount,date:t.operational_date,shift:t.shift,employeeId:t.employee_id,kind:t.kind})),
+    envelopes:d.envelopes.filter(e=>inR(e.operational_date)).map(e=>({id:e.id,employeeId:e.employee_id,date:e.operational_date,shift:e.shift,declared:+e.declared,
+      counted:e.counted==null?null:+e.counted,status:e.status==='observado'?'verificado':e.status})),
+    adjustments:d.adjustments.filter(a=>inR(a.operational_date)).map(a=>({id:a.id,employeeId:a.employee_id,date:a.operational_date,amount:+a.amount,status:a.status})),
+    period:{from:r.from,to:r.to,closed:r.to<todayOp()}
+  };
+}
+const storedDay=date=>S.data.days.find(d=>d.operational_date===date)?.status||null;
+function dayRows(){
+  const m=monthRange(),out=[];
+  for(let n=C().dayNum(m.from);n<=C().dayNum(m.to);n++){
+    const date=C().isoOf(n),res=C().reconcile(calcInput({from:date,to:date}));
+    const state=C().dayState(storedDay(date),res.status);
+    out.push({date,state,label:C().DAY_LABEL[state],difference:res.totals.expected-res.totals.identified-res.totals.envelopesVerified-res.totals.adjustments,res});
+  }
+  return out;
+}
+function custodyCalc(){
+  const d=S.data;
+  return C().custody({
+    moves:d.moves.map(m=>({id:m.id,date:m.moved_on,type:m.kind,amount:+m.amount})),
+    envelopes:d.envelopes.map(e=>({id:e.id,date:e.operational_date,receivedDate:e.received_on,declared:+e.declared,counted:e.counted==null?null:+e.counted,status:e.status})),
+    transfers:d.custodyTx.map(t=>({txId:t.id,date:t.operational_date,amount:+t.amount})),
+    links:d.links.map(l=>({txId:l.brinks_tx,envelopeId:l.envelope_id,amount:+l.amount}))
+  });
+}
+function compute(){
+  const r=range(),p=prevRange(r);
+  const res=C().reconcile(calcInput(r)),prev=C().reconcile(calcInput(p));
+  const cust=custodyCalc();
+  const balAt=date=>{let b=0;cust.series.forEach(s=>{if(s.date<=date)b=s.balance});return b};
+  let state;
+  if(S.mode==='day')state=C().dayState(storedDay(r.from),res.status);
+  else state=res.status==='sin_informacion'?'sin_informacion':res.status==='cuadrada'?'cuadrada':'pendiente';
+  return {r,p,res,prev,cust,days:dayRows(),custodyNow:balAt(r.to),custodyPrev:balAt(p.to),state};
+}
+
+/* ------------------------------------------------------------------ vista */
+function delta(cur,prev,{invert=false,pct=false,isMoney=true}={}){
+  if(!prev)return '<span class="cc-dl">Sin datos en el período anterior</span>';
+  const d=cur-prev;
+  if(Math.abs(d)<(pct?0.05:1))return '<span class="cc-dl">= Igual que el período anterior</span>';
+  const up=d>0,good=invert?!up:up;
+  const rel=!pct&&Math.sign(cur)===Math.sign(prev)&&Math.abs(d/prev)<10?` (${Math.round(Math.abs(d/prev)*100)} %)`:'';
+  const amount=pct?`${Math.abs(d).toLocaleString('es-CL',{maximumFractionDigits:1})} pts`:isMoney?money(Math.abs(d)):Math.abs(d).toLocaleString('es-CL');
+  return `<span class="cc-dl ${good?'up':'down'}">${up?'▲':'▼'} ${amount}${rel} vs período anterior</span>`;
+}
+function kpi(label,value,sub,extra=''){return `<article class="cc-k"><small>${label}</small><b>${value}</b>${extra}${sub}</article>`}
+function stateChip(state){
+  const [cls,ic]=G().DAY_IC[state]||G().DAY_IC.pendiente;
+  return `<span class="cc-st ${cls}">${ic} ${esc(C().DAY_LABEL[state]||state)}</span>`;
+}
+function head(x){
+  const r=x?x.r:range();
+  const day=S.mode==='day'&&x;
+  const stored=day?storedDay(r.from):null;
+  const dayActs=!day?'':stored==='cerrada'
+    ?`<button class="cc-btn" data-cc="reopen">Reabrir jornada</button>`
+    :`${stored==='en_revision'?'<button class="cc-btn" data-cc="unreview">Quitar «En revisión»</button>':'<button class="cc-btn" data-cc="review">Marcar en revisión</button>'}<button class="cc-btn" data-cc="close">Cerrar jornada</button>`;
+  return `<div class="cc-top">
+    <div><span class="cc-kick">Finanzas · Control de efectivo</span><h2>Centro de Control de Efectivo</h2>
+      <p>iTam → Brink's y buzón · conciliación por trabajadora, custodia y cierre de jornadas</p></div>
+    <div class="cc-acts">
+      <button class="cc-btn" data-cc="import" data-kind="itam">Importar iTam</button>
+      <button class="cc-btn" data-cc="import" data-kind="brinks">Importar Brink's</button>
+      <button class="cc-btn pri" data-cc="envelope">＋ Sobre del buzón</button>
+    </div></div>
+  <div class="cc-nav">
+    <div class="cc-seg" role="group" aria-label="Período">${[['day','Día'],['week','Semana'],['month','Mes']].map(([k,l])=>`<button class="${S.mode===k?'on':''}" data-cc="mode" data-mode="${k}" aria-pressed="${S.mode===k}">${l}</button>`).join('')}</div>
+    <div class="cc-step"><button class="cc-btn ic" data-cc="prev" aria-label="Período anterior">‹</button>
+      <input type="date" class="cc-in" data-cc="date" value="${esc(S.date)}" aria-label="Fecha">
+      <button class="cc-btn ic" data-cc="next" aria-label="Período siguiente">›</button>
+      <button class="cc-btn" data-cc="today">Hoy</button></div>
+    <div class="cc-pl"><b>${esc(periodLabel())}</b>${x?stateChip(x.state):''}</div>
+    <div class="cc-acts">${dayActs}</div>
+  </div>`;
+}
+function alerts(x){
+  const list=[];
+  const {res,cust}=x;
+  res.pending.forEach(t=>list.push(['warn',t]));
+  const unident=[...new Set(S.data.lines.filter(l=>l.operational_date>=x.r.from&&l.operational_date<=x.r.to&&!l.employee_id&&+l.cash).map(l=>l.worker_name))];
+  if(unident.length)list.push(['warn',`Sin identificar en iTam: ${unident.slice(0,4).map(esc).join(', ')}${unident.length>4?'…':''}. Identifícalas desde la tabla de importaciones.`]);
+  const envWait=S.data.envelopes.filter(e=>e.status==='recibido'&&e.operational_date>=x.r.from&&e.operational_date<=x.r.to);
+  if(envWait.length)list.push(['warn',`${envWait.length} sobre(s) sin contar por ${money(envWait.reduce((s,e)=>s+ +e.declared,0))}.`]);
+  const pendAdj=S.data.adjustments.filter(a=>a.status==='pendiente'&&a.operational_date>=x.r.from&&a.operational_date<=x.r.to);
+  if(pendAdj.length)list.push(['warn',`${pendAdj.length} ajuste(s) esperan aprobación.`]);
+  cust.errors.forEach(t=>list.push(['crit',t]));
+  const odd=S.data.txs.filter(t=>t.kind==='trabajadora'&&t.operational_date>=x.r.from&&t.operational_date<=x.r.to).filter(t=>{
+    const pl=planned(t.employee_id);if(!pl.length)return false;
+    return C().assignShift(String(t.started_at).slice(0,19),pl).how!=='plan';
+  });
+  if(odd.length)list.push(['info',`${odd.length} depósito(s) no coinciden con el turno planificado de la persona. Es solo un aviso para revisar; no indica una falta laboral.`]);
+  if(!list.length)return '';
+  const icon={warn:'!',crit:'▲',info:'i'};
+  return `<div class="cc-alerts" role="status"><b>Alertas del período</b>${list.map(([t,m])=>`<div class="cc-al ${t}"><span>${icon[t]}</span><p>${m}</p></div>`).join('')}</div>`;
+}
+function kpis(x){
+  const t=x.res.totals,pt=x.prev.totals,diff=t.expected-t.identified-t.envelopesVerified-t.adjustments,pdiff=pt.expected-pt.identified-pt.envelopesVerified-pt.adjustments;
+  const pend=x.res.status!=='cuadrada';
+  return `<div class="cc-kp">
+    ${kpi('Efectivo esperado iTam',money(t.expected),delta(t.expected,pt.expected))}
+    ${kpi('Certificado Brink\'s',money(t.brinksTotal),delta(t.brinksTotal,pt.brinksTotal))}
+    ${kpi('Identificado por trabajadora',money(t.identified),delta(t.identified,pt.identified))}
+    ${kpi('Por atribuir',money(t.unattributed),delta(t.unattributed,pt.unattributed,{invert:true}))}
+    ${kpi('Sobres verificados',money(t.envelopesVerified),t.envelopesPending?`<span class="cc-dl warn">${money(t.envelopesPending)} sin contar</span>`:delta(t.envelopesVerified,pt.envelopesVerified))}
+    ${kpi(pend?'Diferencia preliminar':'Diferencia',money(diff),pend?'<span class="cc-dl">No es un faltante mientras haya pendientes</span>':delta(diff,pdiff,{invert:true}))}
+    ${kpi('Conciliado',`${t.reconciledPct.toLocaleString('es-CL')} %`,delta(t.reconciledPct,pt.reconciledPct,{pct:true}),G().meter(t.reconciledPct))}
+    ${kpi('Saldo en custodia',money(x.custodyNow),delta(x.custodyNow,x.custodyPrev))}
+  </div>`;
+}
+function card(title,sub,body,cls=''){return `<article class="cc-card ${cls}"><h3>${title}</h3>${sub?`<p class="cc-sub">${sub}</p>`:''}${body}</article>`}
+
+/* tablas ordenables */
+function sortRows(name,rows,cols,def){
+  const s=S.sort[name]||def;
+  const col=cols.find(c=>c.k===s.k)||cols[0];
+  return rows.slice().sort((a,b)=>{const va=col.v(a),vb=col.v(b);return (typeof va==='number'?va-vb:String(va).localeCompare(String(vb),'es'))*(s.dir)});
+}
+function th(name,cols,def){
+  const s=S.sort[name]||def;
+  return `<tr>${cols.map(c=>`<th class="${c.num?'n':''}" aria-sort="${s.k===c.k?(s.dir>0?'ascending':'descending'):'none'}"><button data-cc="sort" data-t="${name}" data-k="${c.k}">${c.l}${s.k===c.k?(s.dir>0?' ↑':' ↓'):''}</button></th>`).join('')}${cols.act?'<th></th>':''}</tr>`;
+}
+function workersTable(x){
+  const cols=[{k:'n',l:'Trabajadora',v:r=>nameOf(r.employeeId)},{k:'e',l:'Esperado',num:1,v:r=>r.expected},{k:'b',l:'Brink\'s',num:1,v:r=>r.brinks},
+    {k:'s',l:'Sobres',num:1,v:r=>r.envelopes},{k:'a',l:'Ajustes',num:1,v:r=>r.adjustments},{k:'d',l:'Diferencia',num:1,v:r=>r.difference},{k:'t',l:'Estado',v:r=>r.status}];
+  const def={k:'d',dir:-1};
+  const rows=sortRows('workers',x.res.rows,cols,def);
+  if(!rows.length)return '<div class="cc-empty">Sin trabajadoras en el período.</div>';
+  return `<div class="cc-tw"><table class="cc-t"><thead>${th('workers',cols,def)}</thead><tbody>${rows.map(r=>{const [cls,ic,lab]=G().STATUS[r.status]||G().STATUS.pendiente;
+    return `<tr data-cc="worker" data-id="${esc(r.employeeId)}" tabindex="0"><td>${esc(nameOf(r.employeeId))}</td><td class="n">${money(r.expected)}</td><td class="n">${money(r.brinks)}</td><td class="n">${money(r.envelopes)}${r.envelopesPending?`<small> +${money(r.envelopesPending)} sin contar</small>`:''}</td>
+      <td class="n">${r.adjustments?money(r.adjustments):'—'}</td><td class="n"><b>${money(r.difference)}</b></td><td><span class="cc-st ${cls}" title="${esc(r.reasons.join(' · '))}">${ic} ${lab}</span></td></tr>`}).join('')}</tbody></table></div>`;
+}
+function txTable(x){
+  const inR=t=>t.operational_date>=x.r.from&&t.operational_date<=x.r.to&&(!S.shift||t.shift===S.shift);
+  const all=S.data.txs.filter(inR);
+  const cols=[{k:'h',l:'Depósito',v:t=>t.started_at},{k:'u',l:'Usuario Brink\'s',v:t=>t.user_name},{k:'m',l:'Monto',num:1,v:t=>+t.amount},
+    {k:'j',l:'Jornada · turno',v:t=>t.operational_date+(t.shift||'')},{k:'a',l:'Atribución',v:t=>t.kind+nameOf(t.employee_id)}];
+  const def={k:'h',dir:1};
+  const rows=sortRows('tx',all,cols,def);
+  if(!rows.length)return '<div class="cc-empty">Sin depósitos Brink\'s en el período.</div>';
+  const shown=S.showTx?rows:rows.slice(0,25);
+  return `<div class="cc-tw"><table class="cc-t"><thead>${th('tx',cols,def)}</thead><tbody>${shown.map(t=>`<tr>
+    <td>${dmy(t.started_at)} <b>${hm(t.started_at)}</b><small>Abono ${dmy(t.deposit_date)}</small></td><td>${esc(t.user_name)}</td><td class="n"><b>${money(t.amount)}</b></td>
+    <td>${dmy(t.operational_date)} · ${t.shift||'—'}</td>
+    <td><span class="cc-kd ${t.kind}">${t.kind==='trabajadora'?esc(nameOf(t.employee_id)):KIND_LABEL[t.kind]}</span></td>
+    <td class="r"><button class="cc-lnk" data-cc="attr" data-id="${t.id}">${t.kind==='custodia'?'Sobres':'Atribuir'}</button></td></tr>`).join('')}</tbody></table></div>
+    ${rows.length>25?`<button class="cc-more" data-cc="moretx">${S.showTx?'Ver menos':`Ver las ${rows.length} transacciones`}</button>`:''}`;
+}
+function linkedOf(envId){return S.data.links.filter(l=>l.envelope_id===envId).reduce((s,l)=>s+ +l.amount,0)}
+function envTable(x){
+  const all=S.data.envelopes.filter(e=>e.operational_date>=x.r.from&&e.operational_date<=x.r.to&&(!S.shift||e.shift===S.shift));
+  const cols=[{k:'f',l:'Folio',v:e=>e.folio},{k:'n',l:'Trabajadora',v:e=>nameOf(e.employee_id)},{k:'j',l:'Jornada · turno',v:e=>e.operational_date+(e.shift||'')},
+    {k:'d',l:'Declarado',num:1,v:e=>+e.declared},{k:'c',l:'Contado',num:1,v:e=>e.counted==null?-1:+e.counted},{k:'s',l:'Estado',v:e=>e.status}];
+  const def={k:'j',dir:1};
+  const rows=sortRows('env',all,cols,def);
+  if(!rows.length)return '<div class="cc-empty">Sin sobres del buzón en el período.</div>';
+  return `<div class="cc-tw"><table class="cc-t"><thead>${th('env',cols,def)}</thead><tbody>${rows.map(e=>{const linked=linkedOf(e.id),amt=e.counted==null?+e.declared:+e.counted;
+    return `<tr class="${e.status==='anulado'?'void':''}"><td><b>${esc(e.folio)}</b></td><td>${esc(nameOf(e.employee_id))}</td><td>${dmy(e.operational_date)} · ${e.shift||'—'}</td>
+    <td class="n">${money(e.declared)}</td><td class="n">${e.counted==null?'—':money(e.counted)}${e.counted!=null&&+e.counted!==+e.declared?`<small>${money(e.counted-e.declared)}</small>`:''}</td>
+    <td><span class="cc-es ${e.status}">${ENV_LABEL[e.status]}</span>${e.status!=='anulado'?`<small>${linked?`${money(linked)} ya en Brink's`:'En custodia'}${linked&&linked<amt?` · quedan ${money(amt-linked)}`:''}</small>`:`<small>${esc(e.void_reason||'')}</small>`}</td>
+    <td class="r">${e.status==='anulado'?'':`<button class="cc-lnk" data-cc="count" data-id="${e.id}">${e.counted==null?'Contar':'Recontar'}</button> <button class="cc-lnk dim" data-cc="voidenv" data-id="${e.id}">Anular</button>`}</td></tr>`}).join('')}</tbody></table></div>`;
+}
+function importsTable(){
+  const rows=S.data.recent;
+  if(!rows.length)return '<div class="cc-empty">Aún no hay archivos importados.</div>';
+  return `<div class="cc-tw"><table class="cc-t"><thead><tr><th>Archivo</th><th>Jornada / período</th><th class="n">Filas</th><th class="n">Efectivo</th><th>Importado</th><th></th></tr></thead><tbody>${rows.map(i=>`<tr class="${i.voided_at?'void':''}">
+    <td><span class="cc-kd ${i.kind}">${i.kind==='itam'?'iTam':'Brink\'s'}</span> ${esc(i.file_name)}${i.closure?`<small>Cierre ${esc(i.closure)}</small>`:''}</td>
+    <td>${i.kind==='itam'?dmy(i.operational_date):i.period_from?`${dmy(i.period_from)}${i.period_to!==i.period_from?' al '+dmy(i.period_to):''}`:'Solo repetidas'}</td>
+    <td class="n">${i.rows_count}</td><td class="n">${money(i.total)}</td><td>${new Date(i.created_at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}<small>${esc(i.created_by_name||'')}</small></td>
+    <td class="r">${i.voided_at?`<small>Anulado: ${esc(i.void_reason)}</small>`:`${i.kind==='itam'?`<button class="cc-lnk" data-cc="identify" data-id="${i.id}">Identificar</button> `:''}<button class="cc-lnk dim" data-cc="voidimp" data-id="${i.id}">Anular</button>`}</td></tr>`).join('')}</tbody></table></div>`;
+}
+const AUDIT={'cash.import.itam':'Importó iTam','cash.import.brinks':'Importó Brink\'s','cash.import.void':'Anuló una importación','cash.brinks.attribute':'Cambió una atribución',
+  'cash.alias':'Confirmó una equivalencia','cash.itam.identify':'Identificó en iTam','cash.envelope.create':'Registró un sobre','cash.envelope.verify':'Contó un sobre',
+  'cash.envelope.void':'Anuló un sobre','cash.custody.move':'Movimiento de custodia','cash.custody.move.void':'Anuló un movimiento de custodia','cash.custody.link':'Enlazó un sobre a Brink\'s',
+  'cash.custody.link.void':'Quitó un enlace de sobre','cash.adjustment.request':'Registró un ajuste','cash.adjustment.decide':'Decidió un ajuste','cash.day.revision':'Marcó una jornada en revisión',
+  'cash.day.pendiente':'Quitó «En revisión»','cash.day.cierre':'Cerró una jornada','cash.day.reapertura':'Reabrió una jornada'};
+function auditList(){
+  const rows=S.data.audit;
+  if(!rows.length)return '<div class="cc-empty">Sin movimientos registrados.</div>';
+  const det=a=>{const d=a.details||{};return [d.date&&dmy(d.date),d.folio&&`folio ${d.folio}`,d.file,d.amount!=null&&money(d.amount),d.total!=null&&money(d.total),d.note||d.reason].filter(Boolean).map(esc).join(' · ')};
+  return `<div class="cc-au">${rows.map(a=>`<div><span>${new Date(a.at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}</span><b>${esc(AUDIT[a.action]||a.action)}</b><em>${det(a)}</em><small>${esc(a.user_name||'')}</small></div>`).join('')}</div>`;
+}
+function custodyCard(x){
+  const c=x.cust;
+  const inCustody=S.data.envelopes.filter(e=>e.status!=='anulado').map(e=>({e,left:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(o=>o.left>0);
+  return `<div class="cc-cus"><div><small>Saldo esperado hoy</small><b>${money(c.balance)}</b></div>
+    <div class="cc-cuf"><span>Inicial <b>${money(c.totals.initial)}</b></span><span>+ Sobres <b>${money(c.totals.envelopes)}</b></span><span>− Transferencias <b>${money(c.totals.transfers)}</b></span><span>− Otras salidas <b>${money(c.totals.outflows)}</b></span></div></div>
+    ${G().custody(c.series,{from:x.r.from<monthRange().from?x.r.from:monthRange().from,to:x.r.to})}
+    <div class="cc-row"><button class="cc-btn" data-cc="move" data-kind="inicial">Saldo inicial</button><button class="cc-btn" data-cc="move" data-kind="salida">Otra salida autorizada</button></div>
+    ${inCustody.length?`<p class="cc-sub">Sobres con dinero en custodia: ${inCustody.slice(0,6).map(o=>`${esc(o.e.folio)} (${money(o.left)})`).join(', ')}${inCustody.length>6?'…':''}</p>`:''}
+    ${S.data.moves.length?`<div class="cc-mv">${S.data.moves.map(m=>`<div><span>${dmy(m.moved_on)}</span><b>${m.kind==='inicial'?'Saldo inicial':'Salida'} ${money(m.amount)}</b><em>${esc(m.reason)}</em><button class="cc-lnk dim" data-cc="voidmove" data-id="${m.id}">Anular</button></div>`).join('')}</div>`:''}`;
+}
+function render(){
+  const root=$('cashRoot');if(!root)return;
+  if(!isAdmin()){root.innerHTML='';return}
+  if(!S.date)S.date=todayOp();
+  if(!window.CashCalc||!window.CashCharts){root.innerHTML='<div class="cc-card"><p class="cc-err">No se cargó el módulo de control de efectivo.</p></div>';return}
+  if(S.status==='unavailable'||S.status==='error'||S.status==='idle'||!S.data){
+    root.innerHTML=`<div class="cc-root">${head(null)}<div class="cc-card">${S.loading||S.status==='idle'?'<div class="cc-empty">Cargando…</div>':`<p class="cc-err">${esc(S.message)}</p>${S.status==='error'?'<button class="cc-btn" data-cc="reload">Reintentar</button>':''}`}</div></div>`;
+    return;
+  }
+  const x=compute();S.last=x;
+  const m=monthRange(),monthName=MONTHS[+m.from.slice(5,7)-1];
+  root.innerHTML=`<div class="cc-root${S.loading?' busy':''}">${head(x)}${alerts(x)}${kpis(x)}
+    ${card('Flujo del efectivo','Qué parte del efectivo esperado por iTam ya está rendida en Brink\'s o en el buzón.',G().flow(x.res.totals),'wide')}
+    <div class="cc-g2">
+      ${card('Esperado vs rendido por trabajadora','Toca una trabajadora para ver su detalle.',G().grouped(x.res.rows,nameOf))}
+      ${card('Ranking de diferencias','Pendientes y confirmadas. Mientras falte información, ninguna diferencia es un faltante.',G().ranking(x.res.rows,nameOf))}
+    </div>
+    <div class="cc-g2 r">
+      ${card(`Diferencias por jornada · ${monthName}`,'Toca una barra para ver esa jornada.',G().history(x.days))}
+      ${card(`Calendario de cuadraturas · ${monthName}`,'',G().calendar(+m.from.slice(0,4),+m.from.slice(5,7),x.days,S.mode==='day'?S.date:null))}
+    </div>
+    <div class="cc-g2">
+      ${card('Ventas por medio de pago','Según el reporte iTam del período.',G().methods(x.res.totals.salesByMethod))}
+      ${card('Custodia de administración','Saldo inicial + sobres recibidos − transferencias a Brink\'s − otras salidas autorizadas.',custodyCard(x))}
+    </div>
+    ${card('Conciliación por trabajadora',`Esperado iTam − Brink's − sobres verificados − ajustes aprobados. <button class="cc-lnk" data-cc="csv">Exportar CSV</button>`,workersTable(x),'wide')}
+    ${card('Depósitos Brink\'s',`<span class="cc-fl">Turno <select class="cc-in sm" data-cc="shift"><option value="">Todos</option>${['A','B','C'].map(s=>`<option ${S.shift===s?'selected':''}>${s}</option>`).join('')}</select></span> El turno A se registra en la fecha en que termina.`,txTable(x),'wide')}
+    ${card('Sobres del buzón','',envTable(x),'wide')}
+    <div class="cc-g2">
+      ${card('Importaciones','Un mismo archivo no se importa dos veces. Anular deja el registro y su motivo.',importsTable())}
+      ${card('Historial','Importaciones, atribuciones, sobres, ajustes, cierres y reaperturas.',auditList())}
+    </div></div>`;
+}
+
+/* ------------------------------------------------------------------ capas (modales) */
+function layer(html,cls=''){
+  closeLayer();
+  const el=document.createElement('div');el.className='cc-ov';el.id='ccLayer';
+  el.innerHTML=`<div class="cc-mod ${cls}" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(el);
+  setTimeout(()=>el.querySelector('input:not([type=hidden]):not([type=file]),select,textarea,button.pri')?.focus(),30);
+}
+function closeLayer(){$('ccLayer')?.remove();S.imp=null;S.layer=null}
+const err=t=>{const e=$('ccErr');if(e)e.textContent=t||''};
+const foot=(ok,label='Guardar',extra='')=>`<div class="cc-err" id="ccErr"></div><div class="cc-mf">${extra}<button class="cc-btn" data-cc="cancel">Cancelar</button><button class="cc-btn pri" data-cc="${ok}" id="ccOk">${label}</button></div>`;
+const empOptions=(sel,{blank='— Elegir —'}={})=>`<option value="">${blank}</option>${activeEmployees().map(e=>`<option value="${esc(e.id)}" ${sel===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}`;
+async function run(fn,okText){
+  if(S.busy)return;S.busy=true;const b=$('ccOk');if(b)b.disabled=true;err('');
+  try{await fn();closeLayer();if(okText)toast(okText);await load()}
+  catch(e){err(e.message)}
+  finally{S.busy=false;const b2=$('ccOk');if(b2)b2.disabled=false}
+}
+const val=id=>($(id)?.value??'').trim();
+const num=id=>{const v=val(id).replace(/[.$\s]/g,'');return v===''?null:Number(v)};
+
+/* sobres */
+function openEnvelope(){
+  const date=S.mode==='day'?S.date:todayOp();
+  layer(`<h3>Sobre del buzón</h3><p>Registra el sobre al sacarlo del buzón. Si lo cuentas ahora, ingresa el monto contado; si no, queda «Recibido» hasta contarlo.</p>
+    <div class="cc-fg"><label class="cc-f">Trabajadora<select id="ccEmp" class="cc-in">${empOptions('')}</select></label>
+    <label class="cc-f">Folio interno<input id="ccFolio" class="cc-in" maxlength="40" autocomplete="off"></label>
+    <label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${date}"></label>
+    <label class="cc-f">Turno<select id="ccShift" class="cc-in"><option value="">—</option><option>A</option><option>B</option><option>C</option></select><small id="ccShiftHint"></small></label>
+    <label class="cc-f">Monto declarado<input id="ccDecl" class="cc-in" inputmode="numeric" autocomplete="off"></label>
+    <label class="cc-f">Monto contado (opcional)<input id="ccCount" class="cc-in" inputmode="numeric" autocomplete="off"></label></div>
+    <div id="ccDiff" class="cc-mini"></div>
+    <label class="cc-f">Observaciones<textarea id="ccNotes" class="cc-in" maxlength="500" rows="2"></textarea></label>
+    <p class="cc-mini">Verifica: <b>${esc(userName())}</b>. El turno A se registra en la fecha en que termina. La foto del sobre queda para una próxima etapa.</p>
+    ${foot('envelope-ok')}`);
+}
+function envHint(){
+  const emp=val('ccEmp'),date=val('ccDate');
+  const p=planned(emp).find(x=>x.date===date);
+  if(p&&!val('ccShift'))$('ccShift').value=p.shift;
+  const h=$('ccShiftHint');if(h)h.textContent=emp&&date?(p?`Planificado: turno ${p.shift}`:'Sin turno planificado ese día'):'';
+  const d=num('ccDecl'),c=num('ccCount'),box=$('ccDiff');
+  if(box)box.textContent=d!=null&&c!=null?(c===d?'Contado igual a lo declarado: quedará verificado.':`Diferencia ${money(c-d)}: quedará observado y necesitas una observación.`):'';
+}
+function saveEnvelope(){
+  const env={employee_id:val('ccEmp'),folio:val('ccFolio'),operational_date:val('ccDate'),shift:val('ccShift')||null,declared:num('ccDecl'),counted:num('ccCount'),notes:val('ccNotes')};
+  if(!env.employee_id)return err('Elige la trabajadora.');
+  if(!env.folio)return err('Falta el folio.');
+  if(env.declared==null||!(env.declared>=0))return err('Falta el monto declarado.');
+  if(env.counted!=null&&env.counted!==env.declared&&env.notes.length<5)return err('El contado no coincide con lo declarado: escribe una observación.');
+  run(()=>rpc('cash_envelope_create',{p_company_id:companyId(),p_env:env}),'Sobre registrado.');
+}
+function openCount(id){
+  const e=S.data.envelopes.find(x=>x.id===id);if(!e)return;
+  layer(`<h3>Contar sobre ${esc(e.folio)}</h3><p>${esc(nameOf(e.employee_id))} · ${dmy(e.operational_date)} · turno ${e.shift||'—'} · declarado ${money(e.declared)}</p>
+    <label class="cc-f">Monto contado<input id="ccCount" class="cc-in big" inputmode="numeric" value="${e.counted??''}"></label>
+    <label class="cc-f">Nota (obligatoria si no coincide)<textarea id="ccNotes" class="cc-in" rows="2" maxlength="300"></textarea></label>
+    <input type="hidden" id="ccId" value="${e.id}">${foot('count-ok','Guardar conteo')}`);
+}
+function saveCount(){
+  const c=num('ccCount');if(c==null||!(c>=0))return err('Ingresa el monto contado.');
+  run(()=>rpc('cash_envelope_verify',{p_company_id:companyId(),p_id:val('ccId'),p_counted:c,p_note:val('ccNotes')||null}),'Conteo guardado.');
+}
+function openReason(title,text,action,id,label='Anular'){
+  layer(`<h3>${title}</h3><p>${text}</p><label class="cc-f">Motivo<textarea id="ccNotes" class="cc-in" rows="2" maxlength="300"></textarea></label><input type="hidden" id="ccId" value="${esc(id)}">${foot(action,label)}`);
+}
+
+/* atribución y enlaces de custodia */
+function openAttr(id){
+  const t=S.data.txs.find(x=>x.id===id);if(!t)return;
+  const links=S.data.links.filter(l=>l.brinks_tx===id),used=links.reduce((s,l)=>s+ +l.amount,0);
+  const envs=S.data.envelopes.filter(e=>e.status!=='anulado').map(e=>({e,left:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(o=>o.left>0);
+  const sug=I().matchPerson({source:'brinks',name:t.user_name,rut:t.user_ref},people(),aliases());
+  layer(`<h3>Depósito Brink's ${money(t.amount)}</h3><p>${esc(t.user_name)} · ${dmy(t.started_at)} ${hm(t.started_at)} · abono ${dmy(t.deposit_date)} · transacción ${esc(t.tx_id)}</p>
+    <div class="cc-fg"><label class="cc-f">Tipo<select id="ccKind" class="cc-in">${Object.entries(KIND_LABEL).map(([k,l])=>`<option value="${k}" ${t.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="cc-f" id="ccEmpWrap">Trabajadora<select id="ccEmp" class="cc-in">${empOptions(t.employee_id||'')}</select>${sug.suggestions?.length?`<small>Sugerida por nombre: ${sug.suggestions.map(nameOf).map(esc).join(', ')}. Confírmala solo si estás segura.</small>`:''}</label>
+    <label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${t.operational_date}"></label>
+    <label class="cc-f">Turno<select id="ccShift" class="cc-in">${['A','B','C'].map(s=>`<option ${t.shift===s?'selected':''}>${s}</option>`).join('')}</select></label></div>
+    <label class="cc-chk"><input type="checkbox" id="ccRemember"> Recordar para este usuario Brink's (ID ${esc(t.user_ref)})</label>
+    <label class="cc-f">Motivo o respaldo (opcional)<input id="ccNotes" class="cc-in" maxlength="200"></label>
+    <input type="hidden" id="ccId" value="${t.id}">
+    ${t.kind==='custodia'?`<h4>Sobres en esta transferencia · ${money(used)} de ${money(t.amount)}</h4>
+      ${links.length?links.map(l=>{const e=S.data.envelopes.find(x=>x.id===l.envelope_id);return `<div class="cc-li"><span>${esc(e?.folio||'?')} · ${esc(nameOf(e?.employee_id))}</span><b>${money(l.amount)}</b><button class="cc-lnk dim" data-cc="unlink" data-id="${l.id}">Quitar</button></div>`}).join(''):'<div class="cc-mini">Aún no hay sobres enlazados.</div>'}
+      ${used<+t.amount&&envs.length?`<div class="cc-fg"><label class="cc-f">Sobre<select id="ccEnv" class="cc-in">${envs.map(o=>`<option value="${o.e.id}" data-left="${o.left}">${esc(o.e.folio)} · ${esc(nameOf(o.e.employee_id))} · quedan ${money(o.left)}</option>`).join('')}</select></label>
+        <label class="cc-f">Monto<input id="ccLinkAmt" class="cc-in" inputmode="numeric" value="${Math.min(+t.amount-used,envs[0].left)}"></label></div>
+        <button class="cc-btn" data-cc="link">Enlazar sobre</button>`:''}`:''}
+    ${foot('attr-ok','Guardar atribución')}`,'wide');
+  attrToggle();
+}
+function attrToggle(){const k=val('ccKind'),w=$('ccEmpWrap');if(w)w.style.display=k==='trabajadora'?'':'none'}
+function saveAttr(){
+  const id=val('ccId'),kind=val('ccKind'),emp=kind==='trabajadora'?val('ccEmp'):null;
+  if(kind==='trabajadora'&&!emp)return err('Elige la trabajadora.');
+  const t=S.data.txs.find(x=>x.id===id);
+  run(async()=>{
+    if($('ccRemember')?.checked&&kind!=='sin_atribuir')
+      await rpc('cash_alias_save',{p_company_id:companyId(),p_source:'brinks',p_key:I().aliasKey('brinks',t.user_name,t.user_ref),p_employee_id:kind==='trabajadora'?emp:'@'+kind,p_active:true});
+    await rpc('cash_brinks_attribute',{p_company_id:companyId(),p_tx:id,p_kind:kind,p_employee_id:emp,p_operational_date:val('ccDate'),p_shift:val('ccShift'),p_reason:val('ccNotes')||null});
+  },'Atribución guardada.');
+}
+async function link(){
+  const amt=num('ccLinkAmt');if(!(amt>0))return err('Ingresa el monto del sobre que fue en esta transferencia.');
+  const id=val('ccId');
+  try{await rpc('cash_custody_link',{p_company_id:companyId(),p_tx:id,p_envelope_id:val('ccEnv'),p_amount:amt});toast('Sobre enlazado.');await load();openAttr(id)}
+  catch(e){err(e.message)}
+}
+async function unlink(linkId){
+  const id=val('ccId');
+  try{await rpc('cash_custody_link_void',{p_company_id:companyId(),p_id:linkId,p_reason:'Enlace corregido desde el depósito'});await load();openAttr(id)}
+  catch(e){err(e.message)}
+}
+
+/* custodia */
+function openMove(kind){
+  layer(`<h3>${kind==='inicial'?'Saldo inicial de custodia':'Otra salida autorizada'}</h3>
+    <p>${kind==='inicial'?'El dinero que administración tenía guardado al empezar este control. Solo hay uno; para cambiarlo, anúlalo con un motivo.':'Dinero que sale de la custodia sin ir a Brink\'s (por ejemplo, un pago autorizado). Deja el respaldo en el motivo.'}</p>
+    <div class="cc-fg"><label class="cc-f">Fecha<input id="ccDate" type="date" class="cc-in" value="${todayOp()}"></label><label class="cc-f">Monto<input id="ccAmt" class="cc-in" inputmode="numeric"></label></div>
+    <label class="cc-f">Motivo<input id="ccNotes" class="cc-in" maxlength="300"></label><input type="hidden" id="ccKind" value="${kind}">${foot('move-ok')}`);
+}
+function saveMove(){
+  const amt=num('ccAmt');if(!(amt>0))return err('El monto debe ser mayor que cero.');
+  if(val('ccNotes').length<3)return err('Escribe el motivo.');
+  run(()=>rpc('cash_custody_move',{p_company_id:companyId(),p_kind:val('ccKind'),p_moved_on:val('ccDate'),p_amount:amt,p_reason:val('ccNotes')}),'Movimiento registrado.');
+}
+
+/* trabajadora (detalle) y ajustes */
+function openWorker(id){
+  const x=S.last;if(!x)return;
+  const r=x.res.rows.find(o=>o.employeeId===id)||{expected:0,brinks:0,envelopes:0,adjustments:0,difference:0,status:'pendiente',reasons:[]};
+  const inR=d=>d>=x.r.from&&d<=x.r.to;
+  const lines=S.data.lines.filter(l=>l.employee_id===id&&inR(l.operational_date));
+  const txs=S.data.txs.filter(t=>t.employee_id===id&&t.kind==='trabajadora'&&inR(t.operational_date));
+  const envs=S.data.envelopes.filter(e=>e.employee_id===id&&inR(e.operational_date));
+  const adjs=S.data.adjustments.filter(a=>a.employee_id===id&&inR(a.operational_date));
+  const [cls,ic,lab]=G().STATUS[r.status]||G().STATUS.pendiente;
+  layer(`<h3>${esc(nameOf(id))}</h3><p>${esc(periodLabel())} · <span class="cc-st ${cls}">${ic} ${lab}</span></p>
+    <div class="cc-wk"><div><small>Esperado iTam</small><b>${money(r.expected)}</b></div><div><small>Brink's</small><b>${money(r.brinks)}</b></div><div><small>Sobres</small><b>${money(r.envelopes)}</b></div><div><small>Ajustes</small><b>${money(r.adjustments)}</b></div><div><small>Diferencia</small><b>${money(r.difference)}</b></div></div>
+    ${r.reasons.length?`<div class="cc-note">Pendiente por: ${r.reasons.map(esc).join(' · ')}</div>`:''}
+    <h4>Ventas iTam</h4>${lines.length?lines.map(l=>`<div class="cc-li"><span>${dmy(l.operational_date)} · ${esc(l.method)}</span><b>${money(l.sales)}</b><em>${+l.cash?`efectivo ${money(l.cash)}`:''}</em></div>`).join(''):'<div class="cc-mini">Sin líneas iTam.</div>'}
+    <h4>Depósitos Brink's</h4>${txs.length?txs.map(t=>`<div class="cc-li"><span>${dmy(t.started_at)} ${hm(t.started_at)} · turno ${t.shift||'—'}</span><b>${money(t.amount)}</b></div>`).join(''):'<div class="cc-mini">Sin depósitos identificados.</div>'}
+    <h4>Sobres</h4>${envs.length?envs.map(e=>`<div class="cc-li"><span>${esc(e.folio)} · ${dmy(e.operational_date)} · ${ENV_LABEL[e.status]}</span><b>${money(e.counted??e.declared)}</b></div>`).join(''):'<div class="cc-mini">Sin sobres.</div>'}
+    <h4>Ajustes</h4>${adjs.length?adjs.map(a=>`<div class="cc-li"><span>${dmy(a.operational_date)} · ${esc(a.reason)}${a.document_ref?` · ${esc(a.document_ref)}`:''}</span><b>${money(a.amount)}</b>
+      ${a.status==='pendiente'?`<button class="cc-lnk" data-cc="adj-approve" data-id="${a.id}" data-emp="${esc(id)}">Aprobar</button><button class="cc-lnk dim" data-cc="adj-reject" data-id="${a.id}" data-emp="${esc(id)}">Rechazar</button>`:`<em>${a.status==='aprobado'?'Aprobado':'Rechazado'} por ${esc(a.decided_by_name||'')}</em>`}</div>`).join(''):'<div class="cc-mini">Sin ajustes.</div>'}
+    <details class="cc-adj"><summary>Registrar un ajuste documentado</summary>
+      <div class="cc-fg"><label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${x.r.to}"></label><label class="cc-f">Monto (positivo rebaja la diferencia)<input id="ccAmt" class="cc-in" inputmode="numeric"></label></div>
+      <label class="cc-f">Motivo<input id="ccNotes" class="cc-in" maxlength="500"></label><label class="cc-f">Documento de respaldo<input id="ccDoc" class="cc-in" maxlength="200"></label>
+      <button class="cc-btn" data-cc="adj-ok">Registrar ajuste</button></details>
+    <input type="hidden" id="ccId" value="${esc(id)}"><div class="cc-err" id="ccErr"></div><div class="cc-mf"><button class="cc-btn" data-cc="cancel">Cerrar</button></div>`,'wide');
+}
+async function saveAdj(){
+  const v=val('ccAmt').replace(/[.$\s]/g,''),amt=Number(v);
+  if(!v||!Number.isFinite(amt)||amt===0)return err('El monto debe ser distinto de cero.');
+  if(val('ccNotes').length<5)return err('Escribe el motivo del ajuste.');
+  const id=val('ccId');
+  try{await rpc('cash_adjustment_request',{p_company_id:companyId(),p_adj:{employee_id:id,operational_date:val('ccDate'),amount:amt,reason:val('ccNotes'),document_ref:val('ccDoc')||null}});toast('Ajuste registrado: queda pendiente de aprobación.');await load();openWorker(id)}
+  catch(e){err(e.message)}
+}
+async function decideAdj(adjId,emp,status){
+  let note=null;
+  if(status==='rechazado'){note=window.prompt('¿Por qué se rechaza el ajuste?')||'';if(note.trim().length<5){err('Escribe por qué se rechaza.');return}}
+  try{await rpc('cash_adjustment_decide',{p_company_id:companyId(),p_id:adjId,p_status:status,p_note:note});await load();openWorker(emp)}
+  catch(e){err(e.message)}
+}
+
+/* jornadas */
+function openClose(){
+  const x=S.last,t=x.res.totals,diff=t.expected-t.identified-t.envelopesVerified-t.adjustments,ok=x.res.status==='cuadrada';
+  layer(`<h3>Cerrar jornada del ${dmy(S.date)}</h3>
+    <p>Al cerrar se guarda una foto de los totales y la jornada no acepta cambios hasta reabrirla con un motivo.</p>
+    <div class="cc-wk"><div><small>Esperado</small><b>${money(t.expected)}</b></div><div><small>Brink's identificado</small><b>${money(t.identified)}</b></div><div><small>Sobres</small><b>${money(t.envelopesVerified)}</b></div><div><small>Por atribuir</small><b>${money(t.unattributed)}</b></div><div><small>Diferencia</small><b>${money(diff)}</b></div></div>
+    ${ok?'<div class="cc-note good">✓ La jornada está cuadrada.</div>':`<div class="cc-note warn">! La jornada no está cuadrada: ${x.res.pending.concat(x.res.rows.filter(r=>r.status!=='cuadrada').map(r=>`${nameOf(r.employeeId)} ${money(r.difference)}`)).map(esc).join(' · ')||'hay diferencias'}. Si cierras igual, deja documentado el motivo.</div>`}
+    <label class="cc-f">Nota de cierre${ok?' (opcional)':''}<textarea id="ccNotes" class="cc-in" rows="2" maxlength="300"></textarea></label>
+    <input type="hidden" id="ccOkState" value="${ok?1:0}">${foot('close-ok','Cerrar jornada')}`,'wide');
+}
+function saveClose(){
+  const x=S.last,ok=val('ccOkState')==='1',note=val('ccNotes');
+  if(!ok&&note.length<5)return err('La jornada tiene pendientes: escribe el motivo del cierre.');
+  const t=x.res.totals;
+  const snapshot={status:x.res.status,expected:t.expected,brinks:t.brinksTotal,identified:t.identified,unattributed:t.unattributed,custodyTransfers:t.custodyTransfers,
+    envelopesVerified:t.envelopesVerified,envelopesPending:t.envelopesPending,adjustments:t.adjustments,pending:x.res.pending,
+    rows:x.res.rows.map(r=>({employeeId:r.employeeId,expected:r.expected,brinks:r.brinks,envelopes:r.envelopes,adjustments:r.adjustments,difference:r.difference,status:r.status}))};
+  run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'cierre',p_note:note||null,p_snapshot:snapshot}),'Jornada cerrada.');
+}
+async function dayAction(action){
+  try{await rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:action,p_note:null,p_snapshot:null});await load()}
+  catch(e){toast(e.message)}
+}
+
+/* ------------------------------------------------------------------ importación */
+let libPromise=null;
+function loadLib(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  if(!libPromise)libPromise=new Promise((res,rej)=>{const s=document.createElement('script');s.src=SHEETJS_URL;s.onload=()=>res(window.XLSX);
+    s.onerror=()=>{libPromise=null;rej(new Error('No se pudo cargar el lector de Excel. Revisa tu conexión.'))};document.head.appendChild(s)});
+  return libPromise;
+}
+async function sha256(buf){const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+async function rowsOf(buf){
+  try{return await I().readXlsxRows(buf)}
+  catch(_){const X=await loadLib();const wb=X.read(new Uint8Array(buf),{type:'array'});return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null})}
+}
+function openImport(kind){
+  layer(`<h3>Importar ${kind==='itam'?'reporte de conciliaciones iTam':'historial de depósitos Brink\'s'}</h3>
+    <p>${kind==='itam'?'El archivo .xls «Reporte de conciliaciones» del cierre. No trae fecha: confirma la jornada antes de importar.':'El archivo .xlsx del historial de depósitos. Las transacciones que ya estén cargadas no se repiten.'}</p>
+    <label class="cc-drop"><input type="file" id="ccFile" accept="${kind==='itam'?'.xls,.xlsx':'.xlsx,.xls'}"><b>Elegir archivo</b><span>Se lee en este equipo; nada se guarda hasta confirmar.</span></label>
+    <div id="ccImp"></div>${foot('import-ok','Importar')}`,'wide');
+  S.imp={kind};$('ccOk').disabled=true;
+}
+async function readImport(file){
+  const imp=S.imp;if(!imp)return;
+  err('');$('ccOk').disabled=true;$('ccImp').innerHTML='<div class="cc-empty">Leyendo…</div>';
+  try{
+    if(file.size>MAX_BYTES)throw new Error('El archivo pesa más de 8 MB.');
+    const buf=await file.arrayBuffer();
+    imp.file=file.name;imp.hash=await sha256(buf);
+    let rows;
+    if(imp.kind==='itam'){const X=await loadLib();const wb=X.read(new Uint8Array(buf),{type:'array'});rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null})}
+    else rows=await rowsOf(buf);
+    const parsed=imp.kind==='itam'?I().parseItam(rows):I().parseBrinks(rows);
+    if(!parsed.ok)throw new Error(parsed.error);
+    imp.parsed=parsed;imp.choices={};
+    const db=client(),company=companyId();
+    const dupFile=await q(db.from('cash_imports').select('created_at').eq('company_id',company).eq('kind',imp.kind).eq('file_hash',imp.hash).is('voided_at',null));
+    imp.dupFile=dupFile[0]||null;
+    if(imp.kind==='brinks'){
+      const ids=parsed.txs.map(t=>t.txId);let have=[];
+      for(let i=0;i<ids.length;i+=150)have=have.concat(await q(db.from('cash_brinks_tx').select('tx_id, voided_at').eq('company_id',company).in('tx_id',ids.slice(i,i+150))));
+      imp.existing=new Set(have.filter(h=>!h.voided_at).map(h=>h.tx_id));
+      imp.groups=groupsOf(parsed.txs.map(t=>({name:t.userName,rut:t.userId,amount:t.amount})),'brinks');
+    }else{
+      imp.closureExists=parsed.closure?(await q(db.from('cash_imports').select('id').eq('company_id',company).eq('kind','itam').eq('closure',parsed.closure).is('voided_at',null))).length>0:false;
+      imp.date=C().addDays(todayOp(),-1);
+      imp.groups=groupsOf(parsed.workers.map(w=>({name:w.worker,amount:w.cash})),'itam');
+    }
+    renderImport();
+  }catch(e){$('ccImp').innerHTML='';err(e.message)}
+}
+function groupsOf(items,source){
+  const map=new Map();
+  items.forEach(it=>{
+    const key=I().aliasKey(source,it.name,it.rut);
+    if(!map.has(key)){const m=I().matchPerson({source,name:it.name,rut:it.rut},people(),aliases());map.set(key,{key,name:it.name,rut:it.rut,count:0,total:0,m})}
+    const g=map.get(key);g.count++;g.total+=it.amount||0;
+  });
+  return [...map.values()].sort((a,b)=>(a.m.employeeId?1:0)-(b.m.employeeId?1:0)||b.total-a.total);
+}
+const HOW={alias:'equivalencia confirmada',rut:'RUT',nombre:'nombre exacto'};
+function renderImport(){
+  const imp=S.imp,p=imp.parsed;
+  const pend=imp.groups.filter(g=>!g.m.employeeId);
+  const choice=g=>imp.choices[g.key]||{id:'',remember:true};
+  const opts=g=>{const c=choice(g).id,sug=g.m.suggestions||[];
+    return `<option value="">— ${imp.kind==='brinks'?'Sin atribuir':'Sin identificar'} —</option>${imp.kind==='brinks'?`<option value="@custodia" ${c==='@custodia'?'selected':''}>Administración: transferencia de custodia</option><option value="@otro" ${c==='@otro'?'selected':''}>No es venta de isla</option>`:''}
+      ${sug.length?`<optgroup label="Sugerida (confirma solo si es la misma persona)">${sug.map(id=>`<option value="${esc(id)}" ${c===id?'selected':''}>${esc(nameOf(id))}</option>`).join('')}</optgroup>`:''}
+      <optgroup label="Trabajadoras">${activeEmployees().filter(e=>!sug.includes(e.id)).map(e=>`<option value="${esc(e.id)}" ${c===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</optgroup>`};
+  const head=imp.kind==='brinks'
+    ?`<div class="cc-wk"><div><small>Transacciones</small><b>${p.txs.length}</b></div><div><small>Certificado</small><b>${money(p.total)}</b></div><div><small>Período</small><b>${dmy(p.from)}${p.to!==p.from?' al '+dmy(p.to):''}</b></div><div><small>Ya cargadas</small><b>${imp.existing.size}</b></div><div><small>Nuevas</small><b>${p.txs.length-imp.existing.size}</b></div></div>`
+    :`<div class="cc-wk"><div><small>Cierre</small><b>${esc(p.closure||'—')}</b></div><div><small>Trabajadoras</small><b>${p.workers.length}</b></div><div><small>Efectivo esperado</small><b>${money(p.cashTotal)}</b></div><div><small>Ventas totales</small><b>${money(p.salesTotal)}</b></div></div>
+      <label class="cc-f">Jornada operativa del reporte<input type="date" id="ccImpDate" class="cc-in" value="${imp.date}"><small>iTam no trae la fecha: confírmala. El turno A se registra en la fecha en que termina.</small></label>`;
+  const warn=[...(p.warnings||[]),...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),
+    ...(imp.closureExists?[`El cierre ${p.closure} ya está importado con otro archivo. Anula esa importación si quieres reemplazarlo.`]:[])];
+  $('ccImp').innerHTML=`${head}${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
+    <h4>Identificación ${pend.length?`· ${pend.length} por resolver`:'· todas identificadas'}</h4>
+    <p class="cc-mini">Se identifica por equivalencia confirmada, RUT o nombre exacto. Un nombre parecido nunca se une solo: elige a la persona y, si quieres, recuerda la equivalencia.</p>
+    <div class="cc-ids">${imp.groups.map(g=>g.m.employeeId
+      ?`<div class="cc-id ok"><span>${esc(g.name)}${g.rut&&imp.kind==='brinks'?` <small>ID ${esc(g.rut)}</small>`:''}</span><b>${money(g.total)}</b><em>→ ${esc(nameOf(g.m.employeeId))} · por ${HOW[g.m.how]}</em></div>`
+      :`<div class="cc-id"><span>${esc(g.name)}${g.rut&&imp.kind==='brinks'?` <small>ID ${esc(g.rut)}</small>`:''}<small>${g.count} línea(s)</small></span><b>${money(g.total)}</b>
+        <select class="cc-in sm" data-cc="imp-choice" data-key="${esc(g.key)}">${opts(g)}</select>
+        <label class="cc-chk sm"><input type="checkbox" data-cc="imp-remember" data-key="${esc(g.key)}" ${choice(g).remember?'checked':''}> Recordar</label></div>`).join('')}</div>`;
+  $('ccOk').disabled=!!imp.dupFile||!!imp.closureExists||(imp.kind==='brinks'&&imp.existing.size===p.txs.length);
+  $('ccOk').textContent=imp.kind==='brinks'?`Importar ${p.txs.length-imp.existing.size} transacción(es)`:'Importar reporte';
+}
+function resolved(g){const c=S.imp.choices[g.key];return g.m.employeeId||c?.id||''}
+function saveImport(){
+  const imp=S.imp,p=imp.parsed,company=companyId();
+  if(!imp||!p)return;
+  run(async()=>{
+    for(const g of imp.groups){const c=imp.choices[g.key];if(!g.m.employeeId&&c?.id&&c.remember)
+      await rpc('cash_alias_save',{p_company_id:company,p_source:imp.kind,p_key:g.key,p_employee_id:c.id,p_active:true})}
+    const byKey=Object.fromEntries(imp.groups.map(g=>[g.key,resolved(g)]));
+    if(imp.kind==='itam'){
+      const date=val('ccImpDate');if(!date)throw new Error('Confirma la jornada del reporte.');
+      if(date>todayOp())throw new Error('La jornada no puede ser futura.');
+      const lines=p.lines.map(l=>({worker:l.worker,method:l.method,sales:l.sales,cash:l.cash,employee_id:byKey[I().aliasKey('itam',l.worker)]||null}));
+      const r=await rpc('cash_import_itam',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash,closure:p.closure,operational_date:date},p_lines:lines});
+      if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
+      S.mode='day';S.date=date;
+    }else{
+      const txs=p.txs.map(t=>{
+        const who=byKey[I().aliasKey('brinks',t.userName,t.userId)]||'';
+        const kind=who==='@custodia'?'custodia':who==='@otro'?'otro':who?'trabajadora':'sin_atribuir';
+        const emp=kind==='trabajadora'?who:null;
+        const s=C().assignShift(t.startedAt.slice(0,19),emp?planned(emp):null);
+        return {tx_id:t.txId,machine:t.machine,point:t.point,service:t.service,user_ref:t.userId,user_name:t.userName,amount:t.amount,dc:t.dc||0,
+          started_at:t.startedAt,ended_at:t.endedAt||null,brinks_at:t.brinksAt||null,deposit_date:t.depositDate||null,operational_date:s.date,shift:s.shift,kind,employee_id:emp};
+      });
+      const r=await rpc('cash_import_brinks',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash},p_txs:txs});
+      if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
+      toast(`${r.inserted} transacción(es) nuevas, ${r.skipped} ya estaban.`);
+      if(r.from){S.date=r.from;S.mode=r.from===r.to?'day':'week'}
+    }
+  },imp.kind==='itam'?'Reporte iTam importado.':null);
+}
+async function openIdentify(importId){
+  const lines=S.data.lines.filter(l=>l.import_id===importId);
+  let rows=lines;
+  if(!rows.length)rows=await q(client().from('cash_itam_lines').select('*').eq('import_id',importId));
+  const workers=[...new Map(rows.map(l=>[l.worker_name,l])).values()];
+  layer(`<h3>Identificar trabajadoras del reporte</h3><p>Elige a la persona solo si es la misma. «Recordar» guarda la equivalencia para los próximos reportes.</p>
+    <div class="cc-ids">${workers.map(l=>`<div class="cc-id${l.employee_id?' ok':''}"><span>${esc(l.worker_name)}</span>
+      <select class="cc-in sm" data-worker="${esc(l.worker_name)}">${empOptions(l.employee_id||'',{blank:'— Sin identificar —'})}</select>
+      <label class="cc-chk sm"><input type="checkbox" data-rem="${esc(l.worker_name)}" checked> Recordar</label></div>`).join('')}</div>
+    <input type="hidden" id="ccId" value="${importId}">${foot('identify-ok')}`,'wide');
+}
+function saveIdentify(){
+  const id=val('ccId'),company=companyId();
+  const rows=[...document.querySelectorAll('#ccLayer select[data-worker]')].map(s=>({worker:s.dataset.worker,emp:s.value,rem:document.querySelector(`#ccLayer input[data-rem="${CSS.escape(s.dataset.worker)}"]`)?.checked}));
+  const before=Object.fromEntries((S.data.lines.filter(l=>l.import_id===id)).map(l=>[l.worker_name,l.employee_id||'']));
+  run(async()=>{for(const r of rows){
+    if((before[r.worker]??'')!==r.emp)await rpc('cash_itam_identify',{p_company_id:company,p_import_id:id,p_worker:r.worker,p_employee_id:r.emp||null});
+    if(r.emp&&r.rem)await rpc('cash_alias_save',{p_company_id:company,p_source:'itam',p_key:I().aliasKey('itam',r.worker),p_employee_id:r.emp,p_active:true});
+  }},'Identificación guardada.');
+}
+
+/* CSV de la conciliación (solo lo que se ve en pantalla) */
+function exportCsv(){
+  const x=S.last;if(!x)return;
+  const cell=v=>`"${String(v).replace(/"/g,'""')}"`;
+  const lines=[['Trabajadora','Esperado iTam','Brinks','Sobres verificados','Sobres sin contar','Ajustes','Diferencia','Estado','Pendiente por'].map(cell).join(';')];
+  x.res.rows.forEach(r=>lines.push([nameOf(r.employeeId),r.expected,r.brinks,r.envelopes,r.envelopesPending,r.adjustments,r.difference,r.status,r.reasons.join(' / ')].map(cell).join(';')));
+  const blob=new Blob(['﻿'+lines.join('\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download=`conciliacion_efectivo_${x.r.from}_${x.r.to}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+
+/* ------------------------------------------------------------------ eventos */
+function onClick(ev){
+  const el=ev.target.closest('[data-cc]');if(!el)return;
+  const a=el.dataset.cc,id=el.dataset.id;
+  if(el.tagName==='SELECT'||el.tagName==='INPUT')return;
+  const act={
+    reload:load,import:()=>openImport(el.dataset.kind),envelope:openEnvelope,cancel:closeLayer,
+    mode:()=>{S.mode=el.dataset.mode;load()},prev:()=>shiftPeriod(-1),next:()=>shiftPeriod(1),today:()=>{S.date=todayOp();load()},
+    day:()=>{S.mode='day';S.date=el.dataset.date;load()},worker:()=>openWorker(id),
+    sort:()=>{const t=el.dataset.t,k=el.dataset.k,cur=S.sort[t];S.sort[t]={k,dir:cur&&cur.k===k?-cur.dir:(k==='n'||k==='f'||k==='u'||k==='h'||k==='j'?1:-1)};render()},
+    moretx:()=>{S.showTx=!S.showTx;render()},csv:exportCsv,
+    attr:()=>openAttr(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
+    count:()=>openCount(id),'count-ok':saveCount,'envelope-ok':saveEnvelope,
+    voidenv:()=>openReason('Anular sobre','El sobre deja de contar, pero queda registrado con el motivo.','voidenv-ok',id),
+    'voidenv-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_envelope_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Sobre anulado.')},
+    voidimp:()=>openReason('Anular importación','Sus líneas dejan de contar, pero el archivo y su motivo quedan registrados. Después puedes volver a importarlo.','voidimp-ok',id),
+    'voidimp-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_import_void',{p_company_id:companyId(),p_import_id:val('ccId'),p_reason:val('ccNotes')}),'Importación anulada.')},
+    identify:()=>openIdentify(id),'identify-ok':saveIdentify,
+    move:()=>openMove(el.dataset.kind),'move-ok':saveMove,
+    voidmove:()=>openReason('Anular movimiento de custodia','El movimiento deja de contar y queda registrado con el motivo.','voidmove-ok',id),
+    'voidmove-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_custody_move_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Movimiento anulado.')},
+    'adj-ok':saveAdj,'adj-approve':()=>decideAdj(id,el.dataset.emp,'aprobado'),'adj-reject':()=>decideAdj(id,el.dataset.emp,'rechazado'),
+    review:()=>dayAction('revision'),unreview:()=>dayAction('pendiente'),close:openClose,'close-ok':saveClose,
+    reopen:()=>openReason(`Reabrir jornada del ${dmy(S.date)}`,'Queda en revisión. Se registra quién la reabrió, cuándo y por qué; la foto del cierre se conserva.','reopen-ok',S.date,'Reabrir'),
+    'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
+    'import-ok':saveImport
+  }[a];
+  if(act){ev.preventDefault();act()}
+}
+function onChange(ev){
+  const el=ev.target;
+  if(el.id==='ccFile'&&el.files?.[0])return readImport(el.files[0]);
+  if(el.id==='ccKind')return attrToggle();
+  if(el.id==='ccImpDate'&&S.imp)S.imp.date=el.value;
+  if(['ccEmp','ccDate'].includes(el.id)&&$('ccFolio'))envHint();
+  const a=el.dataset?.cc;
+  if(a==='date'&&el.value){S.date=el.value;load()}
+  if(a==='shift'){S.shift=el.value;render()}
+  if(a==='imp-choice'&&S.imp){const c=S.imp.choices[el.dataset.key]||{remember:true};S.imp.choices[el.dataset.key]={...c,id:el.value}}
+  if(a==='imp-remember'&&S.imp){const c=S.imp.choices[el.dataset.key]||{id:''};S.imp.choices[el.dataset.key]={...c,remember:el.checked}}
+}
+let tip=null;
+function onOver(ev){
+  const el=ev.target.closest?.('[data-tip]');
+  if(!el||!el.closest('.cc-root')){if(tip)tip.hidden=true;return}
+  if(!tip){tip=document.createElement('div');tip.className='cc-tip';tip.setAttribute('role','tooltip');document.body.appendChild(tip)}
+  tip.textContent=el.dataset.tip;tip.hidden=false;
+  const r=el.getBoundingClientRect(),w=tip.offsetWidth;
+  tip.style.left=`${Math.min(window.innerWidth-w-8,Math.max(8,r.left+r.width/2-w/2))}px`;
+  tip.style.top=`${Math.max(8,r.top-tip.offsetHeight-8+window.scrollY)}px`;
+}
+
+/* ------------------------------------------------------------------ montaje en Finanzas */
+function mount(){
+  const panel=document.querySelector('[data-finance-panel="deposits"]');
+  if(!panel||$('cashRoot'))return;
+  const root=document.createElement('div');root.id='cashRoot';
+  const legacy=document.createElement('details');legacy.className='cc-legacy';
+  legacy.innerHTML='<summary>Registros anteriores de «Depósitos y arqueo» (solo lectura)</summary>';
+  [...panel.childNodes].forEach(n=>legacy.appendChild(n));
+  panel.appendChild(root);panel.appendChild(legacy);
+  const tab=document.querySelector('[data-finance-tab="deposits"]');
+  if(tab)tab.innerHTML='<span>▣</span>Control de efectivo';
+}
+function onTab(){
+  const panel=document.querySelector('[data-finance-panel="deposits"]');
+  if(panel?.classList.contains('active')&&isAdmin()&&S.status!=='ready'&&!S.loading)load();
+}
+function init(){
+  mount();
+  // Finanzas cambia de pestaña y redibuja con funciones globales: se envuelven para cargar al abrir esta pestaña.
+  ['switchFinanceTab','renderFinance'].forEach(fn=>{const prev=window[fn];if(typeof prev==='function')window[fn]=function(){const r=prev.apply(this,arguments);setTimeout(onTab,0);return r}});
+  document.addEventListener('click',ev=>{if(ev.target.closest('#cashRoot,#ccLayer'))onClick(ev);if(ev.target.id==='ccLayer')closeLayer()});
+  document.addEventListener('change',ev=>{if(ev.target.closest('#cashRoot,#ccLayer'))onChange(ev)});
+  document.addEventListener('input',ev=>{if(ev.target.closest('#ccLayer')&&['ccDecl','ccCount'].includes(ev.target.id)&&$('ccFolio'))envHint()});
+  document.addEventListener('keydown',ev=>{
+    if(ev.key==='Escape'&&$('ccLayer'))closeLayer();
+    if(ev.key==='Enter'&&ev.target.matches?.('#cashRoot tr[data-cc="worker"]'))openWorker(ev.target.dataset.id);
+  });
+  document.addEventListener('mouseover',onOver);
+  document.addEventListener('focusin',onOver);
+  window.addEventListener('scroll',()=>{if(tip)tip.hidden=true},{passive:true});
+  onTab();
+}
+window.CashControlUI={init,load,render,state:S};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();

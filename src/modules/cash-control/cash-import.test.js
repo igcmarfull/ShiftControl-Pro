@@ -1,0 +1,175 @@
+// Pruebas del lector de iTam y Brink's. Sin dependencias: node src/modules/cash-control/cash-import.test.js
+'use strict';
+const assert=require('assert');
+const zlib=require('zlib');
+const I=require('./cash-import.js');
+const F=require('./cash-fixtures.js');
+let n=0;const queue=[];
+const ok=(name,fn)=>queue.push([name,fn]);
+
+/* ------------------------------------------------------------------ montos y fechas */
+ok('lee montos en pesos chilenos',()=>{
+  assert.strictEqual(I.toMoney('$1.085.199'),1085199);
+  assert.strictEqual(I.toMoney('-$5.000'),-5000);
+  assert.strictEqual(I.toMoney('($2.500)'),-2500);
+  assert.strictEqual(I.toMoney(720000),720000);
+  assert.strictEqual(I.toMoney('$0'),0);
+});
+ok('lee fechas como número de serie de Excel en hora local',()=>{
+  const r=I.toLocalDateTime(F.serial('2026-12-09','23:04:46'));
+  assert.strictEqual(r.date,'2026-12-09');assert.strictEqual(r.time,'23:04:46');
+});
+ok('lee fechas escritas como texto dd-mm-aaaa',()=>{
+  const r=I.toLocalDateTime('09-12-2026 07:15:00');
+  assert.strictEqual(r.date,'2026-12-09');assert.strictEqual(r.time,'07:15:00');
+});
+ok('normaliza el RUT como lo trae Brink\'s (sin puntos, guion ni cero inicial)',()=>{
+  assert.strictEqual(I.normRut('11.111.111-1'),'111111111');
+  assert.strictEqual(I.normRut('012345678'),'12345678');
+  assert.strictEqual(I.normRut('10.000.009-k'),'10000009K');
+});
+
+/* ------------------------------------------------------------------ iTam */
+ok('iTam: suma el efectivo esperado de referencia',()=>{
+  const r=I.parseItam(F.itamRows());
+  assert.strictEqual(r.ok,true,r.error);
+  assert.strictEqual(r.cashTotal,F.totals.itamCash);
+  assert.strictEqual(r.workers.length,11);
+  assert.strictEqual(r.closure,'359-1');
+});
+ok('iTam: conserva los demás medios de pago para el análisis',()=>{
+  const r=I.parseItam(F.itamRows());
+  assert.ok(r.byMethod['Visa Electron']>0);assert.ok(r.byMethod.Flota>0);assert.ok(r.byMethod.AramcoApp>0);
+  const ana=r.workers.find(w=>w.worker==='Ana Lucía Rojas Pérez');
+  assert.strictEqual(ana.cash,1100000);assert.ok(ana.methods['Visa Electron']);
+});
+ok('iTam: rechaza un archivo que no es el reporte de conciliaciones',()=>{
+  const r=I.parseItam([['Otro reporte'],[null,'X','Efectivo','$0']]);
+  assert.strictEqual(r.ok,false);
+});
+ok('iTam: rechaza una trabajadora con el mismo medio de pago repetido',()=>{
+  const rows=F.itamRows();rows.push(rows[1].slice());
+  const r=I.parseItam(rows);
+  assert.strictEqual(r.ok,false);
+});
+
+/* ------------------------------------------------------------------ Brink's */
+ok('Brink\'s: lee las 25 transacciones y el total certificado',()=>{
+  const r=I.parseBrinks(F.brinksRows());
+  assert.strictEqual(r.ok,true,r.error);
+  assert.strictEqual(r.txs.length,25);
+  assert.strictEqual(r.total,F.totals.brinks);
+  assert.strictEqual(r.from,'2026-12-09');assert.strictEqual(r.to,'2026-12-09');
+});
+ok('Brink\'s: distingue hora del depósito, fecha de abono y fecha Brink\'s',()=>{
+  const t=I.parseBrinks(F.brinksRows()).txs.find(x=>x.amount===50000);
+  assert.ok(t.startedAt.startsWith('2026-12-09T23:04'));
+  assert.strictEqual(t.depositDate,'2026-12-10');          // abono del día siguiente
+  assert.ok(t.brinksAt>t.startedAt);
+});
+ok('Brink\'s: no guarda banco ni cuenta',()=>{
+  const t=I.parseBrinks(F.brinksRows()).txs[0];
+  assert.ok(!('bank' in t)&&!('account' in t)&&!JSON.stringify(t).includes('BANCO DE PRUEBA'));
+});
+ok('Brink\'s: una transacción repetida dentro del archivo se cuenta una vez y avisa',()=>{
+  const rows=F.brinksRows();rows.push(rows[5].slice());
+  const r=I.parseBrinks(rows);
+  assert.strictEqual(r.ok,true);assert.strictEqual(r.txs.length,25);assert.strictEqual(r.total,F.totals.brinks);
+  assert.ok(r.warnings.length>=1);
+});
+ok('Brink\'s: rechaza un archivo sin la columna ID Transacción',()=>{
+  const rows=F.brinksRows();rows[0]=rows[0].map(h=>h==='ID Transacción'?'Otra':h);
+  assert.strictEqual(I.parseBrinks(rows).ok,false);
+});
+ok('Brink\'s: rechaza una fila sin monto',()=>{
+  const rows=F.brinksRows();rows[3]=rows[3].slice();rows[3][6]=null;
+  assert.strictEqual(I.parseBrinks(rows).ok,false);
+});
+
+/* ------------------------------------------------------------------ identificación de personas */
+function attribute(aliases){
+  const r=I.parseBrinks(F.brinksRows());let identified=0,unattributed=0;const suggestions={};
+  r.txs.forEach(t=>{
+    const m=I.matchPerson({source:'brinks',name:t.userName,rut:t.userId},F.people,aliases);
+    if(m.employeeId)identified+=t.amount;else{unattributed+=t.amount;if(m.suggestions?.length)suggestions[t.userName]=m.suggestions}
+  });
+  return {identified,unattributed,suggestions};
+}
+ok('con la equivalencia confirmada se reproducen los totales de referencia',()=>{
+  const a=attribute(F.aliases);
+  assert.strictEqual(a.identified,F.totals.identified);
+  assert.strictEqual(a.unattributed,F.totals.unattributed);
+  assert.strictEqual(F.totals.itamCash-a.identified,F.totals.preliminary);
+});
+ok('sin la equivalencia, el nombre parcial queda como sugerencia y no se fusiona',()=>{
+  const a=attribute([]);
+  assert.strictEqual(a.identified,F.totals.identified-920000);
+  assert.deepStrictEqual(a.suggestions['CARLA MUÑOZ VERA'],['e02']);
+});
+ok('identifica por RUT aunque el nombre difiera',()=>{
+  const m=I.matchPerson({source:'brinks',name:'OTRO NOMBRE',rut:'111111111'},F.people,[]);
+  assert.deepStrictEqual(m,{employeeId:'e01',how:'rut'});
+});
+ok('identifica por nombre exacto sin importar tildes ni mayúsculas',()=>{
+  const m=I.matchPerson({source:'itam',name:'PAULA ANDREA NUNEZ SOTO'},F.people,[]);
+  assert.strictEqual(m.employeeId,'e05');assert.strictEqual(m.how,'nombre');
+});
+ok('un nombre de dos palabras no se sugiere (similitud dudosa)',()=>{
+  const m=I.matchPerson({source:'itam',name:'Carla Vera'},F.people,[]);
+  assert.strictEqual(m.employeeId,null);assert.deepStrictEqual(m.suggestions,[]);
+});
+ok('dos personas con el mismo nombre no se resuelven solas',()=>{
+  const people=[...F.people,{id:'e99',name:'Elena Ruiz Campos'}];
+  const m=I.matchPerson({source:'itam',name:'Elena Ruiz Campos'},people,[]);
+  assert.strictEqual(m.employeeId,null);assert.deepStrictEqual(m.suggestions.sort(),['e04','e99']);
+});
+ok('los usuarios que no son atendedoras quedan por atribuir',()=>{
+  F.nonStaff.forEach(id=>assert.strictEqual(I.matchPerson({source:'brinks',name:'x y z',rut:id},F.people,F.aliases).employeeId,null));
+});
+
+/* ------------------------------------------------------------------ lector xlsx propio */
+// ZIP con descriptores de datos (bit 3) y una entrada sin comprimir, como el archivo real de Brink's.
+function crc32(buf){let c,crc=0xFFFFFFFF;for(const b of buf){c=(crc^b)&0xFF;for(let k=0;k<8;k++)c=c&1?(c>>>1)^0xEDB88320:c>>>1;crc=(crc>>>8)^c}return (crc^0xFFFFFFFF)>>>0}
+function makeZip(files){
+  const locals=[],centrals=[];let offset=0;
+  files.forEach(([name,text,store])=>{
+    const data=Buffer.from(text,'utf8'),comp=store?data:zlib.deflateRawSync(data),nameBuf=Buffer.from(name),crc=crc32(data);
+    const lh=Buffer.alloc(30);lh.writeUInt32LE(0x04034b50,0);lh.writeUInt16LE(20,4);lh.writeUInt16LE(8,6);lh.writeUInt16LE(store?0:8,8);
+    lh.writeUInt16LE(nameBuf.length,26);                    // crc y tamaños en cero: van en el descriptor
+    const dd=Buffer.alloc(16);dd.writeUInt32LE(0x08074b50,0);dd.writeUInt32LE(crc,4);dd.writeUInt32LE(comp.length,8);dd.writeUInt32LE(data.length,12);
+    const ch=Buffer.alloc(46);ch.writeUInt32LE(0x02014b50,0);ch.writeUInt16LE(20,4);ch.writeUInt16LE(20,6);ch.writeUInt16LE(8,8);ch.writeUInt16LE(store?0:8,10);
+    ch.writeUInt32LE(crc,16);ch.writeUInt32LE(comp.length,20);ch.writeUInt32LE(data.length,24);ch.writeUInt16LE(nameBuf.length,28);ch.writeUInt32LE(offset,42);
+    locals.push(lh,nameBuf,comp,dd);centrals.push(ch,nameBuf);offset+=30+nameBuf.length+comp.length+16;
+  });
+  const cd=Buffer.concat(centrals),eo=Buffer.alloc(22);
+  eo.writeUInt32LE(0x06054b50,0);eo.writeUInt16LE(files.length,8);eo.writeUInt16LE(files.length,10);eo.writeUInt32LE(cd.length,12);eo.writeUInt32LE(offset,16);
+  const out=Buffer.concat([...locals,cd,eo]);return out.buffer.slice(out.byteOffset,out.byteOffset+out.length);
+}
+const NS='xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+const xlsxFiles=[
+  ['[Content_Types].xml','<?xml version="1.0"?><Types/>',true],
+  ['xl/workbook.xml',`<x:workbook ${NS} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><x:sheets><x:sheet name="Hoja" sheetId="1" r:id="rId9"/></x:sheets></x:workbook>`],
+  ['xl/_rels/workbook.xml.rels','<Relationships><Relationship Id="rId9" Type="worksheet" Target="worksheets/datos.xml"/></Relationships>'],
+  ['xl/sharedStrings.xml','<sst><si><t>Monto</t></si><si><r><t>Ana </t></r><r><t>&amp; Cía</t></r></si></sst>'],
+  ['xl/worksheets/datos.xml',`<x:worksheet ${NS}><x:sheetData>
+    <x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c><x:c r="C1" t="inlineStr"><x:is><x:t>Inicio</x:t></x:is></x:c></x:row>
+    <x:row r="3"><x:c r="A3"><x:v>720000</x:v></x:c><x:c r="B3" t="s"><x:v>1</x:v></x:c><x:c r="C3"><x:v>46365.5</x:v></x:c><x:c r="D3" t="b"><x:v>1</x:v></x:c></x:row>
+  </x:sheetData></x:worksheet>`]
+];
+ok('lee un xlsx con descriptores de datos, entrada sin comprimir y etiquetas con prefijo',async()=>{
+  const rows=await I.readXlsxRows(makeZip(xlsxFiles));
+  assert.strictEqual(rows[0][0],'Monto');assert.strictEqual(rows[0][2],'Inicio');
+  const r3=rows.find(r=>r&&r[0]===720000);
+  assert.ok(r3,'fila 3');assert.strictEqual(r3[1],'Ana & Cía');assert.strictEqual(r3[2],46365.5);assert.strictEqual(r3[3],true);
+});
+ok('rechaza un archivo que no es zip',async()=>{
+  await assert.rejects(()=>I.readXlsxRows(new Uint8Array([1,2,3,4,5]).buffer));
+});
+
+(async()=>{
+  for(const [name,fn] of queue){
+    try{await fn();n++;console.log('PASS',name)}
+    catch(e){console.log('FAIL',name);console.log(e);process.exitCode=1}
+  }
+  console.log(`${n}/${queue.length} pruebas OK`);
+})();

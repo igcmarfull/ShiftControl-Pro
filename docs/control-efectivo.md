@@ -1,0 +1,46 @@
+# Centro de Control de Efectivo (Finanzas → «Control de efectivo», solo administrador)
+
+Módulo `src/modules/cash-control/`. Reemplaza la pestaña «Depósitos y arqueo» de Finanzas. Los registros antiguos de esa pestaña (`state.deposits` en `app_state`) no se migran ni se borran: quedan abajo, en «Registros anteriores», solo lectura.
+
+| Archivo | Qué hace |
+| --- | --- |
+| `cash-import.js` | Lee el reporte de conciliaciones de iTam (.xls, con SheetJS) y el historial de depósitos de Brink's (.xlsx, con un lector propio porque SheetJS 0.18.5 no abre ese archivo: usa descriptores de datos en el ZIP). Identifica personas. |
+| `cash-calc.js` | Cálculo puro: turnos y jornada operativa, conciliación individual, custodia y estado de las jornadas. |
+| `cash-charts.js` | Gráficos SVG dibujados desde los datos. |
+| `cash-control.js` / `.css` | Pantalla, importación con vista previa, formularios y llamadas al servidor. |
+| `cash-fixtures.js` | Datos ficticios para las pruebas (no se carga en la aplicación). |
+
+## Fuentes
+- **iTam** (reporte de conciliaciones de un cierre): ventas por trabajadora y medio de pago. El efectivo esperado es la columna de efectivo de la línea «Efectivo». Los demás medios se guardan para el gráfico de medios de pago. El archivo no trae fecha: al importar se confirma la jornada operativa. Un cierre (p. ej. `359-1`) se importa una sola vez.
+- **Brink's** (historial de depósitos): una fila por transacción. Se guarda la hora del depósito (inicio), la fecha de abono que informa Brink's («Fecha Depósito»: los depósitos de la tarde se abonan al día siguiente), la hora Brink's, la jornada operativa y el turno asignados. No se guardan banco ni cuenta.
+- **Buzón metálico**: cada sobre con folio interno único, trabajadora, jornada, turno, monto declarado y contado, observaciones y quién lo verificó. La foto queda para una próxima etapa.
+
+## Turnos y jornada operativa
+B 07:00–15:00, C 15:00–23:00, A 23:00–07:00. **El turno A se registra en la fecha en que termina**: la jornada operativa D va de las 23:00 del día anterior a las 23:00 de D. Un depósito se asigna al turno planificado de la persona (Planificación) si su hora cae dentro de ese turno o hasta 2 horas después; si no hay planificación, al turno que terminó en las últimas 2 horas o al turno en curso. Si no coincide con lo planificado aparece un aviso para revisar, **nunca una falta laboral**.
+
+## Identificación de personas
+En orden: equivalencia confirmada a mano, RUT (el «ID Usuario» de Brink's es el RUT sin puntos ni guion), nombre exacto (sin importar tildes ni mayúsculas). Un nombre parecido solo se **sugiere** (todas las palabras del nombre más corto, al menos 3, dentro del más largo y con el mismo nombre de pila); nunca se une solo. Al elegir a la persona en la vista previa se puede «recordar» la equivalencia. Un usuario de Brink's también puede quedar recordado como «Administración: transferencia de custodia» o «No es venta de isla».
+
+## Conciliación individual
+`esperado iTam − depósitos Brink's atribuidos − sobres verificados (u observados, por lo contado) ± ajustes aprobados = diferencia`.
+Nadie queda como faltante mientras haya algo pendiente: período sin terminar, jornadas sin reporte iTam, depósitos sin atribuir, trabajadoras de iTam sin identificar, sobres sin contar o ajustes sin aprobar. En ese caso la diferencia es «preliminar» y el estado «Pendiente». Solo con todo resuelto: cuadrada, faltante o sobrante. «% conciliado» es la parte del efectivo esperado de personas con su cuenta cuadrada.
+
+## Custodia de administración
+`saldo inicial + sobres recibidos − transferencias a Brink's − otras salidas autorizadas = saldo esperado`. Cuando administración deposita en Brink's dinero de los sobres, ese depósito se marca como **transferencia de custodia**: rebaja la custodia y **no** cuenta como rendición de nadie (el sobre ya rindió por la trabajadora). Una transferencia puede llevar varios sobres y un sobre puede ir en partes; cada parte queda enlazada. No se puede enlazar más que el monto de la transferencia ni más de lo que tiene el sobre.
+
+## Jornadas
+Estados: Sin información, Pendiente de conciliación, En revisión, Cuadrada y Cerrada por gerencia. «En revisión» y «Cerrada» se guardan; los otros se calculan. Cerrar guarda una foto de los totales; si la jornada no está cuadrada, exige una nota. Una jornada cerrada no acepta sobres, atribuciones, ajustes, importaciones ni anulaciones hasta reabrirla con motivo; la reapertura queda con usuario, fecha y motivo, y la foto del cierre se conserva.
+
+## Datos (migración `20261210120000_cash_control.sql`)
+Tablas `cash_imports`, `cash_itam_lines`, `cash_brinks_tx` (única por empresa y ID de transacción), `cash_aliases`, `cash_envelopes` (folio único por empresa), `cash_custody_moves`, `cash_custody_links`, `cash_adjustments` y `cash_days`. RLS de solo lectura para el administrador de la empresa (`is_company_admin`). Se escriben solo con funciones `security definer` que exigen administrador y dejan registro en `inv_audit` (`cash.*`). Nada se borra (un trigger lo impide): las correcciones son anulaciones con motivo. El mismo archivo no se importa dos veces (huella SHA-256); un archivo que se traslapa con otro agrega solo las transacciones nuevas, y una transacción ya cargada con otro monto u hora rechaza el archivo completo. Reversión: `supabase/rollback/20261210120000_cash_control.rollback.sql` (borra los datos de efectivo; respaldar antes).
+
+## Verificación
+- `node src/modules/cash-control/cash-import.test.js` (23): montos, fechas, RUT, lectores con datos ficticios que reproducen los totales de referencia (esperado $7.726.672, Brink's $7.873.000, identificado $5.010.000, por atribuir $2.863.000, diferencia preliminar $2.716.672), duplicados, archivos inválidos, identificación sin uniones dudosas y el lector xlsx con descriptores de datos.
+- `node src/modules/cash-control/cash-calc.test.js` (28): turno A en su fecha de término, asignación de turnos sin faltas laborales, totales de referencia reproducibles, nada conciliado con pendientes, sobres, ajustes, custodia sin doble conteo y transferencias parciales, jornadas cerradas.
+- SQL local: `supabase/tests/efectivo_local.sql` (72 comprobaciones): importación idempotente, traslapes, conflictos atómicos, atribución con auditoría, sobres, custodia, ajustes, cierre/reapertura, anulación y reimportación, permisos, aislamiento entre empresas e inmutabilidad.
+- Los dos archivos reales de una jornada se leyeron en el navegador con los totales esperados; no están en el repositorio.
+
+## Pendiente de decidir
+- Quiénes son los usuarios de Brink's que no son atendedoras (se pueden recordar como custodia o «no es venta de isla»).
+- Saldo inicial de custodia y fecha de inicio del control.
+- Dónde guardar la foto del sobre.

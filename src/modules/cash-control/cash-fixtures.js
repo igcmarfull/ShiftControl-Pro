@@ -1,0 +1,89 @@
+/* Datos de prueba ANONIMIZADOS del Centro de Control de Efectivo (solo para las pruebas en node; no se carga en
+   index.html). Nombres, RUT y montos individuales son inventados; reproducen la forma de los archivos reales y los
+   totales de referencia del requerimiento:
+     efectivo esperado iTam 7.726.672 · certificado Brink's 7.873.000 · identificados 5.010.000 ·
+     por atribuir 2.863.000 · diferencia preliminar sin sobres 2.716.672. */
+'use strict';
+
+// Trabajadoras ficticias de ShiftControl (con RUT ficticio en dos de ellas).
+const people=[
+  {id:'e01',name:'Ana Lucía Rojas Pérez',rut:'11.111.111-1'},
+  {id:'e02',name:'Carla Beatriz Muñoz Vera'},
+  {id:'e03',name:'Daniela Paz Soto Lagos'},
+  {id:'e04',name:'Elena Ruiz Campos'},
+  {id:'e05',name:'Paula Andrea Núñez Soto',rut:'12.222.222-2'},
+  {id:'e06',name:'Fernanda Isabel Díaz Mora'},
+  {id:'e07',name:'Gloria Inés Vidal Paz'},
+  {id:'e08',name:'Helena Castro Ríos'},
+  {id:'e09',name:'Irene Lara Fuentes'},
+  {id:'e10',name:'Julia Mena Ortiz'},
+  {id:'e11',name:'Karen Silva Toro'}
+];
+
+// Reporte de conciliaciones de iTam: título, y por trabajadora una fila de efectivo y algunas de otros medios.
+const itamCash=[
+  ['Ana Lucía Rojas Pérez',1100000],['Carla Beatriz Muñoz Vera',950000],['Daniela Paz Soto Lagos',1120000],
+  ['Elena Ruiz Campos',900000],['Paula Andrea Nunez Soto',800000],['Fernanda Isabel Díaz Mora',1000000],
+  ['Gloria Inés Vidal Paz',400000],['Helena Castro Ríos',720000],['Irene Lara Fuentes',230000],
+  ['Julia Mena Ortiz',210000],['Karen Silva Toro',296672]
+];
+const $=n=>(n<0?'-':'')+'$'+Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+function itamRows(){
+  const rows=[['Conciliaciones 9999 Estación de Prueba - 359 - 1',null,null,null,null,null,null,null,null,null,null]];
+  itamCash.forEach(([name,cash],i)=>{
+    rows.push([null,name,'Efectivo','$0','$0',$(cash),'$0','$0','$0','$0',$(cash)]);
+    const card=100000+i*10000;
+    rows.push([null,name,'Visa Electron','$0','$0',$(card),i%3?'$0':'$1.000',$(card+(i%3?0:1000)),'$0','$0','$0']);
+    rows.push([null,name,'Flota','$0','$0',$(50000*i),'$0',$(50000*i),'$0','$0','$0']);
+    if(i%2)rows.push([null,name,'AramcoApp','$0','$0',$(20000),'$0',$(20000),'$0','$0','$0']);
+  });
+  return rows;
+}
+
+// Historial de Brink's: número de serie de Excel para fechas y horas (hora local, como el archivo real).
+const serial=(iso,hms)=>{
+  const [y,m,d]=iso.split('-').map(Number),[h,mi,s]=hms.split(':').map(Number);
+  return (Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/864e5+(h*3600+mi*60+s)/86400;
+};
+const BRINKS_HEAD=['Máquina','Punto de Servicio','Servicio','ID Transacción','ID Usuario','Usuario','Monto Certificado','DC','Fecha Depósito','Inicio','Fin','Fecha Brinks','Banco','Cuenta'];
+// [hora, ID usuario, nombre como lo escribe Brink's, monto]
+const brinksTx=[
+  ['11:46:13','99000001','usuario prueba',1000],
+  ['12:26:51','111111111','ANA LUCIA ROJAS PEREZ',590000],
+  ['13:05:56','98000002','Supervisor Externo Uno',850000],
+  ['13:08:48','77777777','CARLA MUÑOZ VERA',500000],
+  ['13:09:46','77777777','CARLA MUÑOZ VERA',200000],
+  ['14:41:32','111111111','ANA LUCIA ROJAS PEREZ',110000],
+  ['15:01:16','77777777','CARLA MUÑOZ VERA',220000],
+  ['16:35:47','97000003','Administración Prueba',400000],
+  ['16:36:35','97000003','Administración Prueba',223000],
+  ['16:40:39','97000003','Administración Prueba',141000],
+  ['16:41:40','97000003','Administración Prueba',270000],
+  ['16:44:00','97000003','Administración Prueba',460000],
+  ['16:47:21','97000003','Administración Prueba',8000],
+  ['16:50:47','97000003','Administración Prueba',200000],
+  ['16:52:59','97000003','Administración Prueba',310000],
+  ['19:47:14','55555555','Daniela Paz Soto Lagos',485000],
+  ['20:25:49','66666666','Elena Ruiz Campos',460000],
+  ['20:26:50','66666666','Elena Ruiz Campos',300000],
+  ['20:36:09','122222222','PAULA ANDREA NUNEZ SOTO',600000],
+  ['21:41:01','44444444','Fernanda Isabel Diaz Mora',650000],
+  ['22:56:30','122222222','PAULA ANDREA NUNEZ SOTO',270000],
+  ['22:58:23','66666666','Elena Ruiz Campos',240000],
+  ['23:01:09','55555555','Daniela Paz Soto Lagos',215000],
+  ['23:04:46','44444444','Fernanda Isabel Diaz Mora',50000],
+  ['23:05:10','44444444','Fernanda Isabel Diaz Mora',120000]
+];
+function brinksRows(date='2026-12-09'){
+  return [BRINKS_HEAD,...brinksTx.map(([hms,uid,name,amount])=>{
+    const t=serial(date,hms),banco=hms<'14:00:00'?0:1;
+    return ['9999','PUNTO DE PRUEBA','999920261204170827',`${date.replace(/-/g,'')}${hms.replace(/:/g,'')}9999`,uid,name,amount,0,
+      Math.floor(serial(date,'00:00:00'))+banco,t,t,t+150/86400,'BANCO DE PRUEBA','000000000'];
+  })];
+}
+// Equivalencias confirmadas que pide el caso de referencia: Brink's escribe a Carla sin su segundo nombre.
+const aliases=[{source:'brinks',key:'id:77777777',employeeId:'e02'}];
+const nonStaff=['99000001','98000002','97000003'];   // usuarios Brink's que no son atendedoras (por atribuir)
+
+module.exports={people,itamRows,brinksRows,aliases,nonStaff,serial,
+  totals:{itamCash:7726672,brinks:7873000,identified:5010000,unattributed:2863000,preliminary:2716672}};
