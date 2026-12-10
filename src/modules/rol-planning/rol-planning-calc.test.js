@@ -141,5 +141,46 @@ prueba('sin gente suficiente: entrega el mejor rol LEGAL con los turnos sin cubr
   console.log('   9 personas: faltan',r.faltan,'· recomendaciones',JSON.stringify(L.map(o=>o.tipo+':'+(o.cantidad||JSON.stringify(o.minimos)))));
 });
 
+prueba('pacto art. 22 bis: permite semanas de 6 turnos sin incumplir y cubre más que sin pacto',()=>{
+  const diez=[...Array(10)].map((_,i)=>({id:`P${i+1}`,inicio:null,horas:42}));
+  const inp={anio:2027,desde:'2027-01-01',trabajadores:diez,minimos:{habil:{M:4,T:3,N:1},festivo:{M:1,T:1,N:1}}};
+  const sin=C.generar(inp,{intentos:4}),con=C.generar({...inp,pacto:true},{intentos:4});
+  assert.ok(sin.cotas.faltaSemana>0,'sin pacto no caben los turnos de la semana');
+  assert.ok(con.legal,'con pacto el rol es legal');
+  assert.strictEqual(inc(con.hallazgos).filter(h=>h.regla!=='Dotación mínima por turno').length,0,'sin incumplimientos legales');
+  assert.ok(con.faltan<sin.faltan,`con pacto faltan ${con.faltan}, sin pacto ${sin.faltan}`);
+  assert.ok(con.hallazgos.some(h=>h.regla==='Pacto de jornada promedio firmado'),'avisa que requiere el pacto firmado');
+  console.log(`   10 personas, 51 turnos por semana: faltan ${sin.faltan} sin pacto y ${con.faltan} con pacto`);
+});
+prueba('revisión con pacto detecta 3 semanas seguidas sobre 42 h y ciclo con promedio sobre 42 h',()=>{
+  const uno=[{id:'X',inicio:null,horas:42}];
+  const rol={};
+  for(let n=dayNum('2027-03-01');n<dayNum('2027-04-26');n++)if(C._interno.weekday(n)<6)rol[`X|${isoOf(n)}`]='M';   // lunes a sábado, 8 semanas
+  const hs=C.revisar({anio:2027,desde:'2027-03-01',trabajadores:uno,minimos:{habil:{M:0,T:0,N:0},festivo:{M:0,T:0,N:0}},pacto:true},rol);
+  const r=reglas(hs);
+  assert.ok(r.includes('No más de 2 semanas seguidas sobre el máximo semanal'),r.join(' | '));
+  assert.ok(r.includes('Promedio del ciclo <= jornada legal y pactada'),r.join(' | '));
+  assert.ok(!r.includes('Jornada semanal <= máximo legal'),'con pacto no se mide semana a semana contra 42 h');
+  const sinPacto=reglas(C.revisar({anio:2027,desde:'2027-03-01',trabajadores:uno,minimos:{habil:{M:0,T:0,N:0},festivo:{M:0,T:0,N:0}}},rol));
+  assert.ok(sinPacto.includes('Jornada semanal <= máximo legal'),'sin pacto, 45 h en la semana incumple');
+});
+prueba('part-time de fin de semana: el recomendador dice cuántas y qué turnos harían, y con eso cabe',()=>{
+  const doce=[...Array(12)].map((_,i)=>({id:`F${i+1}`,inicio:null,horas:42}));
+  const inp={anio:2027,desde:'2027-01-01',trabajadores:doce,minimos:{habil:{M:3,T:4,N:2},festivo:{M:3,T:4,N:2}},pacto:true};
+  const rec=C.crearRecomendador(inp);let p;do{p=rec.paso()}while(!p.listo);
+  const f=rec.resultado().find(o=>o.tipo==='finde');
+  assert.ok(f,'propone part-time de fin de semana');
+  assert.strictEqual(f.turnos.length,f.cantidad);
+  f.turnos.forEach(t=>{assert.ok(t.fines>0&&t.combos.length>0);t.combos.forEach(c=>assert.ok(c.sab||c.dom))});
+  // se comprueba aparte: 12 + las part-time, solo sábado, domingo y festivos
+  const fer={...C.feriadosLegales(2027),...C.feriadosLegales(2028)};
+  const dias=new Set();for(let n=dayNum('2027-01-01');n<=dayNum('2028-01-01');n++)if(C._interno.weekday(n)<5&&!fer[isoOf(n)])dias.add(isoOf(n));
+  const pt=[...Array(f.cantidad)].map((_,i)=>({id:`PT${i+1}`,inicio:null,horas:20}));
+  const r=C.generar({...inp,minimos:f.minimos||inp.minimos,trabajadores:[...doce,...pt],ausencias:Object.fromEntries(pt.map(t=>[t.id,dias]))},{intentos:6});
+  assert.ok(r.ok&&r.legal,'con las part-time recomendadas cabe un rol legal completo');
+  assert.ok(Object.keys(r.rol).filter(k=>k.startsWith('PT')).every(k=>!dias.has(k.split('|')[1])),'las part-time no trabajan de lunes a viernes hábiles');
+  console.log(`   12 + ${f.cantidad} part-time${f.minimos?.irrenunciable?' (irrenunciables '+JSON.stringify(f.minimos.irrenunciable)+')':''} · PT1: ${f.turnos[0].combos.map(c=>(c.sab||'-')+'/'+(c.dom||'-')+'×'+c.veces).join(' ')}`);
+});
+
 console.log(fallas?`\n${fallas} prueba(s) fallaron`:'\nTodas las pruebas pasaron');
 process.exit(fallas?1:0);
