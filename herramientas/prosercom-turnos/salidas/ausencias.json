@@ -1,0 +1,98 @@
+[
+ {
+  "mes": "2027-02",
+  "ausentes": "T08",
+  "k": 1,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 0,
+  "turnos_del_mes": 84
+ },
+ {
+  "mes": "2027-02",
+  "ausentes": "T09",
+  "k": 1,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 0,
+  "turnos_del_mes": 84
+ },
+ {
+  "mes": "2027-02",
+  "ausentes": "T08, T12",
+  "k": 2,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 2,
+  "turnos_del_mes": 84
+ },
+ {
+  "mes": "2027-02",
+  "ausentes": "T09, T10",
+  "k": 2,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 2,
+  "turnos_del_mes": 84
+ },
+ {
+  "mes": "2027-02",
+  "ausentes": "T03, T04, T09",
+  "k": 3,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 3,
+  "turnos_del_mes": 84
+ },
+ {
+  "mes": "2027-02",
+  "ausentes": "T08, T10, T11",
+  "k": 3,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 3,
+  "turnos_del_mes": 84
+ },
+ {
+  "mes": "2027-09",
+  "ausentes": "T02",
+  "k": 1,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 0,
+  "turnos_del_mes": 90
+ },
+ {
+  "mes": "2027-09",
+  "ausentes": "T03",
+  "k": 1,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 0,
+  "turnos_del_mes": 90
+ },
+ {
+  "mes": "2027-09",
+  "ausentes": "T02, T03",
+  "k": 2,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 0,
+  "turnos_del_mes": 90
+ },
+ {
+  "mes": "2027-09",
+  "ausentes": "T05, T08",
+  "k": 2,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 0,
+  "turnos_del_mes": 90
+ },
+ {
+  "mes": "2027-09",
+  "ausentes": "T01, T09, T11",
+  "k": 3,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 2,
+  "turnos_del_mes": 90
+ },
+ {
+  "mes": "2027-09",
+  "ausentes": "T07, T08, T10",
+  "k": 3,
+  "estado": "FEASIBLE",
+  "turnos_bajo_minimo": 3,
+  "turnos_del_mes": 90
+ }
+]

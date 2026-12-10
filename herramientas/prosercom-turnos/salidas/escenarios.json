@@ -1,0 +1,57 @@
+[
+ {
+  "clave": "A",
+  "descripcion": "1 persona por turno todos los días (la colación deja el turno sin atención)",
+  "habil": "1/1/1",
+  "domfest": "1/1/1",
+  "toque_dom": 3,
+  "cota": 8,
+  "con12": "OPTIMAL",
+  "conflicto": "",
+  "minimo": 12
+ },
+ {
+  "clave": "B",
+  "descripcion": "2 por turno en días hábiles (colación cubierta); 1 por turno en domingos y festivos",
+  "habil": "2/2/2",
+  "domfest": "1/1/1",
+  "toque_dom": 4,
+  "cota": 10,
+  "con12": "OPTIMAL",
+  "conflicto": "",
+  "minimo": 12
+ },
+ {
+  "clave": "C",
+  "descripcion": "2 por turno todos los días (colación siempre cubierta)",
+  "habil": "2/2/2",
+  "domfest": "2/2/2",
+  "toque_dom": 6,
+  "cota": 15,
+  "con12": "INFEASIBLE",
+  "conflicto": "DOMINGOS_38BIS; COBERTURA; DESCANSO_ENTRE_JORNADAS",
+  "minimo": 15
+ },
+ {
+  "clave": "D",
+  "descripcion": "2 en mañana y tarde, 1 en noche, todos los días",
+  "habil": "2/2/1",
+  "domfest": "2/2/1",
+  "toque_dom": 5,
+  "cota": 13,
+  "con12": "INFEASIBLE",
+  "conflicto": "DOMINGOS_38BIS; COBERTURA; DESCANSO_ENTRE_JORNADAS",
+  "minimo": 13
+ },
+ {
+  "clave": "E",
+  "descripcion": "3 por turno todos los días (2 presentes siempre, colación cubierta)",
+  "habil": "3/3/3",
+  "domfest": "3/3/3",
+  "toque_dom": 9,
+  "cota": 23,
+  "con12": "INFEASIBLE",
+  "conflicto": "COBERTURA; HORAS_SEMANALES",
+  "minimo": 23
+ }
+]

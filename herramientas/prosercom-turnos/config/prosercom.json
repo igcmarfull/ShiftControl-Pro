@@ -1,0 +1,65 @@
+{
+  "_nota": "Valores marcados SUPUESTO deben reemplazarse por los datos reales de contratos antes de usar el rol. No se presume ninguna autorización especial de jornada (art. 38 inc. 7 CT), ni pacto de horas extraordinarias, ni pacto de promedio de 4 semanas (art. 22 bis).",
+  "empresa": "Prosercom - estación de servicio 24/7",
+  "anio_plan": 2027,
+  "mes_previo": "2026-12",
+  "mes_siguiente": "2028-01",
+  "jornada_maxima_legal_horas": 42,
+  "regimen_art38": "N7",
+  "_regimen_fuente": "ORD. DT N° 1490, 14.03.2016: la venta de combustible al público en general es comercio del N° 7 del art. 38 y le aplica la Ley 20.823. Expendio de combustibles está exceptuado de los feriados irrenunciables (Ley 19.973 art. 2 inc. 1) con derecho a ellos al menos una vez cada dos años (inc. 2).",
+  "turnos": {
+    "M": {"inicio": "07:00", "fin": "15:00", "nombre": "Mañana"},
+    "T": {"inicio": "15:00", "fin": "23:00", "nombre": "Tarde"},
+    "N": {"inicio": "23:00", "fin": "07:00", "nombre": "Noche"}
+  },
+  "colacion_minutos": 30,
+  "colacion_imputable": false,
+  "colacion_ventanas": {
+    "_nota": "Inicio de cada tramo de colación, en minutos desde el inicio del turno. Se escalonan para que siempre quede gente atendiendo.",
+    "M": [210, 240, 270, 300],
+    "T": [210, 240, 270, 300],
+    "N": [210, 240, 270, 300]
+  },
+  "politica_descanso_interno_horas": 12,
+  "politica_descanso_interno_obligatoria": false,
+  "max_dias_consecutivos": 6,
+  "compensacion_festivo": "misma_semana",
+  "escenario_dotacion": "B",
+  "escenarios": {
+    "A": {"descripcion": "1 persona por turno todos los días (la colación deja el turno sin atención)", "habil": {"M": 1, "T": 1, "N": 1}, "domingo_festivo": {"M": 1, "T": 1, "N": 1}},
+    "B": {"descripcion": "2 por turno en días hábiles (colación cubierta); 1 por turno en domingos y festivos", "habil": {"M": 2, "T": 2, "N": 2}, "domingo_festivo": {"M": 1, "T": 1, "N": 1}},
+    "C": {"descripcion": "2 por turno todos los días (colación siempre cubierta)", "habil": {"M": 2, "T": 2, "N": 2}, "domingo_festivo": {"M": 2, "T": 2, "N": 2}},
+    "D": {"descripcion": "2 en mañana y tarde, 1 en noche, todos los días", "habil": {"M": 2, "T": 2, "N": 1}, "domingo_festivo": {"M": 2, "T": 2, "N": 1}},
+    "E": {"descripcion": "3 por turno todos los días (2 presentes siempre, colación cubierta)", "habil": {"M": 3, "T": 3, "N": 3}, "domingo_festivo": {"M": 3, "T": 3, "N": 3}}
+  },
+  "trabajadores_por_defecto": {
+    "jornada_semanal_horas": 37.5,
+    "dias_semana_pactados": 5,
+    "inicio_contrato": "2027-01-01",
+    "_inicio_contrato": "SUPUESTO: se desconoce la fecha de ingreso; define el año de vigencia para los 7 domingos del art. 38 bis.",
+    "plazo_dias": null,
+    "pacto_horas_extra": false,
+    "pacto_sabados_por_domingos_38bis": 0,
+    "dias_libres_pactados": [],
+    "ausencias": [],
+    "turnos_no_permitidos": []
+  },
+  "trabajadores": [
+    {"id": "T01", "nombre": "Trabajador 01"},
+    {"id": "T02", "nombre": "Trabajador 02"},
+    {"id": "T03", "nombre": "Trabajador 03"},
+    {"id": "T04", "nombre": "Trabajador 04"},
+    {"id": "T05", "nombre": "Trabajador 05"},
+    {"id": "T06", "nombre": "Trabajador 06"},
+    {"id": "T07", "nombre": "Trabajador 07"},
+    {"id": "T08", "nombre": "Trabajador 08"},
+    {"id": "T09", "nombre": "Trabajador 09"},
+    {"id": "T10", "nombre": "Trabajador 10"},
+    {"id": "T11", "nombre": "Trabajador 11"},
+    {"id": "T12", "nombre": "Trabajador 12"}
+  ],
+  "historial_mes_previo": [],
+  "_historial": "Lista de {id, fecha, turno} con el rol REAL de diciembre 2026. Vacía = SUPUESTO: diciembre se planifica junto al año solo para controlar la frontera.",
+  "irrenunciables_historial": {},
+  "_irrenunciables_historial": "{id: {'01-01': 2026, ...}} último año en que el trabajador tuvo libre cada feriado irrenunciable. Vacío = se reparte para que todos lo tengan en 2027 o en 2028."
+}
