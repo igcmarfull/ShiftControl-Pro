@@ -50,6 +50,10 @@ def leer_registro_real(ruta: str) -> list[dict]:
             if cod.upper() in SHIFTCONTROL:
                 turno, desfase = SHIFTCONTROL[cod.upper()]
                 fecha += dt.timedelta(days=desfase)
+            elif cod.upper() == "D":
+                turno = "L*"           # D = descanso en ShiftControl (ver abajo)
+            elif cod.upper() in ("L", "V", "P", "X") or cod.upper() in AUSENCIA:
+                turno = "A"            # en ShiftControl L = licencia, V = vacaciones, P = permiso, X = ausencia
             else:
                 turno = cod
         else:
@@ -58,6 +62,9 @@ def leer_registro_real(ruta: str) -> list[dict]:
             except (KeyError, ValueError) as e:
                 raise ErrorDatos(f"Registro {k}: se esperaba id, fecha (AAAA-MM-DD) y turno ({e})") from e
         t = turno.strip().upper()
+        if t == "L*":
+            out.append({"id": str(tid).strip(), "fecha": fecha, "turno": "L", "_d": True})
+            continue
         if t in TURNOS:
             norm = t
         elif t in AUSENCIA:
@@ -67,7 +74,11 @@ def leer_registro_real(ruta: str) -> list[dict]:
         else:
             raise ErrorDatos(f"Registro {k} ({tid} {fecha}): turno «{turno}» no reconocido (use M, T, N, L o A)")
         out.append({"id": str(tid).strip(), "fecha": fecha, "turno": norm})
-    return out
+    # En ShiftControl el día en que se ENTRA a la noche figura como D (la noche se anota como A al día
+    # siguiente): ese D no contradice la noche que empieza ese mismo día.
+    noches = {(r["id"], r["fecha"]) for r in out if r["turno"] == "N"}
+    return [{k: v for k, v in r.items() if k != "_d"} for r in out
+            if not (r.get("_d") and (r["id"], r["fecha"]) in noches)]
 
 
 def preparar(P: Problema, desde: dt.date, rol_previo: dict, registro: list[dict]):

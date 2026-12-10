@@ -75,6 +75,57 @@ window.PlanningModule = {
   },
 
 
+  // Escritura en lote con un solo guardado (Importar rol escribe miles de días).
+  // Misma regla que create(): si ya hay un turno ese día para ese trabajador, se actualiza.
+  upsertMany(list,options={}){
+
+    const state = this._getState();
+
+    if(!state.plans){
+      state.plans=[];
+    }
+
+    const index=new Map(
+      state.plans.map(plan=>[plan.employeeId+'|'+plan.date,plan])
+    );
+
+    let created=0,updated=0;
+
+    (list||[]).forEach(data=>{
+
+      const key=data.employeeId+'|'+data.date;
+      const existing=index.get(key);
+
+      if(existing){
+
+        Object.assign(existing,data);
+        updated++;
+
+      }else{
+
+        const plan={
+          id: data.id || crypto.randomUUID(),
+          ...data
+        };
+
+        state.plans.push(plan);
+        index.set(key,plan);
+        created++;
+
+      }
+
+    });
+
+
+    if(options.save!==false && window.ShiftControlState?.save){
+      window.ShiftControlState.save();
+    }
+
+    return {created,updated};
+
+  },
+
+
   remove(id){
 
     const state = this._getState();

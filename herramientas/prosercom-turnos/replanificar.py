@@ -123,7 +123,8 @@ def main():
     salida.guardar_json(os.path.join(out, "cambios.json"), dif)
     salida.guardar_json(os.path.join(out, "auditoria.json"), hall)
     salida.guardar_json(os.path.join(out, "shiftcontrol_plans.json"),
-                        salida.exportar_shiftcontrol(rol, desde, dt.date(anio, 12, 31)))
+                        salida.paquete_shiftcontrol(P, rol, desde, dt.date(anio, 12, 31), hall,
+                                                    f"Replanificación desde {desde.isoformat()}", corte=desde))
     salida.guardar_json(os.path.join(out, "resultado.json"),
                         {"estado": r.estado, "desde": desde.isoformat(), "objetivo": r.objetivo,
                          "incumplimientos_plan": len(inc_fut), "incumplimientos_ocurridos": len(inc_pas),

@@ -5742,6 +5742,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/brand-prosercom.css?v=20261016-prosercom">
 <link rel="stylesheet" href="src/ui-evaluaciones.css?v=20261103-eval">
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
+<link rel="stylesheet" href="src/ui-rol-import.css?v=20261210-rol">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -6278,6 +6279,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
             <button class="btn soft planning-tool" onclick="duplicatePreviousMonth()" title="Duplicar mes anterior"><span class="planning-tool-icon">▣</span><span class="planning-tool-label">Duplicar</span><span class="planning-tool-desktop">Duplicar mes anterior</span></button>
             <button class="btn planning-tool" onclick="openPatternModal()" title="Aplicar patrón"><span class="planning-tool-icon">⌘</span><span class="planning-tool-label">Patrón</span><span class="planning-tool-desktop">Aplicar patrón</span></button>
             <button class="btn soft planning-tool" onclick="openBulkModal()" title="Asignación masiva"><span class="planning-tool-icon">♙</span><span class="planning-tool-label">Masiva</span><span class="planning-tool-desktop">Asignación masiva</span></button>
+            <button class="btn soft planning-tool" id="rolImportBtn" data-permission-action="planning.manage" onclick="window.RolImport&&RolImport.open()" title="Importar rol del planificador de turnos"><span class="planning-tool-icon">⇪</span><span class="planning-tool-label">Importar</span><span class="planning-tool-desktop">Importar rol</span></button>
             <button class="btn primary planning-tool" id="closeMonthBtn" data-permission-action="month-closures.manage" onclick="toggleMonthClose()" title="Cerrar mes"><span class="planning-tool-icon">▢</span><span class="planning-tool-label">Cerrar</span><span class="planning-tool-desktop">Cerrar mes</span></button>
           </div>
         </div>
@@ -8461,7 +8463,7 @@ function renderPlanningInsights(prefix,days){
     for(let d=1;d<=days;d++){
       const date=`${prefix}-${String(d).padStart(2,'0')}`;
       const plan=monthPlans.find(p=>p.employeeId===e.id&&p.date===date);
-      const works=plan&&['A','B','C','D'].includes(plan.code);
+      const works=plan&&['A','B','C'].includes(plan.code); // D = descanso: corta la racha
       streak=works?streak+1:0;
       max=Math.max(max,streak);
     }
@@ -8470,7 +8472,7 @@ function renderPlanningInsights(prefix,days){
   const totals=['A','B','C'].map(code=>({code,count:monthPlans.filter(p=>p.code===code).length}));
   box.innerHTML=`
     <div class="planning-insight-card"><span>Celdas sin planificar</span><strong>${unplanned}</strong><small>En trabajadores activos durante el mes</small></div>
-    <div class="planning-insight-card"><span>Turnos asignados</span><strong>${monthPlans.filter(p=>['A','B','C','D'].includes(p.code)).length}</strong><small>${totals.map(x=>`${x.code}: ${x.count}`).join(' · ')}</small></div>
+    <div class="planning-insight-card"><span>Turnos asignados</span><strong>${monthPlans.filter(p=>['A','B','C'].includes(p.code)).length}</strong><small>${totals.map(x=>`${x.code}: ${x.count}`).join(' · ')}</small></div>
     <div class="planning-insight-card ${streakAlerts.length?'warning':''}"><span>Alertas de carga</span><strong>${streakAlerts.length}</strong><small>${streakAlerts[0]||'Sin jornadas consecutivas críticas'}</small></div>`;
 }
 function duplicatePreviousMonth(){snapshot();
@@ -18031,6 +18033,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/exports/report-excel.js"></script>
 <script src="src/ui-report-export.js"></script>
 <script src="src/ui-inbox.js"></script>
+<script src="src/ui-rol-import.js?v=20261210-rol"></script>
 <script src="src/storage.js"></script>
 
 <script src="src/app/state.js"></script>

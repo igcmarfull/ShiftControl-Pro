@@ -50,6 +50,20 @@ def lectura():
     r = R.leer_registro_real(temporal(sc, ".json"))
     caso("ShiftControl: A del 5 = noche que empieza el 4", (r[0]["fecha"], r[0]["turno"]) == (dt.date(2027, 3, 4), "N"))
     caso("ShiftControl: B = mañana; Vacaciones = ausencia", (r[1]["turno"], r[2]["turno"]) == ("M", "A"))
+    sc = json.dumps({"formato": "prosercom-rol/1", "plans": [{"employeeId": "T01", "date": "2027-03-05", "code": "D"},
+                                                             {"employeeId": "T02", "date": "2027-03-05", "code": "L"}]})
+    r = R.leer_registro_real(temporal(sc, ".json"))
+    caso("ShiftControl: D = descanso; L = licencia (no libre)", [x["turno"] for x in r] == ["L", "A"])
+    # el paquete exportado completo debe volver a leerse sin contradicciones (D del día en que entra a la noche)
+    paquete = os.path.join(BASE, "salidas", "shiftcontrol_plans.json")
+    if os.path.exists(paquete):
+        r = R.leer_registro_real(paquete)
+        claves = [(x["id"], x["fecha"]) for x in r]
+        caso("paquete exportado se relee sin días duplicados", len(claves) == len(set(claves)), f"({len(r)} registros)")
+        rol = R.leer_rol(os.path.join(BASE, "salidas", "rol.json"))
+        noches_ok = all(rol.get((x["id"], x["fecha"])) == x["turno"] for x in r if x["turno"] in ("M", "T", "N")
+                        and dt.date(2027, 1, 1) <= x["fecha"])
+        caso("paquete exportado se relee igual al rol (M/T/N)", noches_ok)
     try:
         R.leer_registro_real(temporal("id,fecha,turno\nT01,2027-03-02,Q\n", ".csv"))
         caso("código desconocido se rechaza", False)

@@ -131,7 +131,8 @@ def main():
     salida.guardar_json(os.path.join(a.salida, "rol.json"),
                         [{"id": k[0], "fecha": k[1].isoformat(), "turno": v} for k, v in sorted(rol.items(), key=lambda kv: (kv[0][1], kv[0][0]))])
     salida.guardar_json(os.path.join(a.salida, "shiftcontrol_plans.json"),
-                        salida.exportar_shiftcontrol(rol, dt.date(P.anio, 1, 1), dt.date(P.anio, 12, 31)))
+                        salida.paquete_shiftcontrol(P, rol, dt.date(P.anio, 1, 1), dt.date(P.anio, 12, 31), hall,
+                                                    f"Plan anual {P.anio}"))
     salida.guardar_json(os.path.join(a.salida, "resultado.json"),
                         {"estado": r.estado, "objetivo": r.objetivo, "cota": r.detalle.get("cota"),
                          "incumplimientos": len(inc), "alertas": len(ale), "escenario": esc})

@@ -58,9 +58,12 @@ API observada:
 - `create(data)`;
 - `remove(id)`;
 - `clearEmployee(employeeId, date)`;
-- `removeEmployeePlans(employeeId)`.
+- `removeEmployeePlans(employeeId)`;
+- `upsertMany(list, {save})`: misma regla que `create()` para muchos registros, con un solo guardado (lo usa «Importar rol»; con `{save:false}` el llamador guarda).
 
 Opera sobre `state.plans`. `create()` actualiza un registro existente para trabajador y fecha o crea uno nuevo. Las mutaciones guardan mediante `ShiftControlState.save()`.
+
+**Importar rol** (`src/ui-rol-import.js` + `src/ui-rol-import.css`, botón `#rolImportBtn` en la barra de Planificación, permiso `planning.manage`): carga el archivo `shiftcontrol_plans.json` del planificador de turnos (`herramientas/prosercom-turnos/`). Asigna cada trabajador del rol (T01…) a un trabajador activo (la jefa solo ve los de su área; la asignación se recuerda en `localStorage`, clave `shiftcontrol.rolImport.mapping`), escribe A/B/C/D dentro del rango elegido con `upsertMany`, no toca licencias, vacaciones, permisos ni ausencias ya planificadas (L, V, P, X), omite los meses cerrados, avisa cuando el rol asigna turno a alguien con una ausencia registrada, deja un registro en auditoría y se deshace con «Deshacer». Ver `herramientas/prosercom-turnos/docs/INTEGRACION_SHIFTCONTROL.md`.
 
 La interfaz de planificación, vista semanal, patrones, asignaciones masivas y eliminación relacionada con trabajadores permanece en `index.html`, consumiendo esta API.
 
