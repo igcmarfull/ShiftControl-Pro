@@ -32,7 +32,7 @@
 
 1. **Validador en la app (sin solver).** `motor/validador.py` no depende de OR-Tools: se puede portar a JavaScript como `src/modules/labor-rules/`. Recibe `state.plans` (convirtiendo A→N del día anterior), `state.employees` (jornada, ingreso) y `state.holidays`, y marca en rojo en la planificación cada incumplimiento con su artículo. Es lo de mayor valor inmediato: impide guardar un rol ilegal hecho a mano.
 2. **Generador como servicio.** El motor CP-SAT corre en Python, por ejemplo como función programada o pequeño servicio. ShiftControl le envía el JSON de entrada (trabajadores, historial real del mes anterior y ausencias de `absences`) y recibe `shiftcontrol_plans.json` para importarlo en `state.plans` como borrador. Un administrador lo revisa antes de publicarlo.
-3. **Ciclo mensual.** Cada mes se replanifica el mes siguiente con el historial real (asistencia efectiva de `attendance`, no solo lo planificado). Se mantienen los acumulados anuales: domingos del art. 38 bis por año de contrato, irrenunciables y compensatorios pendientes.
+3. **Ciclo mensual.** Cada mes se replanifica el mes siguiente con el historial real (asistencia efectiva de `attendance`, no solo lo planificado). Se mantienen los acumulados anuales: domingos del art. 38 bis por año de contrato, irrenunciables y compensatorios pendientes. **Ya implementado del lado del motor:** `replanificar.py --desde AAAA-MM-DD --real <archivo>` acepta directamente un JSON de `plans` exportado de ShiftControl (A/B/C, con licencias y vacaciones como ausencias). Falta el lado de la aplicación: exportar ese JSON e importar el resultado.
 
 ## Cuidados
 

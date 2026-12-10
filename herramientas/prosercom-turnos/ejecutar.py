@@ -13,7 +13,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from motor import analisis, excel, salida  # noqa: E402
+from motor import analisis, excel, salida, vista  # noqa: E402
 from motor.datos import cargar  # noqa: E402
 from motor.modelo import FAMILIAS, Modelo  # noqa: E402
 from motor.validador import Validador  # noqa: E402
@@ -115,6 +115,8 @@ def main():
         aus = analisis.simular_ausencias(P, rol, [(P.anio, 2), (P.anio, 9)], ks=(1, 2, 3), combinaciones=2,
                                          segundos=60, log=log)
         salida.guardar_json(os.path.join(a.salida, "ausencias.json"), aus)
+    elif a.rol and os.path.exists(os.path.join(a.salida, "ausencias.json")):
+        aus = json.load(open(os.path.join(a.salida, "ausencias.json"), encoding="utf-8"))
 
     # ---------------------------------------------------------------- 5. salidas
     log("5) Archivos")
@@ -123,6 +125,8 @@ def main():
             "leeme": leeme(cfg, P, r, inc, ale, escenarios)}
     xlsx = os.path.join(a.salida, f"Rol_Prosercom_{P.anio}.xlsx")
     excel.construir(xlsx, P, rol, col, hall, escenarios, aus, cotas_txt, meta)
+    vista.construir(os.path.join(a.salida, f"Rol_Prosercom_{P.anio}.html"), P, rol, hall, f"Rol de turnos {P.anio}",
+                    f"Escenario {esc} · {n_base} trabajadores · {len(inc)} incumplimientos legales")
     salida.guardar_json(os.path.join(a.salida, "auditoria.json"), hall)
     salida.guardar_json(os.path.join(a.salida, "rol.json"),
                         [{"id": k[0], "fecha": k[1].isoformat(), "turno": v} for k, v in sorted(rol.items(), key=lambda kv: (kv[0][1], kv[0][0]))])

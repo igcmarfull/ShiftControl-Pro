@@ -1,0 +1,18 @@
+{
+ "estado": "FEASIBLE",
+ "desde": "2027-04-01",
+ "objetivo": 284930.0,
+ "incumplimientos_plan": 0,
+ "incumplimientos_ocurridos": 0,
+ "alertas": 80,
+ "cambios": 35,
+ "cambios_primeras_2_semanas": 4,
+ "dias_fijados": {
+  "real": 4,
+  "historial": 0,
+  "plan_previo": 1448
+ },
+ "avisos": [
+  "1448 de 1452 días-trabajador anteriores al corte no vienen en el registro real: se asume que se trabajaron tal como estaban planificados"
+ ]
+}

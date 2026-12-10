@@ -70,12 +70,17 @@ def diagnosticar(ruta, esc, n, segundos=120, log=print):
     """Filtro de eliminación sobre familias de restricciones: devuelve un subconjunto mínimo de familias
     que, juntas, no admiten solución (cada una es necesaria para el conflicto)."""
     P = cargar(ruta, escenario=esc, n_trabajadores=n)
-    activas = [f for f in FAMILIAS if f != "POLITICA_12H" or P.cfg.get("politica_descanso_interno_obligatoria")]
+    return diagnosticar_modelo(lambda fams: Modelo(cargar(ruta, escenario=esc, n_trabajadores=n), familias_activas=fams),
+                               P.cfg, segundos, log)
+
+
+def diagnosticar_modelo(fabrica, cfg, segundos=120, log=print):
+    """Filtro de eliminación genérico: `fabrica(familias_activas)` construye el modelo a probar."""
+    activas = [f for f in FAMILIAS if f != "POLITICA_12H" or cfg.get("politica_descanso_interno_obligatoria")]
     conjunto = list(activas)
     for f in list(activas):
         prueba = set(conjunto) - {f}
-        r = Modelo(cargar(ruta, escenario=esc, n_trabajadores=n), familias_activas=prueba).resolver(
-            segundos=segundos, solo_factibilidad=True)
+        r = fabrica(prueba).resolver(segundos=segundos, solo_factibilidad=True)
         log(f"      sin {f}: {r.estado}")
         if r.estado == "INFEASIBLE":
             conjunto = list(prueba)          # f no es necesaria para el conflicto

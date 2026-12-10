@@ -19,18 +19,20 @@ from .salida import codigo_dia
 DOW = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 MESES = ["", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre",
          "Octubre", "Noviembre", "Diciembre"]
-F_ROJO = PatternFill("solid", fgColor="F8CBAD")
-F_AMB = PatternFill("solid", fgColor="FFE699")
-F_VERDE = PatternFill("solid", fgColor="C6EFCE")
-F_GRIS = PatternFill("solid", fgColor="D9D9D9")
-F_CAB = PatternFill("solid", fgColor="1F3864")
-F_DOM = PatternFill("solid", fgColor="FCE4D6")
-COLORES = {"M": ("FFF2CC", "000000"), "T": ("F4B183", "000000"), "N": ("203864", "FFFFFF"),
-           "S": ("BDD7EE", "000000"), "L": ("E2EFDA", "000000"), "A": ("BFBFBF", "000000")}
+# Paleta de la marca Prosercom (docs/marca-prosercom.md de ShiftControl Pro) y colores de turno de la
+# Planificación mensual de la aplicación: mañana = turno B (naranja), tarde = C (violeta), noche = A (azul).
+F_ROJO = PatternFill("solid", fgColor="FFE1E6")
+F_AMB = PatternFill("solid", fgColor="FFF1D6")
+F_VERDE = PatternFill("solid", fgColor="E6F5EA")
+F_GRIS = PatternFill("solid", fgColor="ECEFF5")
+F_CAB = PatternFill("solid", fgColor="0C3B82")
+F_DOM = PatternFill("solid", fgColor="E8F0FB")
+COLORES = {"M": ("FFE8D1", "B4530A"), "T": ("ECE4FF", "5B3CC4"), "N": ("DCE8FB", "0C3B82"),
+           "S": ("F3F5F9", "8A93AB"), "L": ("FFFFFF", "B8C0D0"), "A": ("FFE1E6", "C0314A")}
 BOLD = Font(bold=True)
 BLANCO = Font(bold=True, color="FFFFFF")
 CENT = Alignment(horizontal="center", vertical="center")
-FINO = Border(*(Side(style="thin", color="BFBFBF"),) * 4)
+FINO = Border(*(Side(style="thin", color="E3E6EE"),) * 4)
 
 R_FECHA, R_DOW, R_SEM, R_MES, R_ANIO = 3, 4, 5, 6, 7
 R_HM, R_HT, R_HNS, R_HNE, R_FEST, R_IRR = 8, 9, 10, 11, 12, 13
@@ -344,7 +346,7 @@ def construir(ruta, P, rol, colaciones, hallazgos, escenarios, ausencias_sim, co
             continue
         hm = wb.create_sheet(f"{MESES[m][:3]}-{y}")
         ds = [d for d in dias if d.year == y and d.month == m]
-        hm.cell(1, 1, f"ROL {MESES[m].upper()} {y} — {meta['empresa']}").font = Font(bold=True, size=13)
+        hm.cell(1, 1, f"ROL {MESES[m].upper()} {y} — {meta['empresa']}").font = Font(bold=True, size=13, color="0C3B82")
         hm.cell(2, 1, "M 07-15 · T 15-23 · N 23-07 (inicia ese día) · S saliente de noche (NO es día libre) · L libre · A ausencia")
         hm.cell(4, 1, "ID"), hm.cell(4, 2, "Nombre")
         prev = dias[idx[ds[0]] - 1] if idx[ds[0]] > 0 else None

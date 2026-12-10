@@ -17,7 +17,7 @@ from motor.validador import Validador  # noqa: E402
 
 
 def recalcular(xlsx):
-    out = tempfile.mkdtemp(dir=os.path.dirname(os.path.abspath(xlsx)))
+    out = tempfile.mkdtemp(prefix="recalculo_excel_")   # fuera del proyecto, para no ensuciar salidas/
     subprocess.run(["soffice", "--headless", "--calc", "--convert-to", "xlsx", "--outdir", out, xlsx],
                    check=True, capture_output=True, timeout=600)
     return os.path.join(out, os.path.basename(xlsx))

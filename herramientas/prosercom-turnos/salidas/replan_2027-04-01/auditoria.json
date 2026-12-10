@@ -1,0 +1,1052 @@
+[
+ {
+  "norma": "Calendario",
+  "regla": "Feriados del generador = tabla manual del validador",
+  "trabajador": "-",
+  "fecha": "-",
+  "estado": "OK",
+  "detalle": "20 feriados coinciden",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T01",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T01",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T01",
+  "fecha": "2027-05-01",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 05-01/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T01",
+  "fecha": "2027-09-19",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-19/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T02",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T02",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T02",
+  "fecha": "2027-05-01",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 05-01/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T02",
+  "fecha": "2027-09-18",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-18/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T03",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T03",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T03",
+  "fecha": "2027-05-01",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 05-01/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T04",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T04",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T05",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T05",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T05",
+  "fecha": "2027-09-19",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-19/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T06",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T06",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T07",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T07",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T07",
+  "fecha": "2027-05-01",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 05-01/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T07",
+  "fecha": "2027-09-18",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-18/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T07",
+  "fecha": "2027-09-19",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-19/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T08",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T08",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T08",
+  "fecha": "2027-09-18",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-18/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T09",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T09",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T09",
+  "fecha": "2027-05-01",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 05-01/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T09",
+  "fecha": "2027-09-18",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-18/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T10",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T10",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T10",
+  "fecha": "2027-05-01",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 05-01/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T10",
+  "fecha": "2027-09-18",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-18/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T10",
+  "fecha": "2027-09-19",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-19/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T11",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T11",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 0 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Ley 19.973 art. 2 inc. 2",
+  "regla": "Feriado irrenunciable al menos 1 vez cada 2 años",
+  "trabajador": "T11",
+  "fecha": "2027-09-18",
+  "estado": "ALERTA",
+  "detalle": "Trabaja el 09-18/2027; sin historial de 2026: debe tenerlo libre en 2028",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T12",
+  "fecha": "2027-01-01..2027-12-31",
+  "estado": "OK",
+  "detalle": "31 domingos libres; 7 sobre el mínimo mensual",
+  "valor": 7,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Art. 38 bis (Ley 20.823)",
+  "regla": "7 domingos adicionales por año de contrato",
+  "trabajador": "T12",
+  "fecha": "2028-01-01..2028-12-31",
+  "estado": "INFO",
+  "detalle": "Año de contrato parcial en el horizonte: 1 adicionales otorgados hasta ahora",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-01-10",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-01-17",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-01-24",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-01-24",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-01-31",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-02-07",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-02-14",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-02-14",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-02-21",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-02-21",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-02-28",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-02-28",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-03-07",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-03-07",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-03-21",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-03-21",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-03-28",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "ocurrido"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-04-04",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-04-11",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-04-11",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-04-18",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-04-25",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-04-25",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-05-02",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-05-09",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-05-23",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-05-30",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-06-06",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-06-13",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-06-13",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-06-27",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-06-27",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-07-04",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-07-04",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-07-11",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-07-18",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-07-18",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-07-25",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-08-01",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-08-15",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-08-22",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-08-29",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-09-05",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-09-17",
+  "estado": "ALERTA",
+  "detalle": "Turno N: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-09-18",
+  "estado": "ALERTA",
+  "detalle": "Turno N: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-09-19",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-09-19",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-09-26",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-09-26",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-10-03",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-10-10",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-10-17",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-10-24",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-10-31",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-11-14",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-11-14",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-11-21",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-12-12",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-12-12",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-12-19",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-12-19",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-12-25",
+  "estado": "ALERTA",
+  "detalle": "Turno N: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-12-26",
+  "estado": "ALERTA",
+  "detalle": "Turno M: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ },
+ {
+  "norma": "Operacional",
+  "regla": "Colación cubierta (siempre alguien atendiendo)",
+  "trabajador": "-",
+  "fecha": "2027-12-26",
+  "estado": "ALERTA",
+  "detalle": "Turno T: queda sin atención durante la colación (1 persona/s)",
+  "valor": null,
+  "momento": "plan"
+ }
+]

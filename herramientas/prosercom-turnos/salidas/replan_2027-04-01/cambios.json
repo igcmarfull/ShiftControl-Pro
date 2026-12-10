@@ -1,0 +1,212 @@
+[
+ {
+  "id": "T01",
+  "fecha": "2027-12-17",
+  "antes": "N",
+  "despues": "L"
+ },
+ {
+  "id": "T03",
+  "fecha": "2027-04-15",
+  "antes": "L",
+  "despues": "M"
+ },
+ {
+  "id": "T03",
+  "fecha": "2027-04-17",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T05",
+  "fecha": "2027-12-29",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T05",
+  "fecha": "2027-12-30",
+  "antes": "T",
+  "despues": "L"
+ },
+ {
+  "id": "T06",
+  "fecha": "2027-09-04",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-12",
+  "antes": "N",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-13",
+  "antes": "N",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-14",
+  "antes": "N",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-15",
+  "antes": "N",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-16",
+  "antes": "N",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-21",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-22",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-23",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-24",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-04-25",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-06-29",
+  "antes": "L",
+  "despues": "N"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-07-05",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-07-07",
+  "antes": "L",
+  "despues": "M"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-07-28",
+  "antes": "L",
+  "despues": "M"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-07-31",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-11-07",
+  "antes": "L",
+  "despues": "M"
+ },
+ {
+  "id": "T07",
+  "fecha": "2027-11-08",
+  "antes": "T",
+  "despues": "L"
+ },
+ {
+  "id": "T10",
+  "fecha": "2027-11-10",
+  "antes": "N",
+  "despues": "L"
+ },
+ {
+  "id": "T10",
+  "fecha": "2027-11-15",
+  "antes": "L",
+  "despues": "N"
+ },
+ {
+  "id": "T10",
+  "fecha": "2027-11-17",
+  "antes": "M",
+  "despues": "L"
+ },
+ {
+  "id": "T11",
+  "fecha": "2027-04-20",
+  "antes": "L",
+  "despues": "M"
+ },
+ {
+  "id": "T11",
+  "fecha": "2027-04-21",
+  "antes": "N",
+  "despues": "M"
+ },
+ {
+  "id": "T11",
+  "fecha": "2027-04-22",
+  "antes": "N",
+  "despues": "M"
+ },
+ {
+  "id": "T11",
+  "fecha": "2027-04-23",
+  "antes": "N",
+  "despues": "M"
+ },
+ {
+  "id": "T12",
+  "fecha": "2027-04-11",
+  "antes": "T",
+  "despues": "L"
+ },
+ {
+  "id": "T12",
+  "fecha": "2027-04-16",
+  "antes": "L",
+  "despues": "N"
+ },
+ {
+  "id": "T12",
+  "fecha": "2027-04-17",
+  "antes": "T",
+  "despues": "L"
+ },
+ {
+  "id": "T12",
+  "fecha": "2027-04-25",
+  "antes": "L",
+  "despues": "M"
+ },
+ {
+  "id": "T12",
+  "fecha": "2027-04-26",
+  "antes": "M",
+  "despues": "L"
+ }
+]

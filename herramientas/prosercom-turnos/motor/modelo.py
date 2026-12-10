@@ -40,7 +40,13 @@ class Resultado:
 
 class Modelo:
     def __init__(self, P: Problema, familias_activas: set[str] | None = None,
-                 cobertura_blanda: bool = False, fijar: dict | None = None):
+                 cobertura_blanda: bool = False, fijar: dict | None = None,
+                 corte: int | None = None, previo: dict | None = None):
+        """corte: índice del primer día que se replanifica. Los días anteriores vienen fijados (lo que
+        realmente pasó) y las restricciones que caen ENTERAS en ese pasado no se imponen: ya no se pueden
+        cambiar y el validador las informa tal como ocurrieron. Las que cruzan la fecha de corte sí se
+        imponen, de modo que el futuro debe compensar lo que el pasado dejó pendiente (p. ej. domingos).
+        previo: rol vigente {(id, fecha): turno}; se penaliza cambiarlo para que el rol publicado sea estable."""
         self.P = P
         self.m = cp_model.CpModel()
         self.lit = {f: self.m.NewBoolVar(f"fam_{f}") for f in FAMILIAS}
@@ -49,6 +55,8 @@ class Modelo:
             self.activas.discard("POLITICA_12H")
         self.cobertura_blanda = cobertura_blanda
         self.fijar = fijar or {}
+        self.corte = corte
+        self.previo = previo or {}
         self.deficit_cobertura = []
         self._construir()
 
@@ -56,6 +64,10 @@ class Modelo:
     def _req(self, fam, ct):
         ct.OnlyEnforceIf(self.lit[fam])
         return ct
+
+    def _pasado(self, ultimo_indice: int) -> bool:
+        """True si la restricción solo involucra días ya ocurridos (anteriores al corte)."""
+        return self.corte is not None and ultimo_indice < self.corte
 
     def _construir(self):
         P, m = self.P, self.m
@@ -76,6 +88,8 @@ class Modelo:
         for w, t in enumerate(P.trabajadores):
             for i, d in enumerate(P.dias):
                 self._req("CONTRATO", m.Add(sum(x[w, i, s] for s in TURNOS) <= 1))
+                if self._pasado(i):
+                    continue   # el pasado viene fijado en `fijar` con lo realmente trabajado
                 if d in t.ausencias or d.weekday() in t.dias_libres_pactados:
                     self._req("CONTRATO", m.Add(trab[w, i] == 0))
                 for s in t.turnos_no_permitidos:
@@ -89,6 +103,8 @@ class Modelo:
 
         # ---------------- COBERTURA
         for i in range(D):
+            if self._pasado(i):
+                continue
             for s in TURNOS:
                 req = P.requerido(i, s)
                 tot = sum(x[w, i, s] for w in range(W))
@@ -103,12 +119,16 @@ class Modelo:
         # N(i) termina 07:00 de i+1: M(i+1) deja 0 h de descanso; T(i+1) suma 6,5+7,5 = 14 h el día i+1.
         for w in range(W):
             for i in range(D - 1):
+                if self._pasado(i + 1):
+                    continue
                 for s2 in ("M", "T"):
                     self._req("DESCANSO_ENTRE_JORNADAS", m.AddBoolOr([x[w, i, "N"].Not(), x[w, i + 1, s2].Not()]))
         # verificación general del tope diario de 10 h con los minutos exactos (incluye cambio de hora)
         efe = self._efectivo_dia()
         for w in range(W):
             for i in range(D):
+                if self._pasado(i):
+                    continue
                 self._req("DESCANSO_ENTRE_JORNADAS", m.Add(efe[w, i] <= 600))
 
         # ---------------- POLÍTICA 12 h (T -> M al día siguiente deja 8 h)
@@ -119,7 +139,8 @@ class Modelo:
                 m.AddBoolAnd([x[w, i, "T"], x[w, i + 1, "M"]]).OnlyEnforceIf(v)
                 m.AddBoolOr([x[w, i, "T"].Not(), x[w, i + 1, "M"].Not()]).OnlyEnforceIf(v.Not())
                 self.viol12.append(v)
-                self._req("POLITICA_12H", m.Add(v == 0))
+                if not self._pasado(i + 1):
+                    self._req("POLITICA_12H", m.Add(v == 0))
 
         # ---------------- HORAS SEMANALES y DÍAS POR SEMANA
         semanas = P.semanas()
@@ -129,6 +150,8 @@ class Modelo:
             for lunes, idxs in semanas.items():
                 h = sum(efe[w, i] for i in idxs)
                 self.horas_sem[w, lunes] = h
+                if self._pasado(max(idxs)):
+                    continue
                 self._req("HORAS_SEMANALES", m.Add(h <= tope))
                 self._req("DIAS_POR_SEMANA", m.Add(sum(trab[w, i] for i in idxs) <= 6))
 
@@ -136,6 +159,8 @@ class Modelo:
         k = int(P.cfg["max_dias_consecutivos"])
         for w in range(W):
             for i in range(D - k):
+                if self._pasado(i + k):
+                    continue
                 self._req("DIAS_CONSECUTIVOS", m.Add(sum(trab[w, j] for j in range(i, i + k + 1)) <= k))
 
         # ---------------- DESCANSO SEMANAL + compensatorio por festivo trabajado
@@ -143,7 +168,7 @@ class Modelo:
         # Art. 38 ter: el descanso semanal no puede coincidir con un feriado de la Ley 19.973 (salvo que sea domingo, ORD 712/20).
         for w in range(W):
             for lunes, idxs in semanas.items():
-                if len(idxs) < 7:
+                if len(idxs) < 7 or self._pasado(max(idxs)):
                     continue
                 desc = []
                 fest_trab = []
@@ -167,6 +192,8 @@ class Modelo:
                 continue
             for (y, mo), idxs in meses.items():
                 doms = [i for i in idxs if P.dias[i].weekday() == 6]
+                if not doms or self._pasado(max(doms)):
+                    continue
                 self._req("DOMINGOS_MES", m.Add(sum(self.dom_libre[w, i] for i in doms) >= 2))
             if P.cfg["regimen_art38"] == "N7":
                 for a0, a1 in self._anios_contrato(t):
@@ -199,17 +226,19 @@ class Modelo:
                 fechas = [f for f in fechas if f in idx]
                 ult = hist.get(t.id, {}).get(clave)
                 for a, b in zip(fechas, fechas[1:]):
+                    if self._pasado(idx[b]):
+                        continue
                     self._req("IRRENUNCIABLES", m.Add(trab[w, idx[a]] + trab[w, idx[b]] <= 1))
                 if len(fechas) == 1 and ult is not None:
                     f = fechas[0]
-                    if f.year - int(ult) >= 2:
+                    if f.year - int(ult) >= 2 and not self._pasado(idx[f]):
                         self._req("IRRENUNCIABLES", m.Add(trab[w, idx[f]] == 0))
         # Sin historial: en cada feriado del año del plan deben quedar libres al menos tantos como
         # trabajarán, para que el resto pueda tenerlo libre el año siguiente (alternancia).
         for clave in C.IRRENUNCIABLES:
             mm, dd = map(int, clave.split("-"))
             f = dt.date(P.anio, mm, dd)
-            if f not in idx:
+            if f not in idx or self._pasado(idx[f]):
                 continue
             i = idx[f]
             sin_hist = [w for w, t in enumerate(P.trabajadores) if clave not in hist.get(t.id, {})]
@@ -358,6 +387,20 @@ class Modelo:
                             sin_inicio = [x[w, i + 1, s].Not() for s in TURNOS]
                             m.AddBoolOr([x[w, i, a].Not(), x[w, i + 2, b].Not()] + [x[w, i + 1, s] for s in TURNOS] + [c2])
                             obj.append((40 if hacia_adelante else 200) * c2)
+
+        # 7) estabilidad al replanificar: cada cambio respecto del rol vigente cuesta, mucho más en las
+        #    dos primeras semanas (la gente ya organizó su vida con ese rol) que en los meses lejanos.
+        if self.previo and self.corte is not None:
+            for w, t in enumerate(P.trabajadores):
+                for i in range(self.corte, D):
+                    peso = 500 if i < self.corte + 14 else 50
+                    p = self.previo.get((t.id, P.dias[i]))
+                    for s in TURNOS:
+                        m.AddHint(x[w, i, s], 1 if p == s else 0)
+                    if p in TURNOS:
+                        obj.append(peso * (1 - x[w, i, p]))
+                    else:
+                        obj.append(peso * sum(x[w, i, s] for s in TURNOS))
         self.m.Minimize(sum(obj))
 
     # ------------------------------------------------------------------ resolución
