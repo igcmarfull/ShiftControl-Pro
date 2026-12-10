@@ -28,7 +28,7 @@ const MESSAGES={forbidden:'Solo el administrador puede hacer esto.',day_closed:'
 function nowLocal(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`}
 const todayOp=()=>C().operationalDateOf(nowLocal());
 
-const S={status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false};
+const S={tab:'resumen',trendDays:30,showAlerts:false,status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false};
 
 /* ------------------------------------------------------------------ servidor */
 function toError(error){
@@ -54,6 +54,9 @@ function range(mode=S.mode,date=S.date){
 }
 function prevRange(r){const len=C().dayNum(r.to)-C().dayNum(r.from)+1;return {from:C().addDays(r.from,-len),to:C().addDays(r.from,-1)}}
 const monthRange=()=>range('month',S.date);
+// Ventana de análisis: últimos 7, 30 o 90 días hasta el fin del período mirado.
+const TREND_MAX=90;
+const trendRange=(days=S.trendDays)=>{const r=range();return {from:C().addDays(r.to,-(days-1)),to:r.to}};
 function periodLabel(){
   const r=range();
   if(S.mode==='day')return `Jornada del ${dmy(r.from)}`;
@@ -86,7 +89,7 @@ async function load(){
   if(!company||!client()||!window.CashCalc){S.status='idle';render();return}
   S.loading=true;S.message='';render();
   const r=range(),p=prevRange(r),m=monthRange();
-  const from=[p.from,m.from].sort()[0],to=[r.to,m.to].sort().pop();
+  const from=[p.from,m.from,trendRange(TREND_MAX).from].sort()[0],to=[r.to,m.to].sort().pop();
   const db=client(),eq=t=>db.from(t).select('*').eq('company_id',company);
   try{
     const [itamImps,txs,custodyTx,envelopes,moves,links,adjustments,days,aliasRows,recent,audit]=await Promise.all([
@@ -126,8 +129,8 @@ function calcInput(r){
   };
 }
 const storedDay=date=>S.data.days.find(d=>d.operational_date===date)?.status||null;
-function dayRows(){
-  const m=monthRange(),out=[];
+function dayRows(m=monthRange()){
+  const out=[];
   for(let n=C().dayNum(m.from);n<=C().dayNum(m.to);n++){
     const date=C().isoOf(n),res=C().reconcile(calcInput({from:date,to:date}));
     const state=C().dayState(storedDay(date),res.status);
@@ -157,7 +160,7 @@ function compute(){
 
 /* ------------------------------------------------------------------ vista */
 function delta(cur,prev,{invert=false,pct=false,isMoney=true}={}){
-  if(!prev)return '<span class="cc-dl">Sin datos en el período anterior</span>';
+  if(!prev)return '';
   const d=cur-prev;
   if(Math.abs(d)<(pct?0.05:1))return '<span class="cc-dl">= Igual que el período anterior</span>';
   const up=d>0,good=invert?!up:up;
@@ -165,7 +168,7 @@ function delta(cur,prev,{invert=false,pct=false,isMoney=true}={}){
   const amount=pct?`${Math.abs(d).toLocaleString('es-CL',{maximumFractionDigits:1})} pts`:isMoney?money(Math.abs(d)):Math.abs(d).toLocaleString('es-CL');
   return `<span class="cc-dl ${good?'up':'down'}">${up?'▲':'▼'} ${amount}${rel} vs período anterior</span>`;
 }
-function kpi(label,value,sub,extra=''){return `<article class="cc-k"><small>${label}</small><b>${value}</b>${extra}${sub}</article>`}
+function kpi(label,value,sub,extra='',tone=''){return `<article class="cc-k ${tone}"><small>${label}</small><b>${value}</b>${extra}${sub}</article>`}
 function stateChip(state){
   const [cls,ic]=G().DAY_IC[state]||G().DAY_IC.pendiente;
   return `<span class="cc-st ${cls}">${ic} ${esc(C().DAY_LABEL[state]||state)}</span>`;
@@ -205,6 +208,8 @@ function alerts(x){
   if(envWait.length)list.push(['warn',`${envWait.length} sobre(s) sin contar por ${money(envWait.reduce((s,e)=>s+ +e.declared,0))}.`]);
   const pendAdj=S.data.adjustments.filter(a=>a.status==='pendiente'&&a.operational_date>=x.r.from&&a.operational_date<=x.r.to);
   if(pendAdj.length)list.push(['warn',`${pendAdj.length} ajuste(s) esperan aprobación.`]);
+  const OLD_DAYS=3,old=envelopesInCustody().filter(e=>C().dayNum(todayOp())-C().dayNum(e.date)>OLD_DAYS).sort((a,b)=>a.date<b.date?-1:1);
+  if(old.length)list.push(['warn',`${old.length} sobre(s) llevan más de ${OLD_DAYS} días en custodia sin depositar por ${money(old.reduce((s,e)=>s+e.remaining,0))} (el más antiguo: ${esc(old[0].folio)}, jornada ${dmy(old[0].date)}).`]);
   const pt=pendingTransfers();
   if(pt.length){const sug=suggestions(pt),hits=pt.filter(t=>sug[t.id].envelopeId).length;
     list.push(['warn',`${pt.length} depósito(s) de custodia sin sobres enlazados por ${money(pt.reduce((s,t)=>s+t.remaining,0))}${hits?` · ${hits} calzan con un sobre`:''}. <button class="cc-lnk" data-cc="links">Enlazar sobres</button>`])}
@@ -216,23 +221,105 @@ function alerts(x){
   if(odd.length)list.push(['info',`${odd.length} depósito(s) no coinciden con el turno planificado de la persona. Es solo un aviso para revisar; no indica una falta laboral.`]);
   if(!list.length)return '';
   const icon={warn:'!',crit:'▲',info:'i'};
-  return `<div class="cc-alerts" role="status"><b>Alertas del período</b>${list.map(([t,m])=>`<div class="cc-al ${t}"><span>${icon[t]}</span><p>${m}</p></div>`).join('')}</div>`;
+  list.sort((a,b)=>(a[0]==='crit'?0:a[0]==='warn'?1:2)-(b[0]==='crit'?0:b[0]==='warn'?1:2));
+  const shown=S.showAlerts?list:list.slice(0,3);
+  return `<div class="cc-alerts" role="status"><div class="cc-alh"><b>Para revisar</b><span class="cc-badge">${list.length}</span></div>${shown.map(([t,m])=>`<div class="cc-al ${t}"><span>${icon[t]}</span><p>${m}</p></div>`).join('')}
+    ${list.length>3?`<button class="cc-lnk" data-cc="alerts">${S.showAlerts?'Ver menos':`Ver ${list.length-3} más`}</button>`:''}</div>`;
 }
 function kpis(x){
-  const t=x.res.totals,pt=x.prev.totals,diff=t.expected-t.identified-t.envelopesVerified-t.adjustments,pdiff=pt.expected-pt.identified-pt.envelopesVerified-pt.adjustments;
-  const pend=x.res.status!=='cuadrada';
+  const t=x.res.totals,pt=x.prev.totals;
+  const envN=S.data.envelopes.filter(e=>e.status!=='anulado'&&e.operational_date>=x.r.from&&e.operational_date<=x.r.to).length;
+  const inCust=envelopesInCustody().length;
   return `<div class="cc-kp">
-    ${kpi('Efectivo esperado iTam',money(t.expected),delta(t.expected,pt.expected))}
-    ${kpi('Certificado Brink\'s',money(t.brinksTotal),delta(t.brinksTotal,pt.brinksTotal))}
-    ${kpi('Identificado por trabajadora',money(t.identified),delta(t.identified,pt.identified))}
-    ${kpi('Por atribuir',money(t.unattributed),delta(t.unattributed,pt.unattributed,{invert:true}))}
-    ${kpi('Sobres verificados',money(t.envelopesVerified),t.envelopesPending?`<span class="cc-dl warn">${money(t.envelopesPending)} sin contar</span>`:delta(t.envelopesVerified,pt.envelopesVerified))}
-    ${kpi(pend?'Diferencia preliminar':'Diferencia',money(diff),pend?'<span class="cc-dl">No es un faltante mientras haya pendientes</span>':delta(diff,pdiff,{invert:true}))}
-    ${kpi('Conciliado',`${t.reconciledPct.toLocaleString('es-CL')} %`,delta(t.reconciledPct,pt.reconciledPct,{pct:true}),G().meter(t.reconciledPct))}
-    ${kpi('Saldo en custodia',money(x.custodyNow),delta(x.custodyNow,x.custodyPrev))}
+    ${kpi('Certificado Brink\'s',money(t.brinksTotal),`<span class="cc-dl">Identificado ${money(t.identified)}</span>${delta(t.brinksTotal,pt.brinksTotal)}`)}
+    ${kpi('Por atribuir',money(t.unattributed),t.unattributed?'<span class="cc-dl warn">Depósitos sin dueño asignado</span>':'<span class="cc-dl up">✓ Todo atribuido</span>','',t.unattributed?'warn':'')}
+    ${kpi('Sobres del buzón',money(t.envelopesVerified),t.envelopesPending?`<span class="cc-dl warn">${money(t.envelopesPending)} sin contar</span>`:`<span class="cc-dl">${envN} sobre(s) en el período</span>`)}
+    ${kpi('Saldo en custodia',money(x.custodyNow),`<span class="cc-dl">${inCust} sobre(s) por depositar</span>${delta(x.custodyNow,x.custodyPrev)}`,'',x.custodyNow<0?'crit':'')}
   </div>`;
 }
-function card(title,sub,body,cls=''){return `<article class="cc-card ${cls}"><h3>${title}</h3>${sub?`<p class="cc-sub">${sub}</p>`:''}${body}</article>`}
+const finalDay=x=>x.state==='cerrada'||x.state==='cuadrada';
+const signOf=v=>v>0?'▲':v<0?'▼':'=';
+/* Diferencia acumulada día a día (las jornadas sin información repiten el valor anterior). */
+function cumulative(days){
+  let cum=null;
+  const pts=days.map(x=>{if(x.state!=='sin_informacion')cum=(cum||0)+x.difference;
+    return {date:x.date,v:{c:cum},note:x.state==='sin_informacion'?'sin información':`${x.label}${finalDay(x)?'':' (preliminar)'} · del día ${money(x.difference)}`}});
+  const info=days.filter(x=>x.state!=='sin_informacion'),total=cum||0;
+  return {pts,total,n:info.length,avg:info.length?Math.round(total/info.length):0,pre:info.filter(x=>!finalDay(x)).length};
+}
+function cumulativeHead(c){
+  return G().stockHead({label:`Acumulado en ${c.n} jornada(s)`,value:money(c.total),change:`${signOf(c.total)} ${c.total>0?'Falta':c.total<0?'Sobra':'Cuadra'} · ${money(c.avg)} por jornada`,
+    tone:c.total>0?'crit':c.total<0?'warn':'good',sub:c.pre?`${c.pre} jornada(s) sin cerrar: cifra preliminar`:''});
+}
+const narrowView=()=>!!window.matchMedia?.('(max-width:640px)').matches;
+/* Tarjeta chica del Resumen: tendencia de los últimos 30 días, lleva a Análisis. */
+function trendCard(){
+  const c=cumulative(dayRows(trendRange(30)));
+  return card('Diferencia acumulada · 30 días','Si la línea sube parejo, se está perdiendo efectivo de a poco.',
+    cumulativeHead(c)+G().stock(c.pts,[{k:'c',label:'Acumulado',color:'var(--cc-s1)',area:true}],{height:200,width:narrowView()?420:520}),'',
+    '<button class="cc-lnk" data-cc="tab" data-tab="analisis">Ver análisis</button>');
+}
+/* Análisis: tendencias de los últimos 30 días con datos importados. */
+function analysis(){
+  const tr=trendRange(),days=dayRows(tr),d=S.data,dn=C().dayNum;
+  // turno de cada trabajadora en cada jornada, según sus propios depósitos y sobres (no según el reloj)
+  const shiftOf=new Map();
+  d.txs.filter(t=>t.kind==='trabajadora'&&t.employee_id&&t.shift).forEach(t=>shiftOf.set(t.operational_date+'|'+t.employee_id,t.shift));
+  d.envelopes.filter(e=>e.status!=='anulado'&&e.shift).forEach(e=>{const k=e.operational_date+'|'+e.employee_id;if(!shiftOf.has(k))shiftOf.set(k,e.shift)});
+  const sh={B:{k:'Turno B',hours:'07–15',expected:0,rendered:0},C:{k:'Turno C',hours:'15–23',expected:0,rendered:0},A:{k:'Turno A',hours:'23–07',expected:0,rendered:0},'-':{k:'Sin turno',hours:'sin depósito propio',expected:0,rendered:0}};
+  days.forEach(day=>day.res.rows.forEach(r=>{const o=sh[shiftOf.get(day.date+'|'+r.employeeId)||'-'];o.expected+=r.expected;o.rendered+=r.brinks+r.envelopes+r.adjustments}));
+  const shiftList=['B','C','A','-'].map(k=>sh[k]).filter(o=>o.k!=='Sin turno'||o.expected||o.rendered);
+  // sobres: cuántos días pasan entre que se reciben y se depositan en Brink's
+  const txDate=new Map(d.custodyTx.map(t=>[t.id,t.operational_date]));
+  const lag=[0,0,0,0];
+  d.envelopes.filter(e=>e.status!=='anulado'&&e.operational_date>=tr.from).forEach(e=>{
+    const ds=d.links.filter(l=>l.envelope_id===e.id).map(l=>txDate.get(l.brinks_tx)).filter(Boolean).sort();
+    if(ds.length)lag[Math.min(3,Math.max(0,dn(ds[0])-dn(e.received_on)-1))]++;
+  });
+  const now=dn(todayOp()),age=[[0,0],[0,0],[0,0]];
+  envelopesInCustody().forEach(e=>{const a=now-dn(e.receivedDate||e.date),i=a<=1?0:a<=3?1:2;age[i][0]++;age[i][1]+=e.remaining});
+  // diferencia acumulada por trabajadora en las jornadas cerradas
+  const acc=new Map();
+  days.filter(x=>x.state==='cerrada'||x.state==='cuadrada').forEach(x=>x.res.rows.forEach(r=>acc.set(r.employeeId,(acc.get(r.employeeId)||0)+r.difference)));
+  const closedN=days.filter(x=>x.state==='cerrada'||x.state==='cuadrada').length;
+  const rank=[...acc.entries()].filter(([,v])=>v).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,6)
+    .map(([id,v])=>({k:nameOf(id),v:Math.abs(v),label:money(v),tone:v>0?'crit':'warn',sub:v>0?'▲ falta':'▼ sobra',tip:`${nameOf(id)}: ${money(v)} en ${closedN} jornada(s) cerradas`}));
+  const lbl=`${dmy(tr.from)} al ${dmy(tr.to)}`;
+  // series para los gráficos de líneas
+  const info=days.filter(x=>x.state!=='sin_informacion');
+  const {pts:cumPts,total,avg,pre}=cumulative(days);
+  const erPts=days.map(x=>{const t=x.res.totals,has=x.state!=='sin_informacion';return {date:x.date,v:{e:has?t.expected:null,r:has?t.identified+t.envelopesVerified+t.adjustments:null},note:has?x.label:'sin información'}});
+  const E=info.reduce((a,x)=>a+x.res.totals.expected,0),Rn=info.reduce((a,x)=>a+x.res.totals.identified+x.res.totals.envelopesVerified+x.res.totals.adjustments,0);
+  const cust=custodyCalc(),balAt=date=>{let b=0;cust.series.forEach(q=>{if(q.date<=date)b=q.balance});return b};
+  const bPts=days.map(x=>({date:x.date,v:{b:balAt(x.date)}})),b0=balAt(C().addDays(tr.from,-1)),b1=balAt(tr.to);
+  const sign=signOf;
+  // en el celular se dibuja más angosto para que el texto del gráfico se lea
+  const narrow=narrowView(),wBig=narrow?420:760,wSmall=narrow?420:520;
+  const ranges=[[7,'7 días'],[30,'30 días'],[90,'90 días']];
+  return `<div class="cc-anl"><p class="cc-sub">${lbl}. Solo datos importados; las jornadas sin cerrar se marcan como preliminares.</p>
+      <div class="cc-seg sm" role="group" aria-label="Rango">${ranges.map(([dd,l])=>`<button type="button" class="${dd===S.trendDays?'on':''}" aria-pressed="${dd===S.trendDays}" data-cc="trend" data-days="${dd}">${l}</button>`).join('')}</div></div>
+    ${card('Diferencia acumulada','Suma día a día de lo que faltó (sube) o sobró (baja). Pasa el dedo sobre la línea para ver cada jornada.',
+      cumulativeHead({total,avg,pre,n:info.length})+
+      G().stock(cumPts,[{k:'c',label:'Acumulado',color:'var(--cc-s1)',area:true}],{height:250,width:wBig}))}
+    <div class="cc-g2">
+      ${card('Esperado vs rendido','Efectivo de iTam contra lo depositado en Brink\'s y sobres, por jornada.',
+        G().stockHead({label:'Rendido en el período',value:money(Rn),change:E?`${Math.round(Rn/E*1000)/10} % de lo esperado`:'',tone:Rn>=E?'good':'',sub:`Esperado ${money(E)}`})+
+        G().stock(erPts,[{k:'e',label:'Esperado',color:'var(--cc-s1)',area:true},{k:'r',label:'Rendido',color:'var(--cc-s2)'}],{height:250,width:wSmall}))}
+      ${card('Saldo en custodia','Efectivo de sobres que administración tiene por depositar, al cierre de cada día.',
+        G().stockHead({label:'Saldo hoy',value:money(b1),change:`${sign(b1-b0)} ${money(Math.abs(b1-b0))} en el período`,tone:b1<0?'crit':'',sub:`${envelopesInCustody().length} sobre(s) por depositar`})+
+        G().stock(bPts,[{k:'b',label:'Saldo',color:'var(--cc-s3)',area:true}],{height:250,width:wSmall}),'','<button class="cc-lnk" data-cc="tab" data-tab="sobres">Ver detalle</button>')}
+    </div>
+    ${card('Quién y cuándo','Diferencia de cada trabajadora en cada jornada. Ordenado por diferencia acumulada.',G().heatmap(days,nameOf))}
+    <div class="cc-g2">
+      ${card('Por turno','Turno según los depósitos y sobres de cada trabajadora ese día.',G().shifts(shiftList))}
+      ${card('Diferencia acumulada',`Jornadas cerradas del período (${closedN}).`,rank.length?G().bars(rank):'<div class="cc-empty">Sin diferencias en jornadas cerradas.</div>')}
+    </div>
+    <div class="cc-g2">
+      ${card('Sobres: días hasta el depósito','Desde que se recibe el sobre hasta su transferencia a Brink\'s.',G().bars([['1 día o menos',0],['2 días',1],['3 días',2],['4 días o más',3]].map(([k,i])=>({k,v:lag[i],label:`${lag[i]}`,sub:'sobre(s)',tone:i===3?'warn':''})),{note:'Lo del fin de semana que se deposita el lunes cae en 2 o 3 días.'}))}
+      ${card('Sobres en custodia hoy','Antigüedad del efectivo que aún no se deposita.',G().bars([['0–1 día',0],['2–3 días',1],['Más de 3 días',2]].map(([k,i])=>({k,v:age[i][1],label:G().short(age[i][1]),sub:`${age[i][0]} sobre(s)`,tone:i===2?'warn':''}))))}
+    </div>`;
+}
+function card(title,sub,body,cls='',act=''){return `<article class="cc-card ${cls}"><div class="cc-ch"><h3>${title}</h3>${act}</div>${sub?`<p class="cc-sub">${sub}</p>`:''}${body}</article>`}
 
 /* tablas ordenables */
 function sortRows(name,rows,cols,def){
@@ -325,27 +412,32 @@ function render(){
   }
   const x=compute();S.last=x;
   const m=monthRange(),monthName=MONTHS[+m.from.slice(5,7)-1];
-  root.innerHTML=`<div class="cc-root${S.loading?' busy':''}">${head(x)}${alerts(x)}${kpis(x)}
-    ${card('Flujo del efectivo','Qué parte del efectivo esperado por iTam ya está rendida en Brink\'s o en el buzón.',G().flow(x.res.totals),'wide')}
-    <div class="cc-g2">
-      ${card('Esperado vs rendido por trabajadora','Toca una trabajadora para ver su detalle.',G().grouped(x.res.rows,nameOf))}
-      ${card('Ranking de diferencias','Pendientes y confirmadas. Mientras falte información, ninguna diferencia es un faltante.',G().ranking(x.res.rows,nameOf))}
-    </div>
+  const inR=d=>d>=x.r.from&&d<=x.r.to;
+  const nTx=S.data.txs.filter(t=>inR(t.operational_date)).length,nEnv=S.data.envelopes.filter(e=>inR(e.operational_date)).length;
+  const tabs=[['resumen','Resumen'],['analisis','Análisis'],['trabajadoras','Trabajadoras',x.res.rows.length],['depositos','Depósitos Brink\'s',nTx],['sobres','Sobres y custodia',nEnv],['historial','Historial']];
+  const tabBar=`<div class="cc-tabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" data-cc="tab" data-tab="${k}">${l}${n?`<span>${n}</span>`:''}</button>`).join('')}</div>`;
+  const t=x.res.totals,pend=x.res.status!=='cuadrada';
+  const heroNote=pend&&t.expected?'Mientras haya pendientes, lo «por resolver» no es un faltante.':'';
+  let body='';
+  if(S.tab==='analisis')body=analysis();
+  else if(S.tab==='resumen')body=`${alerts(x)}${G().hero(t,{state:x.state,note:heroNote})}${kpis(x)}
     <div class="cc-g2 r">
-      ${card(`Diferencias por jornada · ${monthName}`,'Toca una barra para ver esa jornada.',G().history(x.days))}
-      ${card(`Calendario de cuadraturas · ${monthName}`,'',G().calendar(+m.from.slice(0,4),+m.from.slice(5,7),x.days,S.mode==='day'?S.date:null))}
+      ${card('Por trabajadora','Toca una para ver su detalle.',G().workers(x.res.rows,nameOf,{limit:8}))}
+      ${card(`Calendario · ${monthName}`,'Toca un día para verlo.',G().calendar(+m.from.slice(0,4),+m.from.slice(5,7),x.days,S.mode==='day'?S.date:null))}
     </div>
     <div class="cc-g2">
-      ${card('Ventas por medio de pago','Según el reporte iTam del período.',G().methods(x.res.totals.salesByMethod))}
-      ${card('Custodia de administración','Saldo inicial + sobres recibidos − transferencias a Brink\'s − otras salidas autorizadas.',custodyCard(x))}
-    </div>
-    ${card('Conciliación por trabajadora',`Esperado iTam − Brink's − sobres verificados − ajustes aprobados. <button class="cc-lnk" data-cc="csv">Exportar CSV</button>`,workersTable(x),'wide')}
-    ${card('Depósitos Brink\'s',`<span class="cc-fl">Turno <select class="cc-in sm" data-cc="shift"><option value="">Todos</option>${['A','B','C'].map(s=>`<option ${S.shift===s?'selected':''}>${s}</option>`).join('')}</select></span> El turno A se registra en la fecha en que termina.`,txTable(x),'wide')}
-    ${card('Sobres del buzón','',envTable(x),'wide')}
-    <div class="cc-g2">
-      ${card('Importaciones','Un mismo archivo no se importa dos veces. Anular deja el registro y su motivo.',importsTable())}
-      ${card('Historial','Importaciones, atribuciones, sobres, ajustes, cierres y reaperturas.',auditList())}
-    </div></div>`;
+      ${card('Ventas por medio de pago','Según el reporte iTam del período.',G().methods(t.salesByMethod))}
+      ${trendCard()}
+    </div>`;
+  else if(S.tab==='trabajadoras')body=`${card('Esperado vs rendido','Barra clara: esperado iTam. Barras sólidas: Brink\'s y sobres.',G().workers(x.res.rows,nameOf))}
+    ${card('Conciliación por trabajadora','Esperado iTam − Brink\'s − sobres verificados − ajustes aprobados.',workersTable(x),'','<button class="cc-btn sm" data-cc="csv">Exportar CSV</button>')}`;
+  else if(S.tab==='depositos')body=card('Depósitos Brink\'s','El turno A se registra en la fecha en que termina. La fecha de abono es la que informa Brink\'s.',txTable(x),'',
+    `<span class="cc-fl">${pendingTransfers().length?'<button class="cc-btn sm" data-cc="links">Enlazar sobres</button>':''}<select class="cc-in sm" data-cc="shift" aria-label="Turno"><option value="">Todos los turnos</option>${['A','B','C'].map(s=>`<option value="${s}" ${S.shift===s?'selected':''}>Turno ${s}</option>`).join('')}</select></span>`);
+  else if(S.tab==='sobres')body=`${card('Custodia de administración','Saldo inicial + sobres recibidos − transferencias a Brink\'s − otras salidas autorizadas.',custodyCard(x))}
+    ${card('Sobres del buzón','',envTable(x),'','<button class="cc-btn sm pri" data-cc="envelope">＋ Sobre</button>')}`;
+  else body=`<div class="cc-g2">${card('Importaciones','Un mismo archivo no se importa dos veces. Anular deja el registro y su motivo.',importsTable())}
+    ${card('Historial','Importaciones, atribuciones, sobres, ajustes, cierres y reaperturas.',auditList())}</div>`;
+  root.innerHTML=`<div class="cc-root${S.loading?' busy':''}">${head(x)}${tabBar}${body}</div>`;
 }
 
 /* ------------------------------------------------------------------ capas (modales) */
@@ -625,7 +717,14 @@ async function readImport(file){
       imp.groups=groupsOf(parsed.txs.map(t=>({name:t.userName,rut:t.userId,amount:t.amount})),'brinks');
     }else{
       imp.closureExists=parsed.closure?(await q(db.from('cash_imports').select('id').eq('company_id',company).eq('kind','itam').eq('closure',parsed.closure).is('voided_at',null))).length>0:false;
-      imp.date=C().addDays(todayOp(),-1);
+      // Jornada propuesta: el día siguiente al último reporte importado (p. ej. el sábado si el lunes se suben los del
+      // fin de semana); sin reportes previos, ayer. Siempre se confirma a mano.
+      const prevImps=await q(db.from('cash_imports').select('operational_date, closure').eq('company_id',company).eq('kind','itam').is('voided_at',null)
+        .gte('operational_date',C().addDays(todayOp(),-60)).order('operational_date',{ascending:false}).limit(200));
+      imp.itamDays=Object.fromEntries(prevImps.map(i=>[i.operational_date,i.closure]));
+      imp.lastDay=prevImps[0]?.operational_date||null;
+      const next=imp.lastDay?C().addDays(imp.lastDay,1):C().addDays(todayOp(),-1);
+      imp.date=next<=todayOp()?next:todayOp();
       imp.groups=groupsOf(parsed.workers.map(w=>({name:w.worker,amount:w.cash})),'itam');
     }
     renderImport();
@@ -652,9 +751,11 @@ function renderImport(){
   const head=imp.kind==='brinks'
     ?`<div class="cc-wk"><div><small>Transacciones</small><b>${p.txs.length}</b></div><div><small>Certificado</small><b>${money(p.total)}</b></div><div><small>Período</small><b>${dmy(p.from)}${p.to!==p.from?' al '+dmy(p.to):''}</b></div><div><small>Ya cargadas</small><b>${imp.existing.size}</b></div><div><small>Nuevas</small><b>${p.txs.length-imp.existing.size}</b></div></div>`
     :`<div class="cc-wk"><div><small>Cierre</small><b>${esc(p.closure||'—')}</b></div><div><small>Trabajadoras</small><b>${p.workers.length}</b></div><div><small>Efectivo esperado</small><b>${money(p.cashTotal)}</b></div><div><small>Ventas totales</small><b>${money(p.salesTotal)}</b></div></div>
-      <label class="cc-f">Jornada operativa del reporte<input type="date" id="ccImpDate" class="cc-in" value="${imp.date}"><small>iTam no trae la fecha: confírmala. El turno A se registra en la fecha en que termina.</small></label>`;
+      <label class="cc-f">Jornada operativa del reporte<input type="date" id="ccImpDate" class="cc-in" value="${imp.date}"><small>iTam no trae la fecha: confírmala.${imp.lastDay?` Último reporte importado: ${dmy(imp.lastDay)}.`:''} El turno A se registra en la fecha en que termina.</small></label>`;
   const warn=[...(p.warnings||[]),...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),
-    ...(imp.closureExists?[`El cierre ${p.closure} ya está importado con otro archivo. Anula esa importación si quieres reemplazarlo.`]:[])];
+    ...(imp.closureExists?[`El cierre ${p.closure} ya está importado con otro archivo. Anula esa importación si quieres reemplazarlo.`]:[]),
+    ...(imp.kind==='itam'&&imp.itamDays?.[imp.date]?[`La jornada del ${dmy(imp.date)} ya tiene un reporte iTam (cierre ${imp.itamDays[imp.date]}). Revisa la fecha: si son dos cierres del mismo día, puedes seguir.`]:[]),
+    ...(imp.kind==='itam'&&imp.date>todayOp()?['La jornada no puede ser futura.']:[])];
   $('ccImp').innerHTML=`${head}${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
     <h4>Identificación ${pend.length?`· ${pend.length} por resolver`:'· todas identificadas'}</h4>
     <p class="cc-mini">Se identifica por equivalencia confirmada, RUT o nombre exacto. Un nombre parecido nunca se une solo: elige a la persona y, si quieres, recuerda la equivalencia.</p>
@@ -754,7 +855,7 @@ function onClick(ev){
     review:()=>dayAction('revision'),unreview:()=>dayAction('pendiente'),close:openClose,'close-ok':saveClose,
     reopen:()=>openReason(`Reabrir jornada del ${dmy(S.date)}`,'Queda en revisión. Se registra quién la reabrió, cuándo y por qué; la foto del cierre se conserva.','reopen-ok',S.date,'Reabrir'),
     'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
-    'import-ok':saveImport,links:()=>openLinks(false),'links-ok':saveLinks
+    'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},links:()=>openLinks(false),'links-ok':saveLinks
   }[a];
   if(act){ev.preventDefault();act()}
 }
@@ -763,7 +864,7 @@ function onChange(ev){
   if(el.id==='ccFile'&&el.files?.[0])return readImport(el.files[0]);
   if(el.id==='ccKind')return attrToggle();
   if(el.dataset?.cc==='lk-env')return linkRowChange(el);
-  if(el.id==='ccImpDate'&&S.imp)S.imp.date=el.value;
+  if(el.id==='ccImpDate'&&S.imp){S.imp.date=el.value;renderImport();return}
   if(['ccEmp','ccDate'].includes(el.id)&&$('ccFolio'))envHint();
   const a=el.dataset?.cc;
   if(a==='date'&&el.value){S.date=el.value;load()}

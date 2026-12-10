@@ -128,6 +128,131 @@ function custody(series,{from,to}={}){
     <text x="${Math.min(W-R-4,x(last.date)+8)}" y="${y(last.balance)-8}" text-anchor="${x(last.date)>W-140?'end':'start'}" class="cc-lab">${money(last.balance)}</text></svg>`;
 }
 
+/* Anillo de % conciliado. */
+function ring(pct,label,{text=''}={}){
+  const r=34,c=2*Math.PI*r,v=Math.min(100,Math.max(0,pct));
+  return `<div class="cc-ring" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v}" aria-label="${esc(label)}">
+    <svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="${r}" class="cc-ringbg"/>${v>0?`<circle cx="42" cy="42" r="${r}" class="cc-ringfg" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 42 42)"/>`:''}</svg>
+    <span><b>${text?esc(text):v.toLocaleString('es-CL',{maximumFractionDigits:1})+'%'}</b><small>${esc(label)}</small></span></div>`;
+}
+
+/* Bloque principal: esperado → rendido → por resolver, con la barra de destino del efectivo. */
+function hero(t,{state='',stateChip='',note=''}={}){
+  if(!t.expected&&!t.brinksTotal&&!t.envelopesVerified)return `<div class="cc-hero empty"><div><b>Sin información para el período</b><p>Importa el reporte iTam y el historial Brink's para empezar.</p></div>${stateChip}</div>`;
+  const rendered=t.identified+t.envelopesVerified+t.adjustments,left=t.expected-rendered;
+  const parts=[
+    {k:'Brink\'s identificado',v:t.identified,c:'var(--cc-s2)'},
+    {k:'Sobres verificados',v:t.envelopesVerified,c:'var(--cc-s3)'},
+    {k:'Ajustes aprobados',v:t.adjustments,c:'var(--cc-s1)'},
+    {k:'Por resolver',v:Math.max(0,left),c:'var(--cc-neutral)',hatch:true}
+  ].filter(p=>p.v>0);
+  const total=parts.reduce((a,p)=>a+p.v,0)||1;
+  return `<div class="cc-hero">
+    <div class="cc-hmain">
+      <div class="cc-hn"><small>Efectivo esperado iTam</small><b>${money(t.expected)}</b></div>
+      <span class="cc-har" aria-hidden="true">→</span>
+      <div class="cc-hn"><small>Rendido</small><b>${money(rendered)}</b></div>
+      <span class="cc-har" aria-hidden="true">=</span>
+      <div class="cc-hn ${left>0?'pend':left<0?'over':'ok'}"><small>${left<0?'Rendido de más':state==='cuadrada'||state==='cerrada'?'Diferencia':'Por resolver'}</small><b>${money(Math.abs(left))}</b></div>
+    </div>
+    <div class="cc-hside">${!t.reconciledPct&&state!=='cuadrada'&&state!=='cerrada'?ring(0,'sin cerrar',{text:'—'}):ring(t.reconciledPct,'conciliado')}${stateChip}</div>
+    <div class="cc-hbar" role="img" aria-label="Destino del efectivo esperado">${parts.map(p=>`<span class="cc-fseg${p.hatch?' hatch':''}" style="flex:${p.v/total};background:${p.c}" data-tip="${esc(p.k)}: ${money(p.v)} (${Math.round(p.v/total*100)} %)"></span>`).join('')}</div>
+    <div class="cc-hleg">${parts.map(p=>`<span><i class="${p.hatch?'hatch':''}" style="background:${p.c}"></i>${esc(p.k)} <b>${money(p.v)}</b></span>`).join('')}</div>
+    ${note?`<p class="cc-hnote">${note}</p>`:''}
+  </div>`;
+}
+
+/* Por trabajadora: barra clara = esperado iTam, barra sólida = rendido, y la diferencia con su estado. */
+function workers(rows,nameOf,{limit=0}={}){
+  const data=rows.filter(r=>r.expected||r.brinks||r.envelopes||r.difference).slice().sort((a,b)=>b.expected-a.expected);
+  if(!data.length)return empty('Sin trabajadoras identificadas en el período.');
+  const shown=limit?data.slice(0,limit):data;
+  const max=Math.max(...data.map(r=>Math.max(r.expected,r.brinks+r.envelopes+r.adjustments)),1);
+  return `<div class="cc-leg"><span><i class="trk"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Brink's</span><span><i style="background:var(--cc-s3)"></i>Sobres</span></div>
+  <div class="cc-wks">${shown.map(r=>{const [cls,ic,lab]=STATUS[r.status]||STATUS.pendiente,n=nameOf(r.employeeId);
+    return `<button type="button" class="cc-wr" data-cc="worker" data-id="${esc(r.employeeId)}" data-tip="${esc(n)} · esperado ${money(r.expected)} · Brink's ${money(r.brinks)} · sobres ${money(r.envelopes)}${r.adjustments?` · ajustes ${money(r.adjustments)}`:''}">
+      <span class="cc-wn">${esc(n)}</span>
+      <span class="cc-wb"><i class="trk" style="width:${r.expected/max*100}%"></i><i class="b" style="width:${r.brinks/max*100}%;background:var(--cc-s2)"></i><i class="b" style="left:${r.brinks/max*100}%;width:${r.envelopes/max*100}%;background:var(--cc-s3)"></i></span>
+      <span class="cc-wd"><b>${r.difference?money(r.difference):'$0'}</b><span class="cc-st ${cls}">${ic} ${lab}</span></span></button>`}).join('')}</div>
+  ${limit&&data.length>limit?`<button class="cc-more" data-cc="tab" data-tab="trabajadoras">Ver las ${data.length} trabajadoras</button>`:''}`;
+}
+
+/* Mapa de calor trabajadora × jornada. Divergente: rojo = falta, azul = sobra, gris = cuadra; vacío = no trabajó.
+   Las jornadas sin cerrar se ven atenuadas porque su diferencia es preliminar. */
+function heatmap(days,nameOf){
+  const withInfo=days.filter(d=>d.state!=='sin_informacion');
+  if(withInfo.length<2)return empty('Hacen falta al menos 2 jornadas con información.');
+  const ids=new Map();
+  days.forEach(d=>d.res.rows.forEach(r=>{const o=ids.get(r.employeeId)||{abs:0,sum:0,n:0};o.abs+=Math.abs(r.difference);o.sum+=r.difference;o.n++;ids.set(r.employeeId,o)}));
+  const order=[...ids.entries()].sort((a,b)=>b[1].abs-a[1].abs||a[0].localeCompare(b[0]));
+  const amax=Math.max(1,...days.flatMap(d=>d.res.rows.map(r=>Math.abs(r.difference))));
+  const lvl=v=>{const a=Math.abs(v)/amax;return a===0?0:a<.2?1:a<.5?2:3};
+  const final=d=>d.state==='cerrada'||d.state==='cuadrada';
+  const head=days.map((d,i)=>`<span class="cc-hmd">${i%3===0||i===days.length-1?+d.date.slice(8):''}</span>`).join('');
+  const rows=order.map(([id,o])=>{
+    const cells=days.map(d=>{const r=d.res.rows.find(x=>x.employeeId===id);
+      if(!r)return `<span class="cc-hc off" aria-hidden="true"></span>`;
+      const v=r.difference,cls=v===0?'z':(v>0?'p':'n')+lvl(v);
+      return `<span class="cc-hc ${cls}${final(d)?'':' pre'}" data-cc="day" data-date="${d.date}" data-tip="${esc(nameOf(id))} · ${d.date.split('-').reverse().join('-')} · ${v===0?'cuadra':v>0?'falta '+money(v):'sobra '+money(-v)}${final(d)?'':' (preliminar)'}"></span>`}).join('');
+    return `<div class="cc-hmr"><span class="cc-hmn">${esc(nameOf(id))}</span><div class="cc-hmc" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${cells}</div><b class="${o.sum>0?'p':o.sum<0?'n':''}">${o.sum?money(o.sum):'$0'}</b></div>`}).join('');
+  return `<div class="cc-leg"><span><i class="cc-hc n3"></i>Sobra</span><span><i class="cc-hc z"></i>Cuadra</span><span><i class="cc-hc p3"></i>Falta</span><span><i class="cc-hc p2 pre"></i>Preliminar (jornada sin cerrar)</span><span><i class="cc-hc off"></i>No trabajó</span></div>
+  <div class="cc-hm"><div class="cc-hmr hd"><span></span><div class="cc-hmc" style="grid-template-columns:repeat(${days.length},minmax(0,1fr))">${head}</div><b>Acumulado</b></div>${rows}</div>`;
+}
+
+/* Barras horizontales simples con etiqueta, valor y nota; tone por fila opcional (estado con ícono). */
+function bars(items,{note=''}={}){
+  const max=Math.max(1,...items.map(i=>i.v));
+  if(!items.some(i=>i.v))return empty('Sin datos en el período.');
+  return `<div class="cc-mts wide">${items.map(i=>`<div class="cc-mt" data-tip="${esc(i.tip||i.k)}"><span>${esc(i.k)}</span><span class="cc-mtb"><i class="${i.tone||''}" style="width:${i.v/max*100}%"></i></span><b>${i.label??short(i.v)}</b><em>${i.sub||''}</em></div>`).join('')}</div>${note?`<div class="cc-mini">${note}</div>`:''}`;
+}
+
+/* Por turno: esperado vs rendido (barras agrupadas) y la diferencia. */
+function shifts(list){
+  if(!list.some(s=>s.expected||s.rendered))return empty('Sin datos por turno en el período.');
+  const max=Math.max(1,...list.map(s=>Math.max(s.expected,s.rendered)));
+  return `<div class="cc-leg"><span><i style="background:var(--cc-s1)"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Rendido</span></div>
+  <div class="cc-shs">${list.map(s=>`<div class="cc-sh" data-tip="${esc(s.k)} · esperado ${money(s.expected)} · rendido ${money(s.rendered)} · diferencia ${money(s.expected-s.rendered)}">
+    <span class="cc-shn">${esc(s.k)}<small>${esc(s.hours||'')}</small></span>
+    <span class="cc-grb"><i class="b1" style="width:${s.expected/max*100}%"></i><i class="b2" style="width:${s.rendered/max*100}%"></i></span>
+    <b>${money(s.expected-s.rendered)}</b></div>`).join('')}</div>`;
+}
+
+/* Gráfico de líneas estilo bolsa: una o más series en un solo eje, área bajo la primera, guía vertical al pasar.
+   points: [{date, v:{clave:valor|null}, note}] · series: [{k, label, color, area}] */
+let stockN=0;
+function stock(points,series,{height=240,width=760,zero=true,fmt=short}={}){
+  const vals=points.flatMap(p=>series.map(s=>p.v[s.k])).filter(v=>v!=null);
+  if(points.length<2||!vals.length)return empty('Hacen falta al menos 2 jornadas con información.');
+  const id='ccs'+(++stockN),W=width,H=height,L=58,R=86,T=14,B=26,iw=W-L-R,ih=H-T-B;
+  let lo=Math.min(...vals,zero?0:Infinity),hi=Math.max(...vals,zero?0:-Infinity);
+  if(lo===hi){hi+=1;lo-=zero&&lo<0?1:0}
+  const step=niceStep(hi-lo),top=Math.ceil(hi/step)*step,bot=Math.floor(lo/step)*step;
+  const n=points.length,x=i=>L+(n===1?iw/2:i/(n-1)*iw),y=v=>T+(top-v)/(top-bot||1)*ih,base=y(Math.max(bot,Math.min(0,top)));
+  const grid=[];for(let v=bot;v<=top+1e-9;v+=step)grid.push(`<line x1="${L}" x2="${L+iw}" y1="${y(v)}" y2="${y(v)}" class="${v===0?'cc-axis':'cc-grid'}"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" class="cc-tick">${short(v)}</text>`);
+  const every=Math.max(1,Math.ceil(n/Math.max(2,Math.min(7,Math.floor(iw/75)))));
+  const xt=points.map((p,i)=>(i%every===0&&(n-1-i>=every*0.7||i===0))||i===n-1?`<text x="${x(i)}" y="${H-7}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" class="cc-tick">${p.date.slice(8)}-${p.date.slice(5,7)}</text>`:'').join('');
+  const segs=k=>{const out=[];let cur=[];points.forEach((p,i)=>{const v=p.v[k];if(v==null){if(cur.length)out.push(cur);cur=[]}else cur.push([x(i),y(v)])});if(cur.length)out.push(cur);return out};
+  const defs=series.filter(s=>s.area).map(s=>`<linearGradient id="${id}${s.k}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".28"/><stop offset="1" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`).join('');
+  const areas=series.filter(s=>s.area).map(s=>segs(s.k).map(sg=>`<path d="M${sg[0][0]},${base}L${sg.map(q=>q.join(',')).join('L')}L${sg[sg.length-1][0]},${base}Z" fill="url(#${id}${s.k})"/>`).join('')).join('');
+  const lines=series.map(s=>segs(s.k).map(sg=>sg.length===1?`<circle cx="${sg[0][0]}" cy="${sg[0][1]}" r="3" fill="${s.color}"/>`:`<path d="M${sg.map(q=>q.join(',')).join('L')}" class="cc-sl" stroke="${s.color}"/>`).join('')).join('');
+  // etiqueta directa al final de cada línea (separadas para que no choquen)
+  const ends=series.map(s=>{let i=n-1;while(i>=0&&points[i].v[s.k]==null)i--;return i<0?null:{s,i,yy:y(points[i].v[s.k]),v:points[i].v[s.k]}}).filter(Boolean).sort((a,b)=>a.yy-b.yy);
+  for(let j=1;j<ends.length;j++)if(ends[j].yy-ends[j-1].yy<26)ends[j].yy=ends[j-1].yy+26;
+  const endLab=ends.map(e=>`<circle cx="${x(e.i)}" cy="${y(e.v)}" r="4.5" fill="${e.s.color}" class="cc-sd"/><text x="${L+iw+8}" y="${e.yy-2}" class="cc-lab">${fmt(e.v)}</text><text x="${L+iw+8}" y="${e.yy+11}" class="cc-tick">${esc(e.s.label)}</text>`).join('');
+  const colW=iw/Math.max(1,n-1);
+  const hover=points.map((p,i)=>{
+    const tip=[p.date.split('-').reverse().join('-')+(p.note?' · '+p.note:''),...series.map(s=>`${s.label}: ${p.v[s.k]==null?'sin dato':money(p.v[s.k])}`)].join('\n');
+    return `<g class="cc-xg"><line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${T+ih}" class="cc-xl"/>${series.map(s=>p.v[s.k]==null?'':`<circle cx="${x(i)}" cy="${y(p.v[s.k])}" r="4.5" fill="${s.color}" class="cc-xd"/>`).join('')}
+      <rect x="${x(i)-colW/2}" y="${T}" width="${colW}" height="${ih}" fill="transparent" data-tip="${esc(tip)}" data-cc="day" data-date="${p.date}"/></g>`}).join('');
+  return `${series.length>1?`<div class="cc-leg">${series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.label)}</span>`).join('')}</div>`:''}
+  <svg viewBox="0 0 ${W} ${H}" class="cc-svg cc-stock" role="img" aria-label="${esc(series.map(s=>s.label).join(' y '))} por jornada"><defs>${defs}</defs>${grid.join('')}${areas}${lines}${xt}${endLab}${hover}</svg>`;
+}
+/* Cabecera estilo bolsa: cifra grande, variación y selector de rango. */
+function stockHead({label,value,change='',tone='',sub='',ranges=[],active}){
+  return `<div class="cc-sk"><div><small>${esc(label)}</small><b>${value}</b>${change?`<span class="cc-skc ${tone}">${change}</span>`:''}${sub?`<em>${sub}</em>`:''}</div>
+  ${ranges.length?`<div class="cc-seg sm" role="group" aria-label="Rango">${ranges.map(([d,l])=>`<button type="button" class="${d===active?'on':''}" aria-pressed="${d===active}" data-cc="trend" data-days="${d}">${l}</button>`).join('')}</div>`:''}</div>`;
+}
+
 const DAY_IC={sin_informacion:['none','·','Sin información'],pendiente:['pend','◷','Pendiente'],en_revision:['rev','↻','En revisión'],cuadrada:['good','✓','Cuadrada'],cerrada:['closed','■','Cerrada']};
 /* Calendario mensual de cuadraturas. */
 function calendar(year,month,days,selected){
@@ -135,7 +260,7 @@ function calendar(year,month,days,selected){
   const cells=[];for(let i=0;i<offset;i++)cells.push('<span class="cc-cd off"></span>');
   days.forEach(d=>{const [cls,ic,lab]=DAY_IC[d.state]||DAY_IC.sin_informacion;
     cells.push(`<button type="button" class="cc-cd ${cls}${selected===d.date?' sel':''}" data-cc="day" data-date="${d.date}" data-tip="${d.date.split('-').reverse().join('-')} · ${lab}${d.state!=='sin_informacion'?` · diferencia ${money(d.difference)}`:''}" aria-label="${d.date} ${lab}">
-      <b>${+d.date.slice(8)}</b><span>${ic}</span></button>`)});
+      <b>${+d.date.slice(8)}</b>${d.state!=='sin_informacion'?`<em>${d.difference?short(d.difference).replace('$',''):'0'}</em><span>${ic}</span>`:''}</button>`)});
   return `<div class="cc-cal"><div class="cc-cw">${['L','M','M','J','V','S','D'].map(d=>`<span>${d}</span>`).join('')}</div><div class="cc-cg">${cells.join('')}</div>
     <div class="cc-leg">${Object.values(DAY_IC).map(([cls,ic,lab])=>`<span><i class="cc-ci ${cls}">${ic}</i>${lab}</span>`).join('')}</div></div>`;
 }
@@ -143,5 +268,5 @@ function calendar(year,month,days,selected){
 /* Medidor de % conciliado. */
 const meter=pct=>`<div class="cc-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`;
 
-root.CashCharts=Object.freeze({flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
+root.CashCharts=Object.freeze({stock,stockHead,heatmap,bars,shifts,hero,ring,workers,flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
 })(typeof window!=='undefined'?window:globalThis);
