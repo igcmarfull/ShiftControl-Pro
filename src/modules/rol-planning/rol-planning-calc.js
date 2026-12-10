@@ -1,0 +1,778 @@
+/* Planificación rol: cálculo puro (sin DOM). Genera el rol anual de turnos rotativos 24/7 y lo revisa
+   contra la legislación laboral chilena. Se usa desde rol-planning.js (navegador) y desde las pruebas
+   (node src/modules/rol-planning/rol-planning-calc.test.js).
+
+   Convención interna: el rol guarda el turno que EMPIEZA cada día (M 07-15, T 15-23, N 23-07 del día
+   siguiente). Al guardar en Planificación se convierte a los códigos de la aplicación: B, C, A (fechado el
+   día en que termina la noche) y D (descanso).
+
+   Reglas obligatorias (nunca se relajan para mejorar la cobertura):
+   - Jornada semanal <= pactada y <= máximo legal vigente (art. 22, Ley 21.561); sin horas extra no pactadas.
+   - Máx. 10 h ordinarias por día calendario (art. 28) y descanso entre jornadas >= jornada anterior
+     (doctrina DT, ORD 3686/2016). Noche -> mañana o tarde del día siguiente: prohibido.
+   - Máx. 6 días con trabajo por semana (art. 28) y máx. 6 días seguidos (art. 38 inc. 3).
+   - Un día completo libre por semana, más uno por cada festivo trabajado (art. 38 inc. 3, art. 36,
+     ORD 487/36). Un feriado irrenunciable no domingo no cuenta como día de descanso (art. 38 ter).
+   - 2 domingos completos libres por mes (art. 38 inc. 4) y 7 domingos adicionales por año de contrato
+     (art. 38 bis, Ley 20.823). La salida de una noche el domingo a las 07:00 NO deja ese domingo libre.
+   - Feriados irrenunciables (Ley 19.973): libres al menos una vez cada dos años.
+   - Ausencias registradas (licencias, vacaciones, permisos): sin turno.
+   Preferencias (solo ordenan las soluciones válidas): 12 h entre jornadas, reparto parejo de noches,
+   domingos y festivos, no dejar turnos con una sola persona, bloques del mismo turno, rotación M->T->N,
+   48 h seguidas de descanso, completar la jornada pactada. */
+(function(root){
+'use strict';
+
+const TZ='America/Santiago';
+const DAY_MS=864e5;
+const SHIFTS=['M','T','N'];
+const SHIFT_DEF={M:{ini:[7,0],fin:[15,0]},T:{ini:[15,0],fin:[23,0]},N:{ini:[23,0],fin:[7,0]}};
+const COLACION_MIN=30;
+const COLACION_VENTANAS={M:[210,240,270,300],T:[210,240,270,300],N:[210,240,270,300]};
+const POLITICA_DESCANSO_MIN=12*60;
+const MAX_CONSECUTIVOS=6;
+const IRRENUNCIABLES=['01-01','05-01','09-18','09-19','12-25'];
+const DEFAULTS=Object.freeze({
+  horas:42,
+  minimos:{habil:{M:2,T:2,N:2},festivo:{M:1,T:1,N:1}},
+  intentos:60
+});
+
+/* ------------------------------------------------------------------ fechas */
+const dayNum=iso=>{const [y,m,d]=iso.split('-').map(Number);return Math.round(Date.UTC(y,m-1,d)/DAY_MS)};
+const isoOf=n=>new Date(n*DAY_MS).toISOString().slice(0,10);
+const weekday=n=>(n+3)%7;                      // 0 = lunes … 6 = domingo
+const mmdd=n=>isoOf(n).slice(5);
+const ym=n=>isoOf(n).slice(0,7);
+
+/* ------------------------------------------------------------------ zona horaria (cambio de hora real) */
+let fmt=null;
+const offCache=new Map();
+function offsetMin(utcMs){                      // minutos que hay que sumar a UTC para obtener la hora de Santiago
+  const key=Math.floor(utcMs/9e5);
+  if(offCache.has(key))return offCache.get(key);
+  fmt=fmt||new Intl.DateTimeFormat('en-US',{timeZone:TZ,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const p={};
+  fmt.formatToParts(new Date(utcMs)).forEach(x=>{p[x.type]=x.value});
+  const asUtc=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour%24,+p.minute);
+  const off=Math.round((asUtc-Math.floor(utcMs/6e4)*6e4)/6e4);
+  offCache.set(key,off);
+  return off;
+}
+// Hora de pared local -> instante UTC. Hora repetida: la primera; hora inexistente: offset previo (como zoneinfo).
+function localToUtc(n,h,m){
+  const wall=n*DAY_MS+(h*60+m)*6e4;
+  const cands=[...new Set([offsetMin(wall-12*36e5),offsetMin(wall+12*36e5)])];
+  const ok=cands.map(o=>wall-o*6e4).filter(t=>offsetMin(t)===Math.round((wall-t)/6e4));
+  if(ok.length)return Math.min(...ok);
+  return wall-offsetMin(wall-12*36e5)*6e4;
+}
+const midnight=n=>localToUtc(n,0,0);
+// minutos de [a,b) en cada día calendario local
+function splitByDay(a,b){
+  const out=[];
+  let n=Math.floor((a+offsetMin(a)*6e4)/DAY_MS);
+  for(;;){
+    const d0=midnight(n),d1=midnight(n+1);
+    const ini=Math.max(a,d0),fin=Math.min(b,d1);
+    if(fin>ini)out.push([n,Math.round((fin-ini)/6e4)]);
+    if(d1>=b)break;
+    n++;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ feriados legales */
+function pascua(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3);
+  const h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);
+  const mes=Math.floor((h+l-7*m+114)/31),dia=((h+l-7*m+114)%31)+1;
+  return dayNum(`${y}-${String(mes).padStart(2,'0')}-${String(dia).padStart(2,'0')}`);
+}
+function traslado19668(n){const wd=weekday(n);if(wd>=1&&wd<=3)return n-wd;if(wd===4)return n+3;return n}
+function iglesias20299(y){const n=dayNum(`${y}-10-31`),wd=weekday(n);if(wd===2)return n+2;if(wd===1)return n-4;return n}
+// Solsticio de invierno austral (Ley 21.357), fórmula de Meeus, convertido a la hora de Chile.
+function solsticio(y){
+  const Y=(y-2000)/1000;
+  const jde=2451716.56767+365241.62603*Y+0.00325*Y*Y+0.00888*Y*Y*Y-0.00030*Y*Y*Y*Y;
+  const utc=(jde-2440587.5)*DAY_MS;
+  return Math.floor((utc+offsetMin(utc)*6e4)/DAY_MS);
+}
+function feriadosLegales(y){
+  const p=pascua(y),f={};
+  const add=(n,nombre)=>{f[isoOf(n)]=nombre};
+  add(dayNum(`${y}-01-01`),'Año Nuevo (irrenunciable)');
+  add(p-2,'Viernes Santo');add(p-1,'Sábado Santo');
+  add(dayNum(`${y}-05-01`),'Día del Trabajo (irrenunciable)');
+  add(dayNum(`${y}-05-21`),'Glorias Navales');
+  add(solsticio(y),'Día Nacional de los Pueblos Indígenas');
+  add(traslado19668(dayNum(`${y}-06-29`)),'San Pedro y San Pablo');
+  add(dayNum(`${y}-07-16`),'Virgen del Carmen');
+  add(dayNum(`${y}-08-15`),'Asunción de la Virgen');
+  add(dayNum(`${y}-09-18`),'Independencia Nacional (irrenunciable)');
+  add(dayNum(`${y}-09-19`),'Glorias del Ejército (irrenunciable)');
+  add(traslado19668(dayNum(`${y}-10-12`)),'Encuentro de Dos Mundos');
+  add(iglesias20299(y),'Iglesias Evangélicas y Protestantes');
+  add(dayNum(`${y}-11-01`),'Todos los Santos');
+  add(dayNum(`${y}-12-08`),'Inmaculada Concepción');
+  add(dayNum(`${y}-12-25`),'Navidad (irrenunciable)');
+  const s18=weekday(dayNum(`${y}-09-18`));
+  if(s18===1)add(dayNum(`${y}-09-17`),'Feriado art. 35 ter');
+  else if(s18===2)add(dayNum(`${y}-09-20`),'Feriado art. 35 ter');
+  else if(s18===5)add(dayNum(`${y}-09-17`),'Feriado Ley 20.983');
+  if(weekday(dayNum(`${y}-01-01`))===6)add(dayNum(`${y}-01-02`),'Feriado Ley 20.983');
+  return f;
+}
+// Tabla escrita a mano (revisión independiente del cálculo de feriados).
+const FERIADOS_MANUAL={
+  2026:['2026-01-01','2026-04-03','2026-04-04','2026-05-01','2026-05-21','2026-06-21','2026-06-29','2026-07-16','2026-08-15','2026-09-18','2026-09-19','2026-10-12','2026-10-31','2026-11-01','2026-12-08','2026-12-25'],
+  2027:['2027-01-01','2027-03-26','2027-03-27','2027-05-01','2027-05-21','2027-06-21','2027-06-28','2027-07-16','2027-08-15','2027-09-17','2027-09-18','2027-09-19','2027-10-11','2027-10-31','2027-11-01','2027-12-08','2027-12-25'],
+  2028:['2028-01-01','2028-04-14','2028-04-15','2028-05-01','2028-05-21','2028-06-20','2028-06-26','2028-07-16','2028-08-15','2028-09-18','2028-09-19','2028-10-09','2028-10-27','2028-11-01','2028-12-08','2028-12-25']
+};
+// Máximo legal semanal (Ley 21.561): 44 h desde 26-04-2024, 42 h desde 26-04-2026, 40 h desde 26-04-2028.
+function jornadaLegalMin(n){
+  if(n>=dayNum('2028-04-26'))return 40*60;
+  if(n>=dayNum('2026-04-26'))return 42*60;
+  if(n>=dayNum('2024-04-26'))return 44*60;
+  return 45*60;
+}
+
+/* ------------------------------------------------------------------ jornadas exactas */
+function jornada(n,s){
+  const d=SHIFT_DEF[s];
+  const ini=localToUtc(n,d.ini[0],d.ini[1]);
+  const fin=localToUtc(s==='N'?n+1:n,d.fin[0],d.fin[1]);
+  return {ini,fin,dur:Math.round((fin-ini)/6e4)};
+}
+// minutos efectivos por día calendario, con la colación (no imputable) en una ventana dada
+function efectivoPorDia(n,s,offset){
+  const j=jornada(n,s);
+  const out=new Map(splitByDay(j.ini,j.fin));
+  const c0=j.ini+offset*6e4,c1=c0+COLACION_MIN*6e4;
+  splitByDay(c0,c1).forEach(([dn,mn])=>out.set(dn,(out.get(dn)||0)-mn));
+  return out;
+}
+
+/* ------------------------------------------------------------------ contexto común */
+function tipoDia(n,feriados){return weekday(n)===6||feriados[isoOf(n)]?'festivo':'habil'}
+function requerido(n,s,minimos,feriados){
+  const ref=s==='N'?n+1:n;                    // la noche se clasifica por el día en que termina (7 de sus 8 horas)
+  return Math.max(0,Number(minimos[tipoDia(ref,feriados)][s])||0);
+}
+function aniosContrato(inicio,desde,hasta){
+  const out=[];
+  let [y,m,d]=inicio.split('-').map(Number);
+  let a0=dayNum(inicio);
+  while(a0<=hasta){
+    y++;
+    const dd=Math.min(d,new Date(Date.UTC(y,m,0)).getUTCDate());
+    const a1=dayNum(`${y}-${String(m).padStart(2,'0')}-${String(dd).padStart(2,'0')}`);
+    if(a1>desde)out.push([a0,a1]);
+    a0=a1;
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ PRNG */
+function rng(seed){let a=seed>>>0||1;return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ================================================================== GENERADOR */
+/* input = {
+     anio, desde:'AAAA-MM-DD' (primer día a planificar; los anteriores son historia),
+     trabajadores:[{id,nombre,inicio:'AAAA-MM-DD'|null,horas:42}],
+     historia:{[id]:{[iso]:'M'|'T'|'N'}}      turnos que empezaron antes de `desde` (rol real),
+     conocidos:{[id]:Set(iso)}                 días con registro en la planificación (para saber si un feriado fue libre),
+     ausencias:{[id]:Set(iso)}                 días sin turno posible,
+     minimos:{habil:{M,T,N},festivo:{M,T,N}},
+     feriadosExtra:{[iso]:nombre}              feriados registrados en la aplicación
+   } */
+function preparar(input){
+  const anio=Number(input.anio);
+  const desde=dayNum(input.desde||`${anio}-01-01`);
+  const fin=dayNum(`${anio}-12-31`);
+  const H0=desde-400;                          // historia: año de contrato y feriados del año anterior
+  const H1=fin+1;                              // incluye el 1 de enero siguiente (salida de la noche del 31)
+  const D=H1-H0+1;
+  const feriados={};
+  for(let y=anio-2;y<=anio+1;y++)Object.assign(feriados,feriadosLegales(y));
+  Object.assign(feriados,input.feriadosExtra||{});
+  const minimos=input.minimos||DEFAULTS.minimos;
+  const W=input.trabajadores.map((t,w)=>{
+    const horas=Number(t.horas)||DEFAULTS.horas;
+    const inicio=t.inicio&&/^\d{4}-\d{2}-\d{2}$/.test(t.inicio)?t.inicio:`${anio}-01-01`;
+    return {w,id:t.id,nombre:t.nombre||t.id,horas,pactadaMin:Math.round(horas*60),inicio,sinInicio:!t.inicio,
+      exento:horas<=20,ausencias:input.ausencias?.[t.id]||new Set(),historia:input.historia?.[t.id]||{},
+      conocidos:input.conocidos?.[t.id]||new Set(),previo:input.previo?.[t.id]||null};
+  });
+  // precálculo por día del horizonte
+  const days=[];
+  for(let k=0;k<D;k++){
+    const n=H0+k;
+    days.push({n,iso:isoOf(n),wd:weekday(n),fer:!!feriados[isoOf(n)],irr:IRRENUNCIABLES.includes(mmdd(n)),
+      ym:ym(n),lunes:n-weekday(n),legal:jornadaLegalMin(n)});
+  }
+  const J={};                                  // (k,s) -> {ini,fin,dur,efe:[[k,min],…]}
+  for(let k=0;k<D-1;k++){
+    SHIFTS.forEach(s=>{
+      const j=jornada(H0+k,s);
+      const e=[...efectivoPorDia(H0+k,s,COLACION_VENTANAS[s][0])].map(([dn,mn])=>[dn-H0,mn]).filter(([kk])=>kk<D);
+      J[k*3+SHIFTS.indexOf(s)]={...j,efe:e};
+    });
+  }
+  // semanas y meses
+  const semanas=new Map();
+  days.forEach((d,k)=>{if(!semanas.has(d.lunes))semanas.set(d.lunes,[]);semanas.get(d.lunes).push(k)});
+  const domingosMes=new Map();
+  days.forEach(d=>{if(d.wd===6)domingosMes.set(d.ym,(domingosMes.get(d.ym)||0)+1)});
+  // años de contrato y cupo de domingos trabajables (art. 38 bis)
+  W.forEach(t=>{
+    t.anios=aniosContrato(t.inicio,H0,H1).map(([a0,a1])=>{
+      const doms=[];
+      for(let n=a0;n<a1;n++)if(weekday(n)===6)doms.push(n);
+      const porMes={};doms.forEach(n=>{porMes[ym(n)]=(porMes[ym(n)]||0)+1});
+      const base=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0);
+      return {a0,a1,doms,base,cupo:Math.max(0,doms.length-base-7)};
+    });
+  });
+  const meses=[...new Set(days.map(d=>d.ym))];
+  const mesIdx=Int16Array.from(days,d=>meses.indexOf(d.ym));
+  const domMesTot=Int16Array.from(meses,m=>domingosMes.get(m)||0);
+  return {anio,desde,fin,H0,H1,D,days,J,feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
+    kDesde:desde-H0,kFin:fin-H0};
+}
+
+/* Estado mutable de un intento: arreglos planos (trabajador*D + día) para poder copiarlo barato y volver
+   atrás una semana cuando el avance se traba. */
+const CODE={M:1,T:2,N:3},NAME=['','M','T','N'];
+function nuevoEstado(ctx){
+  const {D,W}=ctx,NW=W.length,NA=Math.max(1,...W.map(t=>t.anios.length));
+  const z=(T,n,v)=>{const a=new T(n);if(v!==undefined)a.fill(v);return a};
+  return {S:z(Int8Array,NW*D),P:z(Uint8Array,NW*D),E:z(Int16Array,NW*D),
+    ultFin:z(Float64Array,NW,-1e15),ultDur:z(Int16Array,NW),
+    bS:z(Int8Array,NW),bLargo:z(Int16Array,NW),bK:z(Int32Array,NW,-99),bUlt:z(Int8Array,NW),
+    noches:z(Int32Array,NW),domingos:z(Int32Array,NW),festivos:z(Int32Array,NW),cM:z(Int32Array,NW),cT:z(Int32Array,NW),
+    domMes:z(Int16Array,NW*ctx.nMeses),domAnio:z(Int16Array,NW*NA),irrSinHist:z(Int16Array,D)};
+}
+function clonar(st){const o={};for(const k in st)o[k]=st[k].slice();return o}
+
+function motor(ctx){
+  if(ctx._motor)return ctx._motor;
+  const {D,days,J,W,kDesde,kFin,minimos,feriados,H0}=ctx;
+  const NW=W.length,NA=Math.max(1,...W.map(t=>t.anios.length));
+  const kEnero=dayNum(`${ctx.anio}-01-01`)-H0;
+  const enAnio=k=>k>=kEnero&&k<=kFin;
+  const AUS=new Uint8Array(NW*D);
+  W.forEach((t,w)=>t.ausencias.forEach(iso=>{const k=dayNum(iso)-H0;if(k>=0&&k<D)AUS[w*D+k]=1}));
+  const anioIdx=new Int8Array(NW*D).fill(-1);
+  W.forEach((t,w)=>t.anios.forEach((a,i)=>{for(let n=Math.max(a.a0,H0);n<a.a1&&n-H0<D;n++)anioIdx[w*D+n-H0]=i}));
+  const req=[];                                 // req[k*3+s]
+  for(let k=0;k<D;k++)SHIFTS.forEach((s,i)=>{req[k*3+i]=requerido(days[k].n,s,minimos,feriados)});
+  let st;
+  const set=x=>{st=x};
+
+  function contarPresencia(w,kk){               // primer turno que toca el día kk
+    const d=days[kk];
+    if(d.wd===6){st.domMes[w*ctx.nMeses+ctx.mesIdx[kk]]++;const a=anioIdx[w*D+kk];if(a>=0)st.domAnio[w*NA+a]++;if(enAnio(kk))st.domingos[w]++}
+    if(d.fer&&enAnio(kk))st.festivos[w]++;
+    if(d.irr&&kk>=kDesde&&irrHist[w*D+kk]===0)st.irrSinHist[kk]++;
+  }
+  function aplicar(w,k,c){
+    const j=J[k*3+c-1];
+    st.S[w*D+k]=c;
+    j.efe.forEach(([kk,mn])=>{if(!st.P[w*D+kk])contarPresencia(w,kk);st.E[w*D+kk]+=mn;st.P[w*D+kk]=1});
+    st.ultFin[w]=j.fin;st.ultDur[w]=j.dur;
+    if(enAnio(k)){if(c===3)st.noches[w]++;if(c===1)st.cM[w]++;if(c===2)st.cT[w]++}
+    if(st.bS[w]===c&&st.bK[w]===k-1)st.bLargo[w]++;
+    else{if(st.bS[w])st.bUlt[w]=st.bS[w];st.bS[w]=c;st.bLargo[w]=1}
+    st.bK[w]=k;
+  }
+  // historia fija
+  const base=nuevoEstado(ctx);st=base;
+  const irrHist=new Int8Array(NW*D);            // 0 sin datos, 1 trabajó el año anterior, 2 libre el año anterior
+  W.forEach((t,w)=>Object.entries(t.historia).sort().forEach(([iso,s])=>{const k=dayNum(iso)-H0;if(k>=0&&k<kDesde&&CODE[s])aplicar(w,k,CODE[s])}));
+  W.forEach((t,w)=>{
+    for(let k=kDesde;k<D;k++){                  // incluye el 1 de enero siguiente
+      if(!days[k].irr)continue;
+      const iso=days[k].iso,prev=`${Number(iso.slice(0,4))-1}${iso.slice(4)}`,kp=dayNum(prev)-H0;
+      if(kp<0)continue;
+      if(base.P[w*D+kp])irrHist[w*D+k]=1;
+      else if(t.conocidos.has(prev)||t.conocidos.has(isoOf(dayNum(prev)+1))||(dayNum(prev)>=dayNum(t.inicio)&&Object.keys(t.historia).some(x=>x.slice(0,4)===prev.slice(0,4))))irrHist[w*D+k]=2;
+    }
+  });
+  // irrHist se calcula después de aplicar la historia: recontar los irrenunciables sin datos no aplica (son >= desde)
+  const nSinHist=new Int16Array(D);
+  for(let k=kDesde;k<D;k++)if(days[k].irr)for(let w=0;w<NW;w++)if(irrHist[w*D+k]===0)nSinHist[k]++;
+  // rol vigente desde `desde` (al replanificar): se intenta cambiarlo lo menos posible
+  const PREV=new Int8Array(NW*D).fill(-1);      // -1 sin dato, 0 libre, 1..3 turno
+  W.forEach((t,w)=>{
+    if(!t.previo)return;
+    for(let k=kDesde;k<=kFin;k++){
+      const iso=days[k].iso;
+      if(t.previo[iso])PREV[w*D+k]=CODE[t.previo[iso]]||0;
+      else if(t.conocidos.has(iso))PREV[w*D+k]=0;
+    }
+  });
+  const pesoCambio=k=>k-kDesde<14?500:250;
+  const tope=(w,k)=>Math.min(W[w].pactadaMin,days[k].legal);
+  const semana=k=>ctx.semanas.get(days[k].lunes);
+  const usadoSemana=(w,k)=>semana(k).reduce((s,kk)=>s+st.E[w*D+kk],0);
+
+  function impedimento(w,k,c,relajar12){
+    const t=W[w],j=J[k*3+c-1],o=w*D;
+    if(st.S[o+k])return 'ya tiene turno';
+    if(k>0&&st.S[o+k-1]===3&&c!==3)return 'sale de noche';
+    for(const [kk] of j.efe)if(AUS[o+kk])return 'ausencia registrada';
+    const gap=(j.ini-st.ultFin[w])/6e4;
+    if(gap<st.ultDur[w])return 'descanso entre jornadas';
+    if(!relajar12&&gap<POLITICA_DESCANSO_MIN)return 'política 12 h';
+    for(const [kk,mn] of j.efe)if(st.E[o+kk]+mn>600)return 'máx. 10 h diarias';
+    const dias=j.efe.map(([kk])=>kk);
+    const lunesVistos=[];
+    for(const kk0 of dias){
+      const lunes=days[kk0].lunes;
+      if(lunesVistos.includes(lunes))continue;lunesVistos.push(lunes);
+      const ks=ctx.semanas.get(lunes);
+      let add=0;j.efe.forEach(([kk,mn])=>{if(days[kk].lunes===lunes)add+=mn});
+      let usado=0,presentes=0,posibles=0,fest=0;
+      for(const kk of ks){
+        const ocupado=st.P[o+kk]||dias.includes(kk);
+        usado+=st.E[o+kk];if(ocupado)presentes++;
+        if(!ocupado&&!(days[kk].irr&&days[kk].wd!==6))posibles++;
+        if(ocupado&&days[kk].fer)fest++;
+      }
+      if(usado+add>Math.min(t.pactadaMin,days[ks[0]].legal))return 'jornada semanal';
+      if(presentes>6)return 'máx. 6 días por semana';
+      if(posibles+(7-ks.length)<1+fest)return 'descanso semanal';
+    }
+    let r=0;const ult=dias[dias.length-1];
+    for(let kk=ult;kk>=0&&(st.P[o+kk]||dias.includes(kk));kk--)r++;
+    if(r>MAX_CONSECUTIVOS)return 'máx. 6 días seguidos';
+    for(const kk of dias){
+      if(st.P[o+kk])continue;
+      const d=days[kk];
+      if(d.wd===6&&!t.exento){
+        const mi=ctx.mesIdx[kk];
+        if(st.domMes[w*ctx.nMeses+mi]+1>ctx.domMesTot[mi]-2)return '2 domingos libres al mes';
+        const a=anioIdx[o+kk];
+        if(a>=0){
+          const an=t.anios[a],idx=an.doms.indexOf(d.n)+1;
+          const ritmo=Math.min(an.cupo,Math.ceil(an.cupo*idx/an.doms.length)+1);
+          if(st.domAnio[w*NA+a]+1>ritmo)return 'domingos del art. 38 bis';
+        }
+      }
+      if(d.irr&&kk>=kDesde){
+        if(irrHist[o+kk]===1)return 'irrenunciable ya trabajado el año anterior';
+        if(irrHist[o+kk]===0&&st.irrSinHist[kk]+1>Math.floor(nSinHist[kk]/2))return 'alternancia de irrenunciables';
+      }
+    }
+    return '';
+  }
+  // ¿quedan manos para el resto de la semana si w toma ahora un turno extra?
+  function reservaOk(w,k){
+    const ks=semana(k).filter(kk=>kk>k&&kk<=kFin);
+    if(!ks.length)return true;
+    let dem=0;ks.forEach(kk=>{dem+=req[kk*3]+req[kk*3+1]+req[kk*3+2]});
+    let cap=0,dom=0;
+    const kDom=ks.find(kk=>days[kk].wd===6);
+    for(let x=0;x<NW;x++){
+      let resto=tope(x,k)-usadoSemana(x,k)-(x===w?450:0);
+      const libres=ks.filter(kk=>!AUS[x*D+kk]).length;
+      const n=Math.max(0,Math.min(Math.floor(resto/450),libres));
+      cap+=n;
+      if(kDom!==undefined&&n>0&&!AUS[x*D+kDom]&&!W[x].exento){
+        const mi=ctx.mesIdx[kDom],a=anioIdx[x*D+kDom];
+        let okD=st.domMes[x*ctx.nMeses+mi]+1<=ctx.domMesTot[mi]-2;
+        if(okD&&a>=0){const an=W[x].anios[a],idx=an.doms.indexOf(days[kDom].n)+1;okD=st.domAnio[x*NA+a]+1<=Math.min(an.cupo,Math.ceil(an.cupo*idx/an.doms.length)+1)}
+        if(okD&&(st.irrSinHist&&days[kDom].irr&&irrHist[x*D+kDom]===1))okD=false;
+        if(okD)dom++;
+      }else if(kDom!==undefined&&n>0&&W[x].exento)dom++;
+    }
+    if(cap<dem+2)return false;
+    if(kDom!==undefined){
+      const necesita=req[kDom*3]+req[kDom*3+1]+Math.max(req[(kDom-1)*3+2],req[kDom*3+2]);
+      if(dom<necesita+1)return false;
+    }
+    return true;
+  }
+  function holguraDomingo(w,kk){
+    if(days[kk].fer)return false;
+    const t=W[w],a=anioIdx[w*D+kk];
+    if(t.exento)return true;
+    if(a<0)return false;
+    const an=t.anios[a],idx=an.doms.indexOf(days[kk].n)+1;
+    return st.domAnio[w*NA+a]+1<=Math.floor(an.cupo*idx/an.doms.length)-1;
+  }
+  function costo(w,k,c,relleno,rand,ruido){
+    const t=W[w],o=w*D;
+    let x=rand()*ruido;
+    const pv=PREV[o+k];
+    if(pv>=0)x+=pv===c?-pesoCambio(k):pesoCambio(k)*0.6;
+    const ayer=k>0?st.S[o+k-1]:0;
+    if(ayer&&st.bS[w]===c&&st.bK[w]===k-1){const l=st.bLargo[w];x+=l<4?-70:l<5?-30:l<6?60:150}
+    else if(ayer){x+=((c-ayer+3)%3===1)?150:600}
+    else{
+      let libres=0;for(let kk=k-1;kk>=0&&!st.P[o+kk];kk--)libres++;
+      if(libres===1)x+=relleno?90:30;
+      const ant=st.bS[w]||st.bUlt[w];
+      if(ant){const dif=(c-ant+3)%3;x+=dif===1?-15:dif===0?10:30}
+    }
+    const hechos=semana(k).filter(kk=>kk<k&&st.S[o+kk]).length;
+    x-=(Math.floor(tope(w,k)/450)-hechos)*12;
+    const prom=a=>{let s=0;for(let i=0;i<NW;i++)s+=a[i];return s/NW};
+    if(c===3)x+=(st.noches[w]-prom(st.noches))*6;
+    if(c===1)x+=(st.cM[w]-prom(st.cM))*2;
+    if(c===2)x+=(st.cT[w]-prom(st.cT))*2;
+    J[k*3+c-1].efe.forEach(([kk])=>{
+      if(st.P[o+kk])return;
+      if(days[kk].wd===6)x+=(st.domingos[w]-prom(st.domingos))*14+(relleno?40:0);
+      if(days[kk].fer)x+=(st.festivos[w]-prom(st.festivos))*14+(relleno?400:0);
+    });
+    return x;
+  }
+  function planDia(k,rand,op,motivos,nivel){
+    const hoy=new Uint8Array(NW),cuenta=[0,0,0,0];
+    for(const c of [3,1,2]){
+      while(cuenta[c]<req[k*3+c-1]){
+        let mejor=-1,mc=Infinity;
+        for(const relajar of [false,true]){
+          for(let w=0;w<NW;w++){
+            if(hoy[w])continue;
+            const imp=impedimento(w,k,c,relajar);
+            if(imp){if(relajar)motivos[imp]=(motivos[imp]||0)+1;continue}
+            const cc=costo(w,k,c,false,rand,op.ruido)+(relajar?3000:0);
+            if(cc<mc){mc=cc;mejor=w}
+          }
+          if(mejor>=0)break;
+        }
+        if(mejor<0)return {fecha:days[k].iso,turno:NAME[c]};
+        aplicar(mejor,k,c);hoy[mejor]=1;cuenta[c]++;
+      }
+    }
+    if(nivel>=3)return null;                     // semana difícil: solo la dotación mínima
+    const orden=[...Array(NW).keys()].sort(()=>rand()-0.5);
+    for(const w of orden){
+      if(hoy[w]||st.S[w*D+k])continue;
+      const o=w*D,sem=semana(k);
+      const falta=Math.floor(tope(w,k)/450)-sem.filter(kk=>kk<k&&st.S[o+kk]).length;
+      if(falta<=0)continue;
+      const restantes=sem.filter(kk=>kk>=k&&kk<=kFin&&!AUS[o+kk]).length;
+      const enBloque=k>0&&st.S[o+k-1]&&st.bK[w]===k-1;
+      let libres=0;for(let kk=k-1;kk>=0&&!st.P[o+kk];kk--)libres++;
+      const urgente=falta>=restantes-1;
+      const pv=PREV[o+k];
+      if(pv===0&&!urgente)continue;               // estaba libre en el rol vigente
+      if(pv<=0&&!(enBloque&&st.bLargo[w]<5)&&!(libres>=2)&&!urgente)continue;
+      if(!reservaOk(w,k))continue;
+      let mejor=0,mc=Infinity;
+      for(const c of [1,2,3]){
+        if(cuenta[c]>=4)continue;
+        // festivos: solo la dotación mínima; domingos: solo quien va adelantado en su cupo anual
+        if(J[k*3+c-1].efe.some(([kk])=>!st.P[o+kk]&&(days[kk].wd===6?!holguraDomingo(w,kk):days[kk].fer)))continue;
+        if(impedimento(w,k,c,false))continue;
+        const cc=costo(w,k,c,true,rand,op.ruido)+cuenta[c]*35-(cuenta[c]<2?120:0)-(PREV[o+k]===c?400:0);
+        if(cc<mc){mc=cc;mejor=c}
+      }
+      if(mejor&&mc<op.umbralRelleno-nivel*60){aplicar(w,k,mejor);hoy[w]=1;cuenta[mejor]++}
+    }
+    return null;
+  }
+  ctx._motor={base,set,get:()=>st,planDia,NW,NA,PREV,pesoCambio};
+  return ctx._motor;
+}
+
+// Un intento completo: avanza semana a semana; si una semana no cabe, la repite con otro azar y, si sigue
+// sin caber, retrocede una semana. Devuelve {ok, rol, puntaje} o {ok:false, motivo, motivos}.
+function intento(ctx,rand,op){
+  const m=motor(ctx),{days,kDesde,kFin,D,W}=ctx;
+  const bloques=[];
+  for(let k=kDesde;k<=kFin;){const l=days[k].lunes;const b=[];while(k<=kFin&&days[k].lunes===l)b.push(k++);bloques.push(b)}
+  const snaps=[],fallos=new Int16Array(bloques.length+1);
+  const motivos={};
+  let i=0,atras=0,ultimo=null;
+  let st=clonar(m.base);m.set(st);
+  while(i<bloques.length){
+    snaps[i]=clonar(st);
+    let fallo=null;
+    for(const k of bloques[i]){fallo=m.planDia(k,rand,op,motivos,fallos[i]);if(fallo)break}
+    if(!fallo){i++;continue}
+    ultimo=fallo;fallos[i]++;
+    if(fallos[i]>op.reintentos){
+      if(i===0||atras>=op.retrocesos)return {ok:false,motivo:`Sin trabajadores disponibles para el turno ${fallo.turno} del ${fallo.fecha}`,motivos,...fallo};
+      fallos[i]=0;i--;atras++;
+    }
+    st=clonar(snaps[i]);m.set(st);
+  }
+  const rol={};
+  W.forEach((t,w)=>{for(let k=0;k<=kFin;k++){const c=st.S[w*D+k];if(c)rol[`${t.id}|${days[k].iso}`]=NAME[c]}});
+  let cambios=0,cambiosPronto=0;
+  for(let w=0;w<W.length;w++)for(let k=kDesde;k<=kFin;k++){
+    const pv=m.PREV[w*D+k];
+    if(pv>=0&&pv!==st.S[w*D+k]){cambios++;if(k-kDesde<14)cambiosPronto++}
+  }
+  return {ok:true,rol,st,cambios,cambiosPronto,puntaje:puntuar(ctx,st)+cambiosPronto*500+(cambios-cambiosPronto)*50,cont:{noches:[...st.noches],domingos:[...st.domingos],festivos:[...st.festivos],M:[...st.cM],T:[...st.cT]}};
+}
+
+// Preferencias (menor es mejor). Pesos alineados con el modelo de optimización de referencia.
+function puntuar(ctx,st){
+  const {W,days,kDesde,kFin,D}=ctx;
+  const rango=a=>Math.max(...a)-Math.min(...a);
+  let x=300*rango(st.noches)+600*rango(st.domingos)+600*rango(st.festivos)+60*rango(st.cM)+60*rango(st.cT);
+  for(let k=kDesde;k<=kFin;k++){
+    const n=[0,0,0,0];W.forEach((t,w)=>{n[st.S[w*D+k]]++});
+    for(let c=1;c<=3;c++){if(n[c]<2)x+=1500;if(n[c]>3)x+=250*(n[c]-3)}
+  }
+  W.forEach((t,w)=>{
+    const o=w*D;
+    for(let k=kDesde;k<kFin;k++){
+      const a=st.S[o+k],b=st.S[o+k+1];
+      if(a&&b&&a!==b)x+=((b-a+3)%3===1)?150:600;
+      if(a===2&&b===1)x+=2000;
+    }
+    ctx.semanas.forEach(ks=>{
+      if(ks.length<7||ks[0]<kDesde||ks[6]>kFin)return;
+      if(ks.some(kk=>t.ausencias.has(days[kk].iso)))return;
+      const h=ks.reduce((s2,kk)=>s2+st.E[o+kk],0);
+      x+=Math.max(0,t.pactadaMin-h);
+      let par=false;for(const kk of ks)if(!st.P[o+kk]&&!st.P[o+kk+1])par=true;
+      if(!par)x+=400;
+    });
+  });
+  return x;
+}
+
+/* ================================================================== COTAS (por qué no cabe) */
+function cotas(ctx){
+  const {anio,days,minimos,feriados}=ctx;
+  const doms=days.filter(d=>d.n>=dayNum(`${anio}-01-01`)&&d.n<=dayNum(`${anio}-12-31`)&&d.wd===6);
+  const toque=doms.map(d=>requerido(d.n,'M',minimos,feriados)+requerido(d.n,'T',minimos,feriados)
+    +Math.max(requerido(d.n-1,'N',minimos,feriados),requerido(d.n,'N',minimos,feriados)));
+  const porMes={};doms.forEach(d=>{porMes[d.ym]=(porMes[d.ym]||0)+1});
+  const libresMin=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0)+7;
+  const trabajables=Math.max(1,doms.length-libresMin);
+  const cotaDomingos=Math.ceil(toque.reduce((s,v)=>s+v,0)/trabajables);
+  const sem=['habil','habil','habil','habil','habil','habil','festivo'];
+  const turnosSemana=sem.reduce((s,tipo)=>s+SHIFTS.reduce((s2,sh)=>s2+(Number(minimos[tipo][sh])||0),0),0);
+  const cotaHoras=Math.ceil(turnosSemana/5);
+  return {domingosAnio:doms.length,libresMinimos:libresMin,trabajables,cotaDomingos,turnosSemana,cotaHoras,
+    minimo:Math.max(cotaDomingos,cotaHoras)};
+}
+
+/* ================================================================== REVISIÓN LEGAL INDEPENDIENTE */
+/* No usa el estado del generador: reconstruye cada jornada desde el rol como intervalo real (UTC), con la
+   colación escalonada, corta por medianoche local y vuelve a medir todo. Contrasta los feriados con una
+   tabla escrita a mano. */
+function revisar(input,rol){
+  const anio=Number(input.anio);
+  const desde=dayNum(input.desde||`${anio}-01-01`);
+  const fin=dayNum(`${anio}-12-31`);
+  const H0=desde-400,H1=fin+1;
+  const hallazgos=[];
+  const h=(norma,regla,trabajador,fecha,estado,detalle)=>hallazgos.push({norma,regla,trabajador,fecha,estado,detalle,
+    momento:String(fecha).slice(0,10)<isoOf(desde)?'ocurrido':'plan'});
+  // feriados: cálculo legal vs tabla manual
+  const fer={};
+  for(let y=anio-2;y<=anio+1;y++)Object.assign(fer,feriadosLegales(y));
+  Object.assign(fer,input.feriadosExtra||{});
+  const manual=FERIADOS_MANUAL[anio];
+  if(manual){
+    const calc=Object.keys(feriadosLegales(anio)).sort();
+    const faltan=manual.filter(x=>!calc.includes(x)),sobran=calc.filter(x=>!manual.includes(x));
+    if(faltan.length||sobran.length)h('Calendario','Feriados calculados = tabla de referencia','-','-','INCUMPLE',`faltan ${faltan.join(', ')||'—'}; sobran ${sobran.join(', ')||'—'}`);
+  }else{
+    h('Calendario','Feriados calculados = tabla de referencia','-',String(anio),'ALERTA','Año sin tabla de referencia: contrastar los feriados con el calendario oficial');
+  }
+  // rol completo = historia + plan
+  const jor={};
+  const todos={};
+  input.trabajadores.forEach(t=>{
+    Object.entries(input.historia?.[t.id]||{}).forEach(([iso,s])=>{if(dayNum(iso)<desde)todos[`${t.id}|${iso}`]=s});
+  });
+  Object.entries(rol).forEach(([k,s])=>{if(dayNum(k.split('|')[1])>=desde)todos[k]=s});
+  // colaciones escalonadas por turno y día
+  const grupos={};
+  Object.entries(todos).forEach(([k,s])=>{const [id,iso]=k.split('|');(grupos[`${iso}|${s}`]=grupos[`${iso}|${s}`]||[]).push(id)});
+  const colacion={};
+  Object.entries(grupos).forEach(([g,ids])=>{const s=g.split('|')[1];ids.sort().forEach((id,i)=>{colacion[`${id}|${g.split('|')[0]}`]=COLACION_VENTANAS[s][i%COLACION_VENTANAS[s].length]})});
+  Object.entries(todos).forEach(([k,s])=>{
+    const [id,iso]=k.split('|');const n=dayNum(iso);
+    const d=SHIFT_DEF[s];
+    const ini=localToUtc(n,d.ini[0],d.ini[1]),fin2=localToUtc(s==='N'?n+1:n,d.fin[0],d.fin[1]);
+    const c0=ini+(colacion[k]??0)*6e4;
+    (jor[id]=jor[id]||[]).push({n,s,ini,fin:fin2,c0,c1:c0+COLACION_MIN*6e4});
+  });
+  const pres={},efe={};
+  Object.entries(jor).forEach(([id,js])=>{
+    js.sort((a,b)=>a.ini-b.ini);
+    js.forEach(j=>{
+      splitByDay(j.ini,j.fin).forEach(([n,mn])=>{pres[`${id}|${n}`]=(pres[`${id}|${n}`]||0)+mn;efe[`${id}|${n}`]=(efe[`${id}|${n}`]||0)+mn});
+      splitByDay(j.c0,j.c1).forEach(([n,mn])=>{efe[`${id}|${n}`]-=mn});
+    });
+  });
+  const trabaja=(id,n)=>(pres[`${id}|${n}`]||0)>0;
+  const dias=[];for(let n=H0;n<=fin;n++)dias.push(n);
+  const enPlan=n=>n>=desde-7;                   // se revisa el plan y la semana previa (frontera)
+  const semanas=new Map();dias.forEach(n=>{const l=n-weekday(n);if(!semanas.has(l))semanas.set(l,[]);semanas.get(l).push(n)});
+  const meses=new Map();dias.forEach(n=>{const m=ym(n);if(!meses.has(m))meses.set(m,[]);meses.get(m).push(n)});
+
+  input.trabajadores.forEach(t=>{
+    const id=t.id,pactada=Math.round((Number(t.horas)||DEFAULTS.horas)*60);
+    const js=jor[id]||[];
+    const aus=input.ausencias?.[id]||new Set();
+    if(!t.inicio)h('Contrato','Fecha de ingreso registrada',id,'-','ALERTA','Sin fecha de ingreso en Trabajadores: el año de contrato del art. 38 bis se cuenta desde el 1 de enero');
+    const porDia={};js.forEach(j=>{porDia[j.n]=(porDia[j.n]||0)+1});
+    Object.entries(porDia).forEach(([n,c])=>{if(c>1&&enPlan(+n))h('Contrato','Una jornada por día',id,isoOf(+n),'INCUMPLE',`${c} jornadas empiezan el mismo día`)});
+    dias.forEach(n=>{
+      if(!enPlan(n))return;
+      if(trabaja(id,n)&&aus.has(isoOf(n)))h('Contrato','Ausencia registrada respetada',id,isoOf(n),'INCUMPLE','Tiene turno durante una ausencia registrada');
+      const e=efe[`${id}|${n}`]||0;
+      if(e>600)h('Art. 28 inc. 2','Máx. 10 h ordinarias por día',id,isoOf(n),'INCUMPLE',`${(e/60).toFixed(2)} h`);
+    });
+    for(let i=1;i<js.length;i++){
+      const a=js[i-1],b=js[i];
+      if(!enPlan(b.n))continue;
+      const dur=(a.fin-a.ini)/6e4,gap=(b.ini-a.fin)/6e4;
+      if(gap<dur)h('Art. 28 + doctrina DT (ORD 3686/2016)','Descanso entre jornadas >= jornada anterior',id,isoOf(b.n),'INCUMPLE',`${(gap/60).toFixed(1)} h de descanso tras una jornada de ${(dur/60).toFixed(1)} h`);
+      else if(gap<POLITICA_DESCANSO_MIN)h('Política interna (no legal)','Descanso interno de 12 h',id,isoOf(b.n),'ALERTA',`${(gap/60).toFixed(1)} h entre ${a.s} del ${isoOf(a.n)} y ${b.s} del ${isoOf(b.n)}`);
+    }
+    let run=0;
+    dias.forEach(n=>{run=trabaja(id,n)?run+1:0;if(run===MAX_CONSECUTIVOS+1&&enPlan(n))h('Art. 38 inc. 3','Máx. 6 días consecutivos',id,isoOf(n),'INCUMPLE',`${run} días seguidos con presencia`)});
+    semanas.forEach((ns,lunes)=>{
+      if(!enPlan(ns[ns.length-1])||ns[ns.length-1]<desde)return;
+      const hh=ns.reduce((s,n)=>s+(efe[`${id}|${n}`]||0),0);
+      const legal=Math.min(...ns.map(jornadaLegalMin));
+      if(hh>legal)h('Art. 22 / Ley 21.561','Jornada semanal <= máximo legal',id,isoOf(lunes),'INCUMPLE',`${(hh/60).toFixed(2)} h (máximo ${legal/60} h)`);
+      if(hh>pactada)h('Arts. 30-32','Sin horas extraordinarias no pactadas',id,isoOf(lunes),'INCUMPLE',`${((hh-pactada)/60).toFixed(2)} h sobre la jornada pactada de ${(pactada/60).toString().replace('.',',')} h`);
+      const dt=ns.filter(n=>trabaja(id,n)).length;
+      if(dt>6)h('Art. 28 inc. 1','Máx. 6 días con trabajo por semana',id,isoOf(lunes),'INCUMPLE',`${dt} días`);
+      if(ns.length===7){
+        const validos=ns.filter(n=>!trabaja(id,n)&&!(IRRENUNCIABLES.includes(mmdd(n))&&weekday(n)!==6)).length;
+        const ft=ns.filter(n=>fer[isoOf(n)]&&trabaja(id,n)).length;
+        if(validos<1+ft)h('Art. 38 inc. 3, art. 36, art. 38 ter','Descanso semanal + compensatorio por festivo',id,isoOf(lunes),'INCUMPLE',`${validos} día(s) completo(s) libre(s); se requieren ${1+ft} (${ft} festivo(s) trabajado(s))`);
+      }
+    });
+    const exento=pactada<=20*60;
+    if(!exento){
+      meses.forEach((ns,m)=>{
+        if(m<ym(desde)||m>`${anio}-12`)return;
+        const libres=ns.filter(n=>weekday(n)===6&&!trabaja(id,n)).length;
+        if(libres<2)h('Art. 38 inc. 4','2 domingos libres en el mes',id,m,'INCUMPLE',`${libres} domingo(s) completo(s) libre(s)`);
+      });
+      aniosContrato(t.inicio||`${anio}-01-01`,H0,fin).forEach(([a0,a1])=>{
+        const doms=[];for(let n=a0;n<a1;n++)if(weekday(n)===6)doms.push(n);
+        const conocidos=doms.filter(n=>n<=fin&&n>=H0);
+        const libres=conocidos.filter(n=>!trabaja(id,n)).length;
+        const porMes={};doms.forEach(n=>{porMes[ym(n)]=(porMes[ym(n)]||0)+1});
+        const base=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0);
+        const cupo=doms.length-base-7;
+        const trabajados=conocidos.length-libres;
+        const etiqueta=`${isoOf(a0)}..${isoOf(a1-1)}`;
+        if(a1-1<=fin&&a0>=H0){
+          if(a1-1<desde)return;
+          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,libres-base>=7?'OK':'INCUMPLE',`${libres} domingos libres; ${libres-base} sobre el mínimo mensual`);
+        }else if(trabajados>cupo){
+          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,'INCUMPLE',`${trabajados} domingos trabajados: ya no alcanza para dar los 7 adicionales (máximo ${cupo})`);
+        }else{
+          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,'INFO',`Año de contrato en curso: ${trabajados} de ${cupo} domingos trabajables usados`);
+        }
+      });
+    }
+    // irrenunciables
+    IRRENUNCIABLES.forEach(md=>{
+      const f=dayNum(`${anio}-${md}`);
+      if(f<desde||!trabaja(id,f))return;
+      const prev=dayNum(`${anio-1}-${md}`);
+      const conocido=input.conocidos?.[id]?.has(isoOf(prev))||input.conocidos?.[id]?.has(isoOf(prev+1))||trabaja(id,prev);
+      if(trabaja(id,prev))h('Ley 19.973 art. 2 inc. 2','Feriado irrenunciable al menos 1 vez cada 2 años',id,isoOf(f),'INCUMPLE',`Trabaja el ${md.split('-').reverse().join('-')} en ${anio-1} y en ${anio}`);
+      else if(!conocido)h('Ley 19.973 art. 2 inc. 2','Feriado irrenunciable al menos 1 vez cada 2 años',id,isoOf(f),'ALERTA',`Trabaja el ${md.split('-').reverse().join('-')}-${anio}; sin registro de ${anio-1}: debe tenerlo libre en ${anio+1}`);
+    });
+  });
+  // dotación y colación
+  for(let n=desde;n<=fin;n++){
+    SHIFTS.forEach(s=>{
+      const req=requerido(n,s,input.minimos||DEFAULTS.minimos,fer);
+      const gente=input.trabajadores.filter(t=>todos[`${t.id}|${isoOf(n)}`]===s).map(t=>t.id);
+      if(gente.length<req)h('Operacional','Dotación mínima por turno','-',isoOf(n),'INCUMPLE',`Turno ${s}: ${gente.length} de ${req}`);
+      if(gente.length===1)h('Operacional','Colación cubierta (siempre alguien atendiendo)','-',isoOf(n),'ALERTA',`Turno ${s}: una sola persona, queda sin atención durante su colación`);
+    });
+  }
+  return hallazgos;
+}
+
+/* ================================================================== API */
+function crearGenerador(input,opts={}){
+  const ctx=preparar(input);
+  const total=opts.intentos||DEFAULTS.intentos;
+  const semilla=opts.semilla||7;
+  let hechos=0,mejor=null,fallas=0;
+  const motivos={};
+  let ultimoFallo=null;
+  return {
+    ctx,total,
+    paso(n=5){
+      for(let i=0;i<n&&hechos<total;i++,hechos++){
+        const rand=rng(semilla+hechos*7919);
+        const r=intento(ctx,rand,{ruido:hechos===0?0:40+hechos,umbralRelleno:hechos%3===0?160:220,reintentos:6,retrocesos:40});
+        if(!r.ok){fallas++;ultimoFallo=r;Object.entries(r.motivos).forEach(([k,v])=>{motivos[k]=(motivos[k]||0)+v});continue}
+        if(!mejor||r.puntaje<mejor.puntaje)mejor=r;
+      }
+      return {hechos,total,listo:hechos>=total,validos:hechos-fallas,mejor:mejor?.puntaje??null};
+    },
+    resultado(){
+      if(!mejor){
+        const top=Object.entries(motivos).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
+        return {ok:false,motivo:ultimoFallo?.motivo||'No se encontró un rol válido',bloqueos:top,cotas:cotas(ctx)};
+      }
+      const hallazgos=revisar(input,mejor.rol);
+      const inc=hallazgos.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan');
+      return {ok:inc.length===0,rol:mejor.rol,hallazgos,puntaje:mejor.puntaje,cont:mejor.cont,cotas:cotas(ctx),
+        cambios:mejor.cambios,cambiosPronto:mejor.cambiosPronto,
+        motivo:inc.length?'El rol generado no pasó la revisión legal independiente':''};
+    }
+  };
+}
+function generar(input,opts={}){
+  const g=crearGenerador(input,opts);
+  while(!g.paso(10).listo){}
+  return g.resultado();
+}
+
+// Rol (turnos que empiezan) -> registros de la Planificación de la aplicación.
+function aPlanes(rol,trabajadores,desdeIso,hastaIso,ausencias={}){
+  const d0=dayNum(desdeIso),d1=dayNum(hastaIso);
+  const out=[];
+  trabajadores.forEach(t=>{
+    for(let n=d0;n<=d1+1;n++){
+      const iso=isoOf(n),ayer=isoOf(n-1);
+      let code=null;
+      if(rol[`${t.id}|${ayer}`]==='N')code='A';
+      else if(n>d1)continue;
+      else if(rol[`${t.id}|${iso}`]==='M')code='B';
+      else if(rol[`${t.id}|${iso}`]==='T')code='C';
+      else if(!(ausencias[t.id]&&ausencias[t.id].has(iso)))code='D';   // libre, o día en que a las 23:00 empieza una noche
+      if(code)out.push({employeeId:t.id,date:iso,code});
+    }
+  });
+  return out;
+}
+// Registros de la aplicación -> turnos que empiezan (A del día D = noche que empezó el día D-1).
+function desdePlanes(plans){
+  const historia={},conocidos={},ausencias={};
+  const EXC=['L','V','P','X','Licencia','Vacaciones','Permiso','Ausente','Ausencia'];
+  (plans||[]).forEach(p=>{
+    if(!p||!p.employeeId||!/^\d{4}-\d{2}-\d{2}$/.test(String(p.date||'')))return;
+    const id=p.employeeId;
+    (conocidos[id]=conocidos[id]||new Set()).add(p.date);
+    const h=historia[id]=historia[id]||{};
+    if(p.code==='A')h[isoOf(dayNum(p.date)-1)]='N';
+    else if(p.code==='B')h[p.date]='M';
+    else if(p.code==='C')h[p.date]='T';
+    else if(EXC.includes(p.code))(ausencias[id]=ausencias[id]||new Set()).add(p.date);
+  });
+  return {historia,conocidos,ausencias};
+}
+
+const API={DEFAULTS,SHIFTS,IRRENUNCIABLES,feriadosLegales,jornadaLegalMin,crearGenerador,generar,revisar,cotas,
+  preparar,aPlanes,desdePlanes,_interno:{dayNum,isoOf,weekday,localToUtc,splitByDay,efectivoPorDia,jornada,solsticio,FERIADOS_MANUAL}};
+if(typeof module!=='undefined'&&module.exports)module.exports=API;
+root.RolPlanningCalc=API;
+})(typeof window!=='undefined'?window:globalThis);

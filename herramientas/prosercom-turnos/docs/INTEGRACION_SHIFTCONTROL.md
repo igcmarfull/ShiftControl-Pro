@@ -28,17 +28,14 @@
 | `escenarios.json`, `ausencias.json` | Comparación de dotaciones y simulación de ausencias |
 | `Rol_Prosercom_2027.xlsx` | Libro con fórmulas y alertas |
 
-## Integrado: Planificación → «Importar rol»
+## Integrado: «Planificación rol» dentro de ShiftControl Pro
 
-En la Planificación mensual hay un botón **Importar rol** (permiso `planning.manage`). Se elige el
-`shiftcontrol_plans.json` del plan anual o de una replanificación, se asigna cada fila del rol (T01…T12) a un
-trabajador de la aplicación, se elige el período y se revisa la vista previa: días nuevos, turnos que
-cambian, licencias y permisos que se mantienen y días en meses cerrados, que se omiten. Al importar, los turnos
-quedan en `state.plans` como cualquier otro, se sincronizan con Supabase por el camino habitual de `save()` y
-se pueden deshacer. Código: `src/ui-rol-import.js` y `PlanningModule.upsertMany`.
+El generador ya no necesita esta herramienta: ShiftControl Pro tiene su propia pantalla **Planificación rol**
+(`src/modules/rol-planning/`), escrita en JavaScript como el resto de la aplicación. Genera y revisa el rol en el
+navegador y lo guarda en la Planificación mensual. El botón «Importar rol» se retiró.
 
-Flujo mensual: exportar lo realmente trabajado, correr `replanificar.py --desde <fecha> --real <archivo>` e
-importar el `shiftcontrol_plans.json` resultante.
+Esta carpeta queda como referencia: el modelo CP-SAT, la base legal (`docs/BASE_LEGAL.md`) y los datos faltantes
+(`docs/DATOS_FALTANTES.md`).
 
 ## Siguientes pasos posibles
 

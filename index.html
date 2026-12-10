@@ -4779,6 +4779,7 @@ body[data-role="chief"] #today table td:nth-child(2){
 <link rel="stylesheet" href="src/modules/invoice-cost/invoice-cost.css">
 <link rel="stylesheet" href="src/modules/documents/documents.css">
 <link rel="stylesheet" href="src/modules/sales-analysis/sales-analysis.css">
+<link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261210-rolp">
 <link rel="stylesheet" href="src/modules/sales/sales.css">
 <link rel="stylesheet" href="src/ui-papel.css">
 <link rel="stylesheet" href="src/report-export.css">
@@ -5742,7 +5743,6 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/brand-prosercom.css?v=20261016-prosercom">
 <link rel="stylesheet" href="src/ui-evaluaciones.css?v=20261103-eval">
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
-<link rel="stylesheet" href="src/ui-rol-import.css?v=20261210-rol">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -5874,6 +5874,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
   <div class="nav-group">
     <div class="nav-group-title">Planificación</div>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="planning"><span>▦</span>Planificación</button>
+    <button class="nav-btn role-admin-visible" data-view="rolPlanning"><span>↻</span>Planificación rol</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="weekly"><span>▤</span>Vista semanal</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="employees"><span>◉</span>Trabajadores</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="evaluations"><span>★</span>Evaluaciones mensuales</button>
@@ -6279,7 +6280,6 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
             <button class="btn soft planning-tool" onclick="duplicatePreviousMonth()" title="Duplicar mes anterior"><span class="planning-tool-icon">▣</span><span class="planning-tool-label">Duplicar</span><span class="planning-tool-desktop">Duplicar mes anterior</span></button>
             <button class="btn planning-tool" onclick="openPatternModal()" title="Aplicar patrón"><span class="planning-tool-icon">⌘</span><span class="planning-tool-label">Patrón</span><span class="planning-tool-desktop">Aplicar patrón</span></button>
             <button class="btn soft planning-tool" onclick="openBulkModal()" title="Asignación masiva"><span class="planning-tool-icon">♙</span><span class="planning-tool-label">Masiva</span><span class="planning-tool-desktop">Asignación masiva</span></button>
-            <button class="btn soft planning-tool" id="rolImportBtn" data-permission-action="planning.manage" onclick="window.RolImport&&RolImport.open()" title="Importar rol del planificador de turnos"><span class="planning-tool-icon">⇪</span><span class="planning-tool-label">Importar</span><span class="planning-tool-desktop">Importar rol</span></button>
             <button class="btn primary planning-tool" id="closeMonthBtn" data-permission-action="month-closures.manage" onclick="toggleMonthClose()" title="Cerrar mes"><span class="planning-tool-icon">▢</span><span class="planning-tool-label">Cerrar</span><span class="planning-tool-desktop">Cerrar mes</span></button>
           </div>
         </div>
@@ -6511,6 +6511,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="invcost" class="view"><div id="invCostRoot"></div></section>
     <section id="documents" class="view"><div id="documentsRoot"></div></section>
     <section id="salesAnalysis" class="view"><div id="salesAnalysisRoot"></div></section>
+    <section id="rolPlanning" class="view"><div id="rolPlanningRoot"></div></section>
     <section id="sales" class="view"><div id="salesRoot"></div></section>
 
     <section id="invoices" class="view">
@@ -18011,6 +18012,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/documents/documents.js"></script>
 <script src="src/modules/sales-analysis/sales-analysis-calc.js"></script>
 <script src="src/modules/sales-analysis/sales-analysis.js"></script>
+<script src="src/modules/rol-planning/rol-planning-calc.js?v=20261210-rolp"></script>
+<script src="src/modules/rol-planning/rol-planning.js?v=20261210-rolp"></script>
 <script src="src/modules/sales/sales.js"></script>
 <script src="src/modules/suppliers/suppliers.js"></script>
 <script src="src/modules/suppliers/suppliers-ui.js"></script>
@@ -18033,7 +18036,6 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/exports/report-excel.js"></script>
 <script src="src/ui-report-export.js"></script>
 <script src="src/ui-inbox.js"></script>
-<script src="src/ui-rol-import.js?v=20261210-rol"></script>
 <script src="src/storage.js"></script>
 
 <script src="src/app/state.js"></script>
