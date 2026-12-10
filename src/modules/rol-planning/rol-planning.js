@@ -20,7 +20,7 @@ const diasMes=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
 const hoy=new Date();
 
 const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,sel:null,horas:{},
-  busy:false,progreso:0,resultado:null,entrada:null,mes:1,error:'',filtro:'',guardado:null};
+  busy:false,progreso:0,resultado:null,entrada:null,mes:1,error:'',filtro:'',guardado:null,rec:null};
 
 function loadPrefs(){
   try{
@@ -78,7 +78,7 @@ function generar(){
   if(S.busy)return;
   const emps=seleccion();
   if(emps.length<2){S.error='Elige al menos dos trabajadores.';render();return}
-  S.error='';S.busy=true;S.progreso=0;S.resultado=null;S.guardado=null;
+  S.error='';S.busy=true;S.progreso=0;S.resultado=null;S.guardado=null;S.rec=null;
   render();
   let g;
   try{S.entrada=armarEntrada();g=Calc().crearGenerador(S.entrada,{intentos:40})}
@@ -90,6 +90,25 @@ function generar(){
     const bar=$('rolpBar');if(bar)bar.style.width=Math.round(S.progreso*100)+'%';
     if(!p.listo){setTimeout(tick,0);return}
     S.resultado=g.resultado();S.busy=false;S.mes=S.desdeMes;
+    if(S.resultado.parcial)recomendar();
+    render();
+  };
+  setTimeout(tick,30);
+}
+// No alcanza la gente: probar qué falta (más personas, part-time de fin de semana o menos dotación).
+function recomendar(){
+  const entrada=S.entrada;
+  let rec;
+  try{rec=Calc().crearRecomendador(entrada)}catch(e){S.rec={error:e.message||String(e)};return}
+  S.rec={busy:true,avance:0,lista:null};
+  const tick=()=>{
+    if(S.entrada!==entrada)return;              // se volvió a generar: abandonar
+    let p;
+    try{p=rec.paso()}catch(e){S.rec={error:e.message||String(e)};render();return}
+    S.rec.avance=p.avance;
+    const bar=$('rolpRecBar');if(bar)bar.style.width=Math.round(p.avance*100)+'%';
+    if(!p.listo){setTimeout(tick,0);return}
+    S.rec={busy:false,lista:rec.resultado()};
     render();
   };
   setTimeout(tick,30);
@@ -114,7 +133,7 @@ function planesAGuardar(){
 }
 function guardar(){
   const r=S.resultado;
-  if(!r||!r.ok)return;
+  if(!r||!r.legal)return;
   if(typeof window.requireAppPermission==='function'&&!window.requireAppPermission('planning.manage'))return;
   if(!window.PlanningModule?.upsertMany){alert('El módulo de planificación no está disponible.');return}
   const g=planesAGuardar();
@@ -122,10 +141,11 @@ function guardar(){
   const partes=[`${g.nuevos.toLocaleString('es-CL')} días nuevos`,`${g.cambian.toLocaleString('es-CL')} cambian`];
   if(g.excepciones)partes.push(`${g.excepciones} con licencia/vacaciones/permiso se mantienen`);
   if(g.cerrados)partes.push(`${g.cerrados} en meses cerrados no se tocan`);
+  if(r.parcial)partes.push(`OJO: quedan ${r.faltan} turnos sin cubrir (faltan personas)`);
   if(!confirm(`¿Guardar el rol en la Planificación desde el ${dmy(S.entrada.desde)} hasta el 31-12-${S.anio}?\n\n${partes.join(' · ')}\n\nSe puede deshacer con «Deshacer».`))return;
   if(typeof window.snapshot==='function')window.snapshot();
   window.PlanningModule.upsertMany(g.escribir,{save:false});
-  if(typeof window.log==='function')window.log(`Planificación rol: ${g.escribir.length} días guardados desde ${S.entrada.desde} (${S.entrada.trabajadores.length} trabajadores, 0 incumplimientos legales)`);
+  if(typeof window.log==='function')window.log(`Planificación rol: ${g.escribir.length} días guardados desde ${S.entrada.desde} (${S.entrada.trabajadores.length} trabajadores, 0 incumplimientos legales${r.parcial?`, ${r.faltan} turnos sin cubrir`:''})`);
   if(typeof window.save==='function')window.save();
   S.guardado={n:g.escribir.length,cuando:new Date()};
   if(typeof window.renderAll==='function')window.renderAll();
@@ -181,6 +201,42 @@ function vistaConfig(){
   </div>`;
 }
 
+const NOMBRE_TURNO={M:'mañana',T:'tarde',N:'noche'};
+function vistaFalta(r,e){
+  const C=Calc(),c=r.cotas,n=e.trabajadores.length;
+  const fer=C.feriadosLegales(S.anio);Object.assign(fer,e.feriadosExtra||{});
+  const grupos={dom:0,fer:0,sem:0},porTurno={M:0,T:0,N:0};
+  r.huecos.forEach(h=>{
+    const wd=new Date(h.fecha+'T12:00:00Z').getUTCDay();
+    grupos[wd===0?'dom':fer[h.fecha]?'fer':'sem']+=h.faltan;porTurno[h.turno]+=h.faltan;
+  });
+  const partes=[];
+  if(grupos.dom)partes.push(`${grupos.dom} en domingos`);
+  if(grupos.fer)partes.push(`${grupos.fer} en festivos`);
+  if(grupos.sem)partes.push(`${grupos.sem} de lunes a sábado`);
+  const peor=Object.entries(porTurno).sort((a,b)=>b[1]-a[1])[0];
+  const fmtMin=m=>`M ${m.M} · T ${m.T} · N ${m.N}`;
+  let opciones='';
+  if(S.rec?.busy)opciones=`<div class="rolp-recp"><span>Probando qué te falta…</span><div class="rolp-prog"><i id="rolpRecBar" style="width:${Math.round((S.rec.avance||0)*100)}%"></i></div></div>`;
+  else if(S.rec?.error)opciones=`<p class="rolp-err">${esc(S.rec.error)}</p>`;
+  else if(S.rec?.lista){
+    const L=S.rec.lista;
+    opciones=L.length?`<ol class="rolp-recs">${L.map((o,i)=>{
+      if(o.tipo==='jornada')return `<li><b>Contratar ${o.cantidad} ${o.cantidad===1?'persona':'personas'} más de ${String(o.horas).replace('.',',')} h semanales.</b><small>Probado: con ${n+o.cantidad} trabajadores cabe un rol legal que cubre toda la dotación.${o.piso<o.cantidad?` Por cálculo el piso serían ${o.piso} más, pero con menos de ${o.cantidad} no logré armar un rol completo.`:''}</small></li>`;
+      if(o.tipo==='finde')return `<li><b>${i?'O ':''}contratar ${o.cantidad} ${o.cantidad===1?'persona':'personas'} part-time solo para sábado y domingo (hasta 20 h semanales).</b><small>A ellas la ley no les exige domingos libres (art. 38 inc. 5 del Código del Trabajo), por eso cubren los domingos que a los de jornada completa ya no les quedan. Probado con ${n} + ${o.cantidad}.${o.piso<o.cantidad?` (Por cálculo el piso serían ${o.piso}; con menos no logré armarlo.)`:''}</small></li>`;
+      return `<li><b>${i?'O, ':''}con tus ${n} trabajadores actuales, bajar la dotación de domingo y festivo a ${fmtMin(o.minimos.festivo)}${JSON.stringify(o.minimos.habil)!==JSON.stringify(e.minimos.habil)?` y la de lunes a sábado a ${fmtMin(o.minimos.habil)}`:''}.</b><small>Probado: así cabe un rol legal completo.</small><button class="rolp-btn sm" data-act="usar-dot" data-i="${i}">Usar esta dotación y generar</button></li>`;
+    }).join('')}</ol><p class="rolp-mini">Las personas nuevas se crean en Trabajadores (con su jornada) y después se vuelve a generar aquí.</p>`
+    :`<p class="rolp-warn">No encontré una opción probada. Revisa las ausencias o baja la dotación de lunes a sábado.</p>`;
+  }
+  const lista=r.huecos.slice(0,80).map(h=>`<tr><td>${dmy(h.fecha)}</td><td>${['Lu','Ma','Mi','Ju','Vi','Sá','Do'][(new Date(h.fecha+'T12:00:00Z').getUTCDay()+6)%7]}${fer[h.fecha]?' · festivo':''}</td><td>${NOMBRE_TURNO[h.turno]}</td><td class="n">falta${h.faltan>1?'n':''} ${h.faltan}</td></tr>`).join('');
+  return `<div class="rolp-card rolp-falta">
+    <h3>Qué te falta</h3>
+    <p>Con ${n} trabajadores no alcanza para la dotación mínima: quedan <b>${r.faltan} turnos sin cubrir</b> en el año (${partes.join(', ')}). El turno más corto es la ${NOMBRE_TURNO[peor[0]]}.</p>
+    ${c.faltaDomingos>0?`<p class="rolp-mini">Por qué: cada domingo necesita ${c.toqueDomingo} personas distintas (mañana + tarde + noche) y, por ley, cada persona de jornada completa puede trabajar como máximo ${c.trabajables} domingos al año (2 libres al mes + 7 adicionales). Eso da ${c.toqueTotal} domingos-persona necesarios y tus ${n} trabajadores alcanzan para ${c.capacidadDomingos}.</p>`:''}
+    ${opciones}
+    <details class="rolp-rev"><summary><b>Ver los turnos sin cubrir</b><small>En la grilla aparecen en rojo, con lo que falta.</small><em>${r.huecos.length}</em></summary><table>${lista}</table>${r.huecos.length>80?`<p class="rolp-more">y ${r.huecos.length-80} más</p>`:''}</details>
+  </div>`;
+}
 function vistaResultado(){
   const r=S.resultado;
   if(!r)return '';
@@ -193,7 +249,7 @@ function vistaResultado(){
       <p>Cada persona puede trabajar como máximo ${c.trabajables} domingos al año (2 libres al mes + 7 adicionales). Con esta dotación mínima se necesitan al menos <b>${c.minimo}</b> trabajadores y hay ${e.trabajadores.length}${c.minimo<=e.trabajadores.length?' (alcanza en número, pero las ausencias, feriados o el empalme con lo anterior lo traban)':''}.</p>
       <p>Opciones: sumar trabajadores, bajar la dotación mínima o revisar ausencias.</p></div>`;
   }
-  const inc=r.hallazgos.filter(h=>h.estado==='INCUMPLE'&&h.momento==='plan');
+  const inc=r.hallazgos.filter(h=>h.estado==='INCUMPLE'&&h.momento==='plan'&&h.regla!=='Dotación mínima por turno');
   const ocurridos=r.hallazgos.filter(h=>h.estado==='INCUMPLE'&&h.momento==='ocurrido');
   const alertas=r.hallazgos.filter(h=>h.estado==='ALERTA');
   const oks=r.hallazgos.filter(h=>h.estado==='OK');
@@ -225,7 +281,10 @@ function vistaResultado(){
     for(let i=1;i<=nd;i++){
       const iso=`${S.anio}-${pad(S.mes)}-${pad(i)}`;
       const n=e.trabajadores.filter(t=>porClave.get(t.id+'|'+iso)===code).length;
-      celdas+=`<div class="rolp-c rolp-cov ${n<=1?'uno':''}">${n}</div>`;
+      const dn=Date.UTC(S.anio,S.mes-1,i)/864e5;
+      const req=iso<desde?0:C.requerido(code==='A'?dn-1:dn,code==='B'?'M':code==='C'?'T':'N',e.minimos,fer);
+      celdas+=n<req?`<div class="rolp-c rolp-cov falta" title="Faltan ${req-n} (mínimo ${req})">${n}<small>/${req}</small></div>`
+        :`<div class="rolp-c rolp-cov ${n<=1?'uno':''}">${n}</div>`;
     }
     return `<div class="rolp-g-row cov"><div class="rolp-nm">${{B:'Mañana',C:'Tarde',A:'Noche (sale)'}[code]}</div>${celdas}</div>`;
   }).join('');
@@ -240,15 +299,16 @@ function vistaResultado(){
   alertas.forEach(h=>{(grupos[h.regla]=grupos[h.regla]||{norma:h.norma,items:[]}).items.push(h)});
   const nombre=id=>e.trabajadores.find(t=>t.id===id)?.nombre||id;
   const detalle=items=>`<table>${items.slice(0,40).map(h=>`<tr><td>${esc(h.trabajador==='-'?'':nombre(h.trabajador))}</td><td>${esc(/^\d{4}-\d{2}-\d{2}$/.test(h.fecha)?dmy(h.fecha):h.fecha)}</td><td>${esc(h.detalle)}</td></tr>`).join('')}</table>${items.length>40?`<p class="rolp-more">y ${items.length-40} más</p>`:''}`;
-  const g=r.ok?planesAGuardar():null;
+  const g=r.legal?planesAGuardar():null;
   return `
-  <div class="rolp-card ${r.ok?'rolp-ok':'rolp-bad'}">
-    <div class="rolp-verd"><i></i><div><b>${r.ok?'Cumple la ley: 0 incumplimientos':`${inc.length} incumplimiento(s): este rol no se puede guardar`}</b>
+  ${r.parcial?vistaFalta(r,e):''}
+  <div class="rolp-card ${r.ok?'rolp-ok':r.legal?'rolp-mid':'rolp-bad'}">
+    <div class="rolp-verd"><i></i><div><b>${r.ok?'Cumple la ley: 0 incumplimientos':r.legal?`Cumple la ley, pero faltan personas: ${r.faltan} turnos sin cubrir`:`${inc.length} incumplimiento(s): este rol no se puede guardar`}</b>
     <small>Revisado por separado del generador: jornada semanal, 10 h diarias, descanso entre jornadas, 6 días seguidos, descanso semanal y compensatorios, 2 domingos al mes, 7 domingos adicionales al año, irrenunciables, ausencias y dotación.</small></div></div>
     ${ocurridos.length?`<p class="rolp-warn">${ocurridos.length} incumplimiento(s) en lo que ya está en la Planificación antes del ${dmy(desde)} (no se puede cambiar; se informa).</p>`:''}
-    ${r.ok?`<div class="rolp-save">
+    ${r.legal?`<div class="rolp-save">
       ${S.guardado?`<span class="rolp-saved">✓ ${S.guardado.n.toLocaleString('es-CL')} días guardados en Planificación</span><button class="rolp-btn" data-act="ir">Ver en Planificación</button>`
-      :`<button class="rolp-btn pri" data-act="guardar" ${g.escribir.length?'':'disabled'}>Guardar en Planificación</button>
+      :`<button class="rolp-btn ${r.parcial?'':'pri'}" data-act="guardar" ${g.escribir.length?'':'disabled'}>${r.parcial?'Guardar igual (con turnos sin cubrir)':'Guardar en Planificación'}</button>
        <small>${g.escribir.length?`${g.nuevos.toLocaleString('es-CL')} días nuevos y ${g.cambian.toLocaleString('es-CL')} que cambian, del ${dmy(desde)} al 31-12-${S.anio}.`:'La Planificación ya tiene este rol.'}${g.excepciones?` Licencias, vacaciones y permisos ya cargados se mantienen (${g.excepciones}).`:''}${g.cerrados?` ${g.cerrados} días en meses cerrados no se tocan.`:''}</small>`}
     </div>`:''}
   </div>
@@ -298,6 +358,7 @@ function onClick(ev){
   if(a==='generar')generar();
   else if(a==='guardar')guardar();
   else if(a==='ir')irAPlanificacion();
+  else if(a==='usar-dot'){const o=S.rec?.lista?.[Number(b.dataset.i)];if(o?.minimos){S.minimos=JSON.parse(JSON.stringify(o.minimos));savePrefs();generar()}}
   else if(a==='todos'){S.sel=empleados().map(e=>e.id);savePrefs();render()}
   else if(a==='ninguno'){S.sel=[];savePrefs();render()}
   else if(a==='mes-'||a==='mes+'){S.mes=Math.min(12,Math.max(1,S.mes+(a==='mes+'?1:-1)));render()}

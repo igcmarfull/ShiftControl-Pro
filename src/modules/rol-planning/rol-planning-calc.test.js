@@ -121,10 +121,24 @@ prueba('replanificar sin cambios de datos deja el rol vigente casi igual; con un
   console.log(`   sin cambios: ${igual.cambios} días distintos (${igual.cambiosPronto} en 2 semanas) · con vacaciones: ${r.cambios} (${r.cambiosPronto} en 2 semanas)`);
 });
 
-prueba('sin gente suficiente avisa que no cabe y no entrega un rol ilegal',()=>{
-  const r=C.generar({...base,trabajadores:trabajadores.slice(0,7)},{intentos:3});
+prueba('sin gente suficiente: entrega el mejor rol LEGAL con los turnos sin cubrir y dice qué falta',()=>{
+  const pocos={...base,trabajadores:trabajadores.slice(0,9)};
+  const r=C.generar(pocos,{intentos:3});
   assert.strictEqual(r.ok,false);
-  assert.ok(r.cotas.minimo>7);
+  assert.ok(r.parcial&&r.legal,'debe ser parcial y legal');
+  assert.ok(r.faltan>0&&r.huecos.length>0);
+  assert.strictEqual(inc(r.hallazgos).filter(h=>h.regla!=='Dotación mínima por turno').length,0,'sin incumplimientos legales');
+  const rec=C.crearRecomendador(pocos);let p;do{p=rec.paso()}while(!p.listo);
+  const L=rec.resultado();
+  assert.ok(L.some(o=>o.tipo==='jornada'),'recomienda personas de jornada completa');
+  // cada recomendación se puede comprobar: con ella cabe un rol legal y completo
+  const j=L.find(o=>o.tipo==='jornada');
+  const extra=[...Array(j.cantidad)].map((_,i)=>({id:`X${i}`,inicio:null,horas:j.horas}));
+  const r2=C.generar({...pocos,trabajadores:[...pocos.trabajadores,...extra]},{intentos:6,huecos:false});
+  assert.ok(r2.ok,'con las personas recomendadas cabe');
+  const d=L.find(o=>o.tipo==='dotacion');
+  if(d)assert.ok(C.generar({...pocos,minimos:d.minimos},{intentos:6,huecos:false}).ok,'con la dotación recomendada cabe');
+  console.log('   9 personas: faltan',r.faltan,'· recomendaciones',JSON.stringify(L.map(o=>o.tipo+':'+(o.cantidad||JSON.stringify(o.minimos)))));
 });
 
 console.log(fallas?`\n${fallas} prueba(s) fallaron`:'\nTodas las pruebas pasaron');

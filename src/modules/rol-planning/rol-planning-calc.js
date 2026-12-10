@@ -402,6 +402,8 @@ function motor(ctx){
     const an=t.anios[a],idx=an.doms.indexOf(days[kk].n)+1;
     return st.domAnio[w*NA+a]+1<=Math.floor(an.cupo*idx/an.doms.length)-1;
   }
+  const completos=W.map((t,w)=>w).filter(w=>!W[w].exento);
+  const promDom=()=>{if(!completos.length)return 0;let s2=0;completos.forEach(w=>{s2+=st.domingos[w]});return s2/completos.length};
   function costo(w,k,c,relleno,rand,ruido){
     const t=W[w],o=w*D;
     let x=rand()*ruido;
@@ -424,12 +426,12 @@ function motor(ctx){
     if(c===2)x+=(st.cT[w]-prom(st.cT))*2;
     J[k*3+c-1].efe.forEach(([kk])=>{
       if(st.P[o+kk])return;
-      if(days[kk].wd===6)x+=(st.domingos[w]-prom(st.domingos))*14+(relleno?40:0);
+      if(days[kk].wd===6)x+=t.exento?-150:(st.domingos[w]-promDom())*14+(relleno?40:0);   // part-time de fin de semana: que tomen los domingos
       if(days[kk].fer)x+=(st.festivos[w]-prom(st.festivos))*14+(relleno?400:0);
     });
     return x;
   }
-  function planDia(k,rand,op,motivos,nivel){
+  function planDia(k,rand,op,motivos,nivel,huecos){
     const hoy=new Uint8Array(NW),cuenta=[0,0,0,0];
     for(const c of [3,1,2]){
       while(cuenta[c]<req[k*3+c-1]){
@@ -444,7 +446,11 @@ function motor(ctx){
           }
           if(mejor>=0)break;
         }
-        if(mejor<0)return {fecha:days[k].iso,turno:NAME[c]};
+        if(mejor<0){
+          if(!huecos)return {fecha:days[k].iso,turno:NAME[c]};
+          huecos.push({fecha:days[k].iso,turno:NAME[c],faltan:req[k*3+c-1]-cuenta[c]});   // nadie puede sin romper una regla
+          break;
+        }
         aplicar(mejor,k,c);hoy[mejor]=1;cuenta[c]++;
       }
     }
@@ -490,6 +496,21 @@ function intento(ctx,rand,op){
   const motivos={};
   let i=0,atras=0,ultimo=null;
   let st=clonar(m.base);m.set(st);
+  const huecos=[];
+  if(op.huecos){
+    for(const b of bloques){
+      const ini=clonar(st);let mejorSt=null,mejorH=null;
+      for(let r=0;r<=op.reintentos;r++){
+        st=r?clonar(ini):st;m.set(st);
+        const h=[];
+        for(const k of b)m.planDia(k,rand,op,motivos,r>=2?3:0,h);
+        if(!mejorH||h.length<mejorH.length){mejorSt=st;mejorH=h}
+        if(!h.length)break;
+      }
+      st=mejorSt;m.set(st);huecos.push(...mejorH);
+    }
+    i=bloques.length;
+  }
   while(i<bloques.length){
     snaps[i]=clonar(st);
     let fallo=null;
@@ -509,14 +530,16 @@ function intento(ctx,rand,op){
     const pv=m.PREV[w*D+k];
     if(pv>=0&&pv!==st.S[w*D+k]){cambios++;if(k-kDesde<14)cambiosPronto++}
   }
-  return {ok:true,rol,st,cambios,cambiosPronto,puntaje:puntuar(ctx,st)+cambiosPronto*500+(cambios-cambiosPronto)*50,cont:{noches:[...st.noches],domingos:[...st.domingos],festivos:[...st.festivos],M:[...st.cM],T:[...st.cT]}};
+  const faltan=huecos.reduce((s2,h)=>s2+h.faltan,0);
+  return {ok:true,rol,st,cambios,cambiosPronto,huecos,faltan,puntaje:puntuar(ctx,st)+cambiosPronto*500+(cambios-cambiosPronto)*50+faltan*1e5,cont:{noches:[...st.noches],domingos:[...st.domingos],festivos:[...st.festivos],M:[...st.cM],T:[...st.cT]}};
 }
 
 // Preferencias (menor es mejor). Pesos alineados con el modelo de optimización de referencia.
 function puntuar(ctx,st){
   const {W,days,kDesde,kFin,D}=ctx;
   const rango=a=>Math.max(...a)-Math.min(...a);
-  let x=300*rango(st.noches)+600*rango(st.domingos)+600*rango(st.festivos)+60*rango(st.cM)+60*rango(st.cT);
+  const sinEx=a=>{const v=W.map((t,w)=>t.exento?null:a[w]).filter(x=>x!==null);return v.length?v:[0]};
+  let x=300*rango(sinEx(st.noches))+600*rango(sinEx(st.domingos))+600*rango(sinEx(st.festivos))+60*rango(st.cM)+60*rango(st.cT);
   for(let k=kDesde;k<=kFin;k++){
     const n=[0,0,0,0];W.forEach((t,w)=>{n[st.S[w*D+k]]++});
     for(let c=1;c<=3;c++){if(n[c]<2)x+=1500;if(n[c]>3)x+=250*(n[c]-3)}
@@ -542,7 +565,7 @@ function puntuar(ctx,st){
 
 /* ================================================================== COTAS (por qué no cabe) */
 function cotas(ctx){
-  const {anio,days,minimos,feriados}=ctx;
+  const {anio,days,minimos,feriados,W}=ctx;
   const doms=days.filter(d=>d.n>=dayNum(`${anio}-01-01`)&&d.n<=dayNum(`${anio}-12-31`)&&d.wd===6);
   const toque=doms.map(d=>requerido(d.n,'M',minimos,feriados)+requerido(d.n,'T',minimos,feriados)
     +Math.max(requerido(d.n-1,'N',minimos,feriados),requerido(d.n,'N',minimos,feriados)));
@@ -553,8 +576,13 @@ function cotas(ctx){
   const sem=['habil','habil','habil','habil','habil','habil','festivo'];
   const turnosSemana=sem.reduce((s,tipo)=>s+SHIFTS.reduce((s2,sh)=>s2+(Number(minimos[tipo][sh])||0),0),0);
   const cotaHoras=Math.ceil(turnosSemana/5);
+  const toqueTotal=toque.reduce((s,v)=>s+v,0);
+  const completos=W.filter(t=>!t.exento).length,exentos=W.length-completos;
+  const capacidadDomingos=completos*trabajables+exentos*doms.length;
+  const capacidadSemana=W.reduce((s,t)=>s+Math.floor(Math.min(t.pactadaMin,42*60)/450),0);
   return {domingosAnio:doms.length,libresMinimos:libresMin,trabajables,cotaDomingos,turnosSemana,cotaHoras,
-    minimo:Math.max(cotaDomingos,cotaHoras)};
+    minimo:Math.max(cotaDomingos,cotaHoras),toqueTotal,toqueDomingo:Math.max(...toque),capacidadDomingos,capacidadSemana,
+    faltaDomingos:Math.max(0,toqueTotal-capacidadDomingos),faltaSemana:Math.max(0,turnosSemana-capacidadSemana)};
 }
 
 /* ================================================================== REVISIÓN LEGAL INDEPENDIENTE */
@@ -702,32 +730,114 @@ function revisar(input,rol){
 function crearGenerador(input,opts={}){
   const ctx=preparar(input);
   const total=opts.intentos||DEFAULTS.intentos;
+  const totalHuecos=opts.huecos===false?0:(opts.intentosHuecos||8);
   const semilla=opts.semilla||7;
-  let hechos=0,mejor=null,fallas=0;
+  const c0=cotas(ctx);
+  // si las cotas ya dicen que no alcanza la gente, no tiene sentido buscar un rol completo
+  let hechos=c0.faltaDomingos>0||c0.faltaSemana>0?total:0;
+  let hechosH=0,mejor=null,mejorH=null,fallas=0;
   const motivos={};
   let ultimoFallo=null;
+  const listo=()=>hechos>=total&&(mejor||hechosH>=totalHuecos);
   return {
-    ctx,total,
+    ctx,total:total+totalHuecos,
     paso(n=5){
-      for(let i=0;i<n&&hechos<total;i++,hechos++){
-        const rand=rng(semilla+hechos*7919);
-        const r=intento(ctx,rand,{ruido:hechos===0?0:40+hechos,umbralRelleno:hechos%3===0?160:220,reintentos:6,retrocesos:40});
-        if(!r.ok){fallas++;ultimoFallo=r;Object.entries(r.motivos).forEach(([k,v])=>{motivos[k]=(motivos[k]||0)+v});continue}
-        if(!mejor||r.puntaje<mejor.puntaje)mejor=r;
+      for(let i=0;i<n&&!listo();i++){
+        if(hechos<total){
+          const rand=rng(semilla+hechos*7919);
+          const r=intento(ctx,rand,{ruido:hechos===0?0:40+hechos,umbralRelleno:hechos%3===0?160:220,reintentos:opts.reintentos||6,retrocesos:opts.retrocesos??40});
+          hechos++;
+          if(!r.ok){fallas++;ultimoFallo=r;Object.entries(r.motivos).forEach(([k,v])=>{motivos[k]=(motivos[k]||0)+v});continue}
+          if(!mejor||r.puntaje<mejor.puntaje)mejor=r;
+        }else{
+          const rand=rng(semilla+99991+hechosH*7919);
+          const r=intento(ctx,rand,{ruido:hechosH===0?0:40+hechosH*3,umbralRelleno:120,reintentos:4,huecos:true});
+          hechosH++;
+          if(!mejorH||r.puntaje<mejorH.puntaje)mejorH=r;
+        }
       }
-      return {hechos,total,listo:hechos>=total,validos:hechos-fallas,mejor:mejor?.puntaje??null};
+      const h=mejor?0:hechosH;
+      return {hechos:Math.min(total,hechos)+h,total:mejor?total:total+totalHuecos,listo:listo(),validos:hechos-fallas,mejor:mejor?.puntaje??null};
     },
     resultado(){
-      if(!mejor){
+      const base={cotas:c0};
+      const elegido=mejor||mejorH;
+      if(!elegido){
         const top=Object.entries(motivos).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
-        return {ok:false,motivo:ultimoFallo?.motivo||'No se encontró un rol válido',bloqueos:top,cotas:cotas(ctx)};
+        return {...base,ok:false,motivo:ultimoFallo?.motivo||'No se encontró un rol válido',bloqueos:top};
       }
-      const hallazgos=revisar(input,mejor.rol);
-      const inc=hallazgos.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan');
-      return {ok:inc.length===0,rol:mejor.rol,hallazgos,puntaje:mejor.puntaje,cont:mejor.cont,cotas:cotas(ctx),
-        cambios:mejor.cambios,cambiosPronto:mejor.cambiosPronto,
-        motivo:inc.length?'El rol generado no pasó la revisión legal independiente':''};
+      const hallazgos=revisar(input,elegido.rol);
+      const legales=hallazgos.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan'&&x.regla!=='Dotación mínima por turno');
+      const completo=!mejorH||!!mejor;
+      const top=Object.entries(motivos).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
+      return {...base,ok:legales.length===0&&completo,legal:legales.length===0,parcial:!completo,rol:elegido.rol,hallazgos,
+        huecos:completo?[]:elegido.huecos,faltan:completo?0:elegido.faltan,puntaje:elegido.puntaje,cont:elegido.cont,
+        cambios:elegido.cambios,cambiosPronto:elegido.cambiosPronto,bloqueos:completo?[]:top,
+        motivo:legales.length?'El rol generado no pasó la revisión legal independiente':completo?'':'Con estos trabajadores no alcanza para cubrir la dotación mínima'};
     }
+  };
+}
+
+/* ================================================================== QUÉ FALTA (recomendaciones probadas) */
+/* Si no cabe la dotación, busca y PRUEBA con el mismo generador y la misma revisión legal:
+   (1) cuántas personas más de jornada completa, (2) cuántas part-time solo de sábado y domingo (hasta 20 h:
+   art. 38 inc. 5, sin domingos libres obligatorios) y (3) qué dotación de domingo/festivo y de semana sí cabe
+   con la gente actual. Solo informa una opción si encontró un rol legal y completo con ella. */
+function crearRecomendador(input,opts={}){
+  const ctx=preparar(input),c=cotas(ctx);
+  const n=input.trabajadores.length;
+  const horas=input.trabajadores.map(t=>Number(t.horas)||DEFAULTS.horas).sort((a,b)=>a-b);
+  const horasRef=horas[Math.floor(horas.length/2)]||DEFAULTS.horas;
+  const intentos=opts.intentos||4;
+  const d0=dayNum(input.desde||`${input.anio}-01-01`),d1=dayNum(`${input.anio}-12-31`);
+  const refuerzo=(k,h,finde)=>[...Array(k)].map((_,i)=>({id:`__ref${finde?'F':'J'}${i+1}`,nombre:`${finde?'Fin de semana':'Refuerzo'} ${i+1}`,inicio:null,horas:h}));
+  const ausFinde=ids=>{
+    const dias=new Set();for(let x=d0;x<=d1+1;x++)if(weekday(x)<5)dias.add(isoOf(x));
+    const o={...(input.ausencias||{})};ids.forEach(id=>{o[id]=dias});return o;
+  };
+  const tareas=[];
+  // (1) jornada completa
+  const faltaJ=Math.max(1,Math.ceil(c.faltaDomingos/(c.trabajables*0.85)),Math.ceil(c.faltaSemana/Math.floor(Math.min(horasRef*60,42*60)/450)));
+  tareas.push({tipo:'jornada',horas:horasRef,piso:Math.max(1,Math.ceil(c.faltaDomingos/c.trabajables),Math.ceil(c.faltaSemana/Math.floor(Math.min(horasRef*60,42*60)/450))),desde:faltaJ,hasta:faltaJ+8,armar:k=>({...input,trabajadores:[...input.trabajadores,...refuerzo(k,horasRef)]})});
+  // (2) part-time de fin de semana: cada una cubre como máximo una persona por domingo
+  if(c.faltaSemana===0){
+    const faltaF=Math.max(1,Math.ceil(c.faltaDomingos/c.domingosAnio));
+    tareas.push({tipo:'finde',horas:20,piso:faltaF,desde:faltaF,hasta:faltaF+8,armar:k=>{const r=refuerzo(k,20,true);return {...input,trabajadores:[...input.trabajadores,...r],ausencias:ausFinde(r.map(t=>t.id))}}});
+  }
+  // (3) bajar la dotación: primero domingo/festivo, después lunes a sábado, de a una persona, nunca bajo 1
+  const pasos=[];
+  let m=JSON.parse(JSON.stringify(input.minimos||DEFAULTS.minimos));
+  const bajar=tipo=>{const s=['N','T','M'].sort((a,b)=>m[tipo][b]-m[tipo][a])[0];if(m[tipo][s]<=1)return false;m[tipo][s]--;return true};
+  for(let g=0;g<12;g++){
+    const ctxM=preparar({...input,minimos:m}),cm=cotas(ctxM);
+    const tipo=cm.faltaDomingos>0||g%2===0?'festivo':'habil';
+    if(!bajar(tipo)&&!bajar(tipo==='festivo'?'habil':'festivo'))break;
+    const cm2=cotas(preparar({...input,minimos:m}));
+    if(cm2.faltaDomingos===0&&cm2.faltaSemana===0)pasos.push(JSON.parse(JSON.stringify(m)));
+  }
+  if(pasos.length)tareas.push({tipo:'dotacion',desde:0,hasta:pasos.length-1,armar:k=>({...input,minimos:pasos[k]}),minimos:k=>pasos[k]});
+  const out=[];
+  let t=0,k=tareas[0]?.desde??0,g=null;
+  const totalPruebas=tareas.reduce((s,x)=>s+(x.hasta-x.desde+1),0);
+  let pruebas=0;
+  return {
+    paso(){
+      if(t>=tareas.length)return {listo:true,avance:1};
+      const tarea=tareas[t];
+      if(!g)g=crearGenerador(tarea.armar(k),{intentos,huecos:false,semilla:11,reintentos:4,retrocesos:12});
+      const p=g.paso(1);
+      if(p.listo){
+        const r=g.resultado();g=null;pruebas++;
+        if(opts.log)opts.log(tarea.tipo,k,r.ok);
+        if(r.ok){
+          out.push({tipo:tarea.tipo,cantidad:tarea.tipo==='dotacion'?0:k,piso:tarea.piso,horas:tarea.horas,minimos:tarea.minimos?tarea.minimos(k):null,trabajadores:n});
+          t++;k=tareas[t]?.desde??0;
+        }else if(k<tarea.hasta)k++;
+        else{t++;k=tareas[t]?.desde??0}
+      }
+      return {listo:t>=tareas.length,avance:Math.min(0.99,pruebas/Math.max(1,totalPruebas)*2)};
+    },
+    resultado(){return out}
   };
 }
 function generar(input,opts={}){
@@ -772,7 +882,7 @@ function desdePlanes(plans){
 }
 
 const API={DEFAULTS,SHIFTS,IRRENUNCIABLES,feriadosLegales,jornadaLegalMin,crearGenerador,generar,revisar,cotas,
-  preparar,aPlanes,desdePlanes,_interno:{dayNum,isoOf,weekday,localToUtc,splitByDay,efectivoPorDia,jornada,solsticio,FERIADOS_MANUAL}};
+  preparar,aPlanes,desdePlanes,crearRecomendador,requerido,_interno:{dayNum,isoOf,weekday,localToUtc,splitByDay,efectivoPorDia,jornada,solsticio,FERIADOS_MANUAL}};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 root.RolPlanningCalc=API;
 })(typeof window!=='undefined'?window:globalThis);
