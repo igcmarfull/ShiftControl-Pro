@@ -159,15 +159,18 @@ function parseBrinks(rows){
     const amount=toMoney(get('amount'));
     if(!Number.isFinite(amount)||amount<=0)return {ok:false,error:`Fila ${fila}: el monto certificado no es válido.`};
     const started=toLocalDateTime(get('startedAt')),brinks=toLocalDateTime(get('brinksAt')),dep=toLocalDateTime(get('depositDate'));
-    if(!started||!brinks||!dep)return {ok:false,error:`Fila ${fila}: alguna fecha (inicio, fecha Brink's o fecha de depósito) no se puede leer.`};
+    // «Inicio» fija la jornada y el turno: sin ella no se puede conciliar. La fecha Brink's y la de abono son
+    // informativas: Brink's a veces las exporta vacías o como 01-01-1900; se guardan vacías y se avisa.
+    if(!started)return {ok:false,error:`Fila ${fila}: la fecha y hora de inicio del depósito no se puede leer.`};
+    if(!brinks||!dep)warnings.push(`Fila ${fila}: la transacción ${txId} trae ${!dep&&!brinks?'la fecha de depósito y la fecha Brink\'s':!dep?'la fecha de depósito (abono)':'la fecha Brink\'s'} en blanco o inválida; se importa sin ese dato.`);
     const ended=toLocalDateTime(get('endedAt'));
     vistos.add(txId);
     txs.push({
       txId,machine:String(get('machine')??'').trim(),point:String(get('point')??'').trim(),service:String(get('service')??'').trim(),
       userId:normRut(get('userId')),userName:String(get('userName')??'').replace(/\s+/g,' ').trim(),amount,
       dc:Number.isFinite(toMoney(get('dc')))?toMoney(get('dc')):0,
-      startedAt:started.iso,endedAt:ended?ended.iso:started.iso,brinksAt:brinks.iso,
-      depositDate:dep.date        // fecha de abono que informa Brink's (para la liquidación), distinta de la fecha en que se hizo
+      startedAt:started.iso,endedAt:ended?ended.iso:started.iso,brinksAt:brinks?brinks.iso:null,
+      depositDate:dep?dep.date:null        // fecha de abono que informa Brink's (para la liquidación), distinta de la fecha en que se hizo
     });
   }
   if(!txs.length)return {ok:false,error:'El historial de Brink\'s no trae transacciones.'};

@@ -86,6 +86,20 @@ ok('Brink\'s: rechaza una fila sin monto',()=>{
   assert.strictEqual(I.parseBrinks(rows).ok,false);
 });
 
+ok('Brink\'s: fecha de abono 01-01-1900 (valor 2): importa la transacción sin abono y avisa',()=>{
+  const rows=F.brinksRows();rows[4]=rows[4].slice();rows[4][8]=2;
+  const r=I.parseBrinks(rows);
+  assert.strictEqual(r.ok,true);assert.strictEqual(r.txs.length,25);assert.strictEqual(r.total,F.totals.brinks);
+  const t=r.txs.find(x=>x.txId===rows[4][3]);
+  assert.strictEqual(t.depositDate,null);assert.ok(t.startedAt);
+  assert.ok(r.warnings.some(w=>w.includes('Fila 5')&&w.includes('abono')));
+});
+ok('Brink\'s: sin fecha de inicio rechaza el archivo (fija jornada y turno)',()=>{
+  const rows=F.brinksRows();rows[4]=rows[4].slice();rows[4][9]=2;
+  const r=I.parseBrinks(rows);
+  assert.strictEqual(r.ok,false);assert.ok(r.error.includes('Fila 5')&&r.error.includes('inicio'));
+});
+
 /* ------------------------------------------------------------------ identificación de personas */
 function attribute(aliases){
   const r=I.parseBrinks(F.brinksRows());let identified=0,unattributed=0;const suggestions={};
