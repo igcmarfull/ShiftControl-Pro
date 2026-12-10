@@ -182,6 +182,31 @@ ok('custodia: un saldo negativo se informa',()=>{
   assert.strictEqual(r.balance,-1000);assert.ok(r.errors.some(e=>/negativo/.test(e)));
 });
 
+/* ------------------------------------------------------------------ sugerencia de enlaces */
+const E=(id,remaining,date='2026-12-09',receivedDate=date,folio=id)=>({id,folio,date,receivedDate,remaining});
+ok('sugiere el sobre con el mismo monto',()=>{
+  const r=C.suggestLinks([{txId:'T1',date:'2026-12-10',amount:400000}],[E('s1',230000),E('s2',400000)]);
+  assert.deepStrictEqual(r.T1,{envelopeId:'s2',amount:400000,alternatives:0});
+});
+ok('con montos repetidos usa cada sobre una vez, del más antiguo al más nuevo',()=>{
+  const r=C.suggestLinks([{txId:'T1',date:'2026-12-10',amount:100000},{txId:'T2',date:'2026-12-10',amount:100000}],
+    [E('s2',100000,'2026-12-09'),E('s1',100000,'2026-12-08')]);
+  assert.strictEqual(r.T1.envelopeId,'s1');assert.strictEqual(r.T1.alternatives,1);
+  assert.strictEqual(r.T2.envelopeId,'s2');
+});
+ok('no sugiere un sobre recibido después del depósito',()=>{
+  const r=C.suggestLinks([{txId:'T1',date:'2026-12-09',amount:50000}],[E('s1',50000,'2026-12-09','2026-12-10')]);
+  assert.strictEqual(r.T1.envelopeId,null);
+});
+ok('sin coincidencia exacta no sugiere nada',()=>{
+  const r=C.suggestLinks([{txId:'T1',date:'2026-12-10',amount:630000}],[E('s1',400000),E('s2',230000)]);
+  assert.strictEqual(r.T1.envelopeId,null);
+});
+ok('usa lo que falta enlazar de una transferencia parcial',()=>{
+  const r=C.suggestLinks([{txId:'T1',date:'2026-12-10',amount:630000,remaining:230000}],[E('s1',230000)]);
+  assert.deepStrictEqual(r.T1,{envelopeId:'s1',amount:230000,alternatives:0});
+});
+
 /* ------------------------------------------------------------------ estados de jornada */
 ok('una jornada cerrada sigue cerrada aunque cambien los datos',()=>{
   assert.strictEqual(C.dayState('cerrada','pendiente'),'cerrada');

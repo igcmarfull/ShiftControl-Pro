@@ -92,7 +92,7 @@ async function load(){
     const [itamImps,txs,custodyTx,envelopes,moves,links,adjustments,days,aliasRows,recent,audit]=await Promise.all([
       q(db.from('cash_imports').select('id, operational_date, closure').eq('company_id',company).eq('kind','itam').is('voided_at',null).gte('operational_date',from).lte('operational_date',to)),
       q(eq('cash_brinks_tx').is('voided_at',null).gte('operational_date',from).lte('operational_date',to).order('started_at').limit(5000)),
-      q(db.from('cash_brinks_tx').select('id, tx_id, amount, operational_date, started_at').eq('company_id',company).eq('kind','custodia').is('voided_at',null).limit(5000)),
+      q(db.from('cash_brinks_tx').select('id, tx_id, amount, operational_date, started_at, user_name').eq('company_id',company).eq('kind','custodia').is('voided_at',null).limit(5000)),
       q(eq('cash_envelopes').order('operational_date').limit(5000)),
       q(eq('cash_custody_moves').is('voided_at',null).order('moved_on')),
       q(eq('cash_custody_links').is('voided_at',null)),
@@ -109,6 +109,7 @@ async function load(){
     S.status='ready';
   }catch(e){S.status=e.code==='unavailable'?'unavailable':'error';S.message=e.message}
   finally{S.loading=false;render()}
+  if(S.linksAfterImport&&S.status==='ready'){S.linksAfterImport=false;if(pendingTransfers().length)openLinks(true)}
 }
 
 /* ------------------------------------------------------------------ cálculo */
@@ -204,6 +205,9 @@ function alerts(x){
   if(envWait.length)list.push(['warn',`${envWait.length} sobre(s) sin contar por ${money(envWait.reduce((s,e)=>s+ +e.declared,0))}.`]);
   const pendAdj=S.data.adjustments.filter(a=>a.status==='pendiente'&&a.operational_date>=x.r.from&&a.operational_date<=x.r.to);
   if(pendAdj.length)list.push(['warn',`${pendAdj.length} ajuste(s) esperan aprobación.`]);
+  const pt=pendingTransfers();
+  if(pt.length){const sug=suggestions(pt),hits=pt.filter(t=>sug[t.id].envelopeId).length;
+    list.push(['warn',`${pt.length} depósito(s) de custodia sin sobres enlazados por ${money(pt.reduce((s,t)=>s+t.remaining,0))}${hits?` · ${hits} calzan con un sobre`:''}. <button class="cc-lnk" data-cc="links">Enlazar sobres</button>`])}
   cust.errors.forEach(t=>list.push(['crit',t]));
   const odd=S.data.txs.filter(t=>t.kind==='trabajadora'&&t.operational_date>=x.r.from&&t.operational_date<=x.r.to).filter(t=>{
     const pl=planned(t.employee_id);if(!pl.length)return false;
@@ -456,6 +460,52 @@ async function unlink(linkId){
   catch(e){err(e.message)}
 }
 
+/* enlace de transferencias de custodia con sobres */
+// Transferencias de custodia (todas las fechas) con monto aún sin enlazar a sobres.
+function pendingTransfers(){
+  return S.data.custodyTx.map(t=>({...t,remaining:+t.amount-S.data.links.filter(l=>l.brinks_tx===t.id).reduce((s,l)=>s+ +l.amount,0)}))
+    .filter(t=>t.remaining>0).sort((a,b)=>String(a.started_at).localeCompare(String(b.started_at)));
+}
+function envelopesInCustody(){
+  return S.data.envelopes.filter(e=>e.status!=='anulado').map(e=>({id:e.id,folio:e.folio,employeeId:e.employee_id,date:e.operational_date,receivedDate:e.received_on,
+    remaining:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(e=>e.remaining>0);
+}
+const suggestions=pt=>C().suggestLinks(pt.map(t=>({txId:t.id,date:t.operational_date,amount:+t.amount,remaining:t.remaining})),envelopesInCustody());
+function openLinks(afterImport){
+  const pt=pendingTransfers(),envs=envelopesInCustody(),sug=suggestions(pt);
+  if(!pt.length){toast('No hay depósitos de custodia por enlazar.');return}
+  const row=t=>{const g=sug[t.id],el=envs.filter(e=>(e.receivedDate||e.date)<=t.operational_date);
+    const note=g.envelopeId?(g.alternatives?`Mismo monto. Hay ${g.alternatives} sobre(s) más con ese monto: revisa el folio.`:'Mismo monto que el sobre.'):el.length?'No calza con ningún sobre: elige uno o déjalo para revisar.':'No hay sobres en custodia recibidos hasta ese día.';
+    return `<div class="cc-lk${g.envelopeId?' ok':''}" data-tx="${t.id}" data-left="${t.remaining}">
+      <div><b>${money(t.amount)}</b><small>${dmy(t.started_at)} ${hm(t.started_at)} · ${esc(t.user_name||'')}${t.remaining<+t.amount?` · faltan ${money(t.remaining)}`:''}</small></div>
+      <select class="cc-in sm" data-cc="lk-env"><option value="">— Sin enlazar —</option>${el.map(e=>`<option value="${e.id}" data-left="${e.remaining}" ${g.envelopeId===e.id?'selected':''}>${esc(e.folio)} · ${esc(nameOf(e.employeeId))} · ${dmy(e.date)} · queda ${money(e.remaining)}</option>`).join('')}</select>
+      <input class="cc-in sm" data-cc="lk-amt" inputmode="numeric" value="${g.envelopeId?g.amount:''}" aria-label="Monto a enlazar">
+      <label class="cc-chk sm"><input type="checkbox" data-cc="lk-on" ${g.envelopeId?'checked':''}> Enlazar</label>
+      <em>${note}</em></div>`};
+  layer(`<h3>Enlazar depósitos de custodia con sobres</h3>
+    <p>${afterImport?'Se importaron depósitos de administración. ':''}Cada depósito que hace administración con dinero del buzón se enlaza al sobre que llevó: así no se cuenta dos veces y la custodia cuadra. Se sugiere el sobre con el mismo monto; confirma revisando el folio.</p>
+    <div class="cc-lks">${pt.map(row).join('')}</div>
+    <p class="cc-mini">Si un depósito llevó varios sobres, enlaza uno aquí y los demás desde «Sobres» en la tabla de depósitos.</p>
+    ${foot('links-ok','Enlazar marcados')}`,'wide');
+}
+function linkRowChange(sel){
+  const r=sel.closest('.cc-lk'),opt=sel.selectedOptions[0],amt=r.querySelector('[data-cc="lk-amt"]'),on=r.querySelector('[data-cc="lk-on"]');
+  if(!sel.value){amt.value='';on.checked=false;return}
+  amt.value=Math.min(+r.dataset.left,+opt.dataset.left);on.checked=true;
+}
+function saveLinks(){
+  const rows=[...document.querySelectorAll('#ccLayer .cc-lk')].map(r=>({tx:r.dataset.tx,env:r.querySelector('[data-cc="lk-env"]').value,
+    amt:Number(String(r.querySelector('[data-cc="lk-amt"]').value).replace(/[.$\s]/g,'')),on:r.querySelector('[data-cc="lk-on"]').checked})).filter(r=>r.on);
+  if(!rows.length)return err('Marca al menos un depósito para enlazar.');
+  if(rows.some(r=>!r.env||!(r.amt>0)))return err('Cada depósito marcado necesita un sobre y un monto mayor que cero.');
+  const used={};for(const r of rows){used[r.env]=(used[r.env]||0)+r.amt}
+  const envs=Object.fromEntries(envelopesInCustody().map(e=>[e.id,e]));
+  const over=Object.entries(used).find(([id,a])=>a>(envs[id]?.remaining||0));
+  if(over)return err(`El sobre ${envs[over[0]]?.folio||''} quedaría con más enlazado de lo que tiene.`);
+  run(async()=>{for(const r of rows)await rpc('cash_custody_link',{p_company_id:companyId(),p_tx:r.tx,p_envelope_id:r.env,p_amount:r.amt})},
+    `${rows.length} depósito(s) enlazado(s).`);
+}
+
 /* custodia */
 function openMove(kind){
   layer(`<h3>${kind==='inicial'?'Saldo inicial de custodia':'Otra salida autorizada'}</h3>
@@ -643,6 +693,7 @@ function saveImport(){
       const r=await rpc('cash_import_brinks',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash},p_txs:txs});
       if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
       toast(`${r.inserted} transacción(es) nuevas, ${r.skipped} ya estaban.`);
+      S.linksAfterImport=txs.some(t=>t.kind==='custodia');
       if(r.from){S.date=r.from;S.mode=r.from===r.to?'day':'week'}
     }
   },imp.kind==='itam'?'Reporte iTam importado.':null);
@@ -703,7 +754,7 @@ function onClick(ev){
     review:()=>dayAction('revision'),unreview:()=>dayAction('pendiente'),close:openClose,'close-ok':saveClose,
     reopen:()=>openReason(`Reabrir jornada del ${dmy(S.date)}`,'Queda en revisión. Se registra quién la reabrió, cuándo y por qué; la foto del cierre se conserva.','reopen-ok',S.date,'Reabrir'),
     'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
-    'import-ok':saveImport
+    'import-ok':saveImport,links:()=>openLinks(false),'links-ok':saveLinks
   }[a];
   if(act){ev.preventDefault();act()}
 }
@@ -711,6 +762,7 @@ function onChange(ev){
   const el=ev.target;
   if(el.id==='ccFile'&&el.files?.[0])return readImport(el.files[0]);
   if(el.id==='ccKind')return attrToggle();
+  if(el.dataset?.cc==='lk-env')return linkRowChange(el);
   if(el.id==='ccImpDate'&&S.imp)S.imp.date=el.value;
   if(['ccEmp','ccDate'].includes(el.id)&&$('ccFolio'))envHint();
   const a=el.dataset?.cc;

@@ -28,6 +28,8 @@ Nadie queda como faltante mientras haya algo pendiente: período sin terminar, j
 ## Custodia de administración
 `saldo inicial + sobres recibidos − transferencias a Brink's − otras salidas autorizadas = saldo esperado`. Cuando administración deposita en Brink's dinero de los sobres, ese depósito se marca como **transferencia de custodia**: rebaja la custodia y **no** cuenta como rendición de nadie (el sobre ya rindió por la trabajadora). Una transferencia puede llevar varios sobres y un sobre puede ir en partes; cada parte queda enlazada. No se puede enlazar más que el monto de la transferencia ni más de lo que tiene el sobre.
 
+**Forma recomendada de depositar:** administración deposita con su propio usuario de Brink's (recordado una vez como «Administración: transferencia de custodia») y, si se puede, **un depósito por sobre**. Al importar Brink's se abre «Enlazar depósitos de custodia con sobres», que sugiere para cada depósito el sobre en custodia con **el mismo monto** recibido a más tardar ese día (si hay varios iguales, el más antiguo, y avisa). Se confirma revisando el folio. Los depósitos que no calzan quedan en una alerta con el botón «Enlazar sobres» hasta resolverlos. No se recomienda depositar con el RUT de cada trabajadora: el depósito se leería como una rendición nueva (doble conteo) y caería en la jornada del depósito, no en la de la venta.
+
 ## Jornadas
 Estados: Sin información, Pendiente de conciliación, En revisión, Cuadrada y Cerrada por gerencia. «En revisión» y «Cerrada» se guardan; los otros se calculan. Cerrar guarda una foto de los totales; si la jornada no está cuadrada, exige una nota. Una jornada cerrada no acepta sobres, atribuciones, ajustes, importaciones ni anulaciones hasta reabrirla con motivo; la reapertura queda con usuario, fecha y motivo, y la foto del cierre se conserva.
 
@@ -36,11 +38,11 @@ Tablas `cash_imports`, `cash_itam_lines`, `cash_brinks_tx` (única por empresa y
 
 ## Verificación
 - `node src/modules/cash-control/cash-import.test.js` (23): montos, fechas, RUT, lectores con datos ficticios que reproducen los totales de referencia (esperado $7.726.672, Brink's $7.873.000, identificado $5.010.000, por atribuir $2.863.000, diferencia preliminar $2.716.672), duplicados, archivos inválidos, identificación sin uniones dudosas y el lector xlsx con descriptores de datos.
-- `node src/modules/cash-control/cash-calc.test.js` (28): turno A en su fecha de término, asignación de turnos sin faltas laborales, totales de referencia reproducibles, nada conciliado con pendientes, sobres, ajustes, custodia sin doble conteo y transferencias parciales, jornadas cerradas.
+- `node src/modules/cash-control/cash-calc.test.js` (33): turno A en su fecha de término, asignación de turnos sin faltas laborales, totales de referencia reproducibles, nada conciliado con pendientes, sobres, ajustes, custodia sin doble conteo y transferencias parciales, sugerencia de enlaces por monto, jornadas cerradas.
 - SQL local: `supabase/tests/efectivo_local.sql` (72 comprobaciones): importación idempotente, traslapes, conflictos atómicos, atribución con auditoría, sobres, custodia, ajustes, cierre/reapertura, anulación y reimportación, permisos, aislamiento entre empresas e inmutabilidad.
 - Los dos archivos reales de una jornada se leyeron en el navegador con los totales esperados; no están en el repositorio.
 
 ## Pendiente de decidir
-- Quiénes son los usuarios de Brink's que no son atendedoras (se pueden recordar como custodia o «no es venta de isla»).
+- Usuarios de Brink's compartidos: si una trabajadora deposita con el usuario de otra persona, se recuerda la equivalencia al importar (solo si ese usuario lo usa únicamente ella).
 - Saldo inicial de custodia y fecha de inicio del control.
 - Dónde guardar la foto del sobre.

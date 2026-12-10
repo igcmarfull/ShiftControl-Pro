@@ -186,6 +186,25 @@ function custody({moves=[],envelopes=[],transfers=[],links=[]}){
       transfers:sum(transfers,t=>t.amount),outflows:sum(moves.filter(m=>m.type==='salida'),m=>m.amount)}};
 }
 
+/* Sugiere qué sobre fue en cada transferencia de custodia: el sobre con lo que queda en custodia IGUAL a lo que falta
+   enlazar de la transferencia, recibido a más tardar el día del depósito. Si hay varios iguales, el más antiguo
+   (por fecha de recepción, jornada y folio) y se avisa cuántos más había. Cada sobre se usa una vez. Es solo una
+   sugerencia: el administrador confirma. Sin coincidencia exacta, envelopeId queda null.
+   transfers: [{txId, date, amount, remaining}]  envelopes: [{id, folio, date, receivedDate, remaining}] */
+function suggestLinks(transfers,envelopes){
+  const left=new Map((envelopes||[]).map(e=>[e.id,Number(e.remaining)||0]));
+  const recv=e=>e.receivedDate||e.date;
+  const order=(a,b)=>recv(a)<recv(b)?-1:recv(a)>recv(b)?1:a.date<b.date?-1:a.date>b.date?1:String(a.folio||a.id).localeCompare(String(b.folio||b.id),'es',{numeric:true});
+  const out={};
+  (transfers||[]).forEach(t=>{
+    const need=t.remaining!=null?Number(t.remaining):Number(t.amount);
+    const cands=need>0?(envelopes||[]).filter(e=>left.get(e.id)===need&&recv(e)<=t.date).sort(order):[];
+    if(cands.length){out[t.txId]={envelopeId:cands[0].id,amount:need,alternatives:cands.length-1};left.set(cands[0].id,0)}
+    else out[t.txId]={envelopeId:null,amount:0,alternatives:0};
+  });
+  return out;
+}
+
 /* ------------------------------------------------------------------ jornadas */
 const DAY_STATES=['sin_informacion','pendiente','en_revision','cuadrada','cerrada'];
 const DAY_LABEL={sin_informacion:'Sin información',pendiente:'Pendiente de conciliación',en_revision:'En revisión',cuadrada:'Cuadrada',cerrada:'Cerrada por gerencia'};
@@ -199,7 +218,7 @@ function dayState(stored,computed){
 const money=n=>(n<0?'-$':'$')+Math.abs(Math.round(Number(n)||0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 
 const api={SHIFTS,SHIFT_NAME,DEFAULT_GRACE_MIN,dayNum,isoOf,addDays,minutesOf,localIsoOf,shiftWindow,operationalDateOf,shiftAt,
-  assignShift,plannedShifts,reconcile,custody,DAY_STATES,DAY_LABEL,dayState,money};
+  assignShift,plannedShifts,reconcile,custody,suggestLinks,DAY_STATES,DAY_LABEL,dayState,money};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.CashCalc=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);
