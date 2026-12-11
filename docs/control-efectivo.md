@@ -35,6 +35,10 @@ Pestañas: **Resumen** (alertas «Para revisar», bloque principal esperado → 
 
 **Análisis** (rango de 7, 30 o 90 días hasta el período mirado; solo datos importados): diferencia acumulada, esperado vs rendido y saldo en custodia como líneas con guía al pasar el mouse; mapa de calor trabajadora × jornada (rojo falta, azul sobra, gris cuadra, atenuado si la jornada no está cerrada); esperado vs rendido por turno (turno según los depósitos y sobres de cada trabajadora, no según la hora, y nunca para deducir faltas); diferencia acumulada por trabajadora en jornadas cerradas; días entre recibir un sobre y depositarlo; antigüedad de los sobres en custodia.
 
+**Colores** («Azul Prosercom»): Brink's en azul marino, sobres en celeste, esperado iTam en gris de referencia; el rojo queda solo para faltas. Validados para daltonismo en claro y oscuro.
+
+**Celular**: sin título repetido; «↥ iTam», «↥ Brink's» y «＋ Sobre» en una fila; período corto («Mié 9 dic») con «Marcar en revisión» / «Cerrar jornada» dentro de «⋯»; «Para revisar» en una línea que se abre al tocarla; el bloque principal sin el anillo. Mientras está abierta esta pestaña se oculta el «◎ Hoy» y el mes de Finanzas, que no la mueven.
+
 ## Jornadas
 Estados: Sin información, Pendiente de conciliación, En revisión, Cuadrada y Cerrada por gerencia. «En revisión» y «Cerrada» se guardan; los otros se calculan. Cerrar guarda una foto de los totales; si la jornada no está cuadrada, exige una nota. Una jornada cerrada no acepta sobres, atribuciones, ajustes, importaciones ni anulaciones hasta reabrirla con motivo; la reapertura queda con usuario, fecha y motivo, y la foto del cierre se conserva.
 

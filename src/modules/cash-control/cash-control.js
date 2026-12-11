@@ -63,6 +63,13 @@ function periodLabel(){
   if(S.mode==='week')return `Semana del ${dmy(r.from)} al ${dmy(r.to)}`;
   return `${MONTHS[+S.date.slice(5,7)-1]} ${S.date.slice(0,4)}`.replace(/^./,c=>c.toUpperCase());
 }
+/* Rótulo corto para el celular: «Mié 9 dic», «7–13 dic», «Diciembre 2026». */
+function periodShort(){
+  const r=range(),mon=iso=>MONTHS[+iso.slice(5,7)-1].slice(0,3),d=iso=>+iso.slice(8,10);
+  if(S.mode==='day')return `${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][new Date(r.from+'T12:00:00Z').getUTCDay()]} ${d(r.from)} ${mon(r.from)}`;
+  if(S.mode==='week')return r.from.slice(5,7)===r.to.slice(5,7)?`${d(r.from)}–${d(r.to)} ${mon(r.to)}`:`${d(r.from)} ${mon(r.from)} – ${d(r.to)} ${mon(r.to)}`;
+  return periodLabel();
+}
 function shiftPeriod(k){
   if(S.mode==='day')S.date=C().addDays(S.date,k);
   else if(S.mode==='week')S.date=C().addDays(S.date,7*k);
@@ -186,9 +193,9 @@ function head(x){
     <div><span class="cc-kick">Finanzas · Control de efectivo</span><h2>Centro de Control de Efectivo</h2>
       <p>iTam → Brink's y buzón · conciliación por trabajadora, custodia y cierre de jornadas</p></div>
     <div class="cc-acts">
-      <button class="cc-btn" data-cc="import" data-kind="itam">Importar iTam</button>
-      <button class="cc-btn" data-cc="import" data-kind="brinks">Importar Brink's</button>
-      <button class="cc-btn pri" data-cc="envelope">＋ Sobre del buzón</button>
+      <button class="cc-btn" data-cc="import" data-kind="itam"><span class="cc-om" aria-hidden="true">↥ </span><span class="cc-od">Importar </span>iTam</button>
+      <button class="cc-btn" data-cc="import" data-kind="brinks"><span class="cc-om" aria-hidden="true">↥ </span><span class="cc-od">Importar </span>Brink's</button>
+      <button class="cc-btn pri" data-cc="envelope">＋ Sobre<span class="cc-od"> del buzón</span></button>
     </div></div>
   <div class="cc-nav">
     <div class="cc-seg" role="group" aria-label="Período">${[['day','Día'],['week','Semana'],['month','Mes']].map(([k,l])=>`<button class="${S.mode===k?'on':''}" data-cc="mode" data-mode="${k}" aria-pressed="${S.mode===k}">${l}</button>`).join('')}</div>
@@ -196,8 +203,9 @@ function head(x){
       <input type="date" class="cc-in" data-cc="date" value="${esc(S.date)}" aria-label="Fecha">
       <button class="cc-btn ic" data-cc="next" aria-label="Período siguiente">›</button>
       <button class="cc-btn" data-cc="today">Hoy</button></div>
-    <div class="cc-pl"><b>${esc(periodLabel())}</b>${x?stateChip(x.state):''}</div>
+    <div class="cc-pl"><b><span class="cc-od">${esc(periodLabel())}</span><span class="cc-om">${esc(periodShort())}</span></b>${x?stateChip(x.state):''}</div>
     <div class="cc-acts">${dayActs}</div>
+    ${dayActs?`<details class="cc-mm"><summary class="cc-btn ic" aria-label="Acciones de la jornada" title="Acciones de la jornada">⋯</summary><div class="cc-mmp">${dayActs}</div></details>`:''}
   </div>`;
 }
 function alerts(x){
@@ -228,7 +236,9 @@ function alerts(x){
   const icon={warn:'!',crit:'▲',info:'i'};
   list.sort((a,b)=>(a[0]==='crit'?0:a[0]==='warn'?1:2)-(b[0]==='crit'?0:b[0]==='warn'?1:2));
   const shown=S.showAlerts?list:list.slice(0,3);
-  return `<div class="cc-alerts" role="status"><div class="cc-alh"><b>Para revisar</b><span class="cc-badge">${list.length}</span></div>${shown.map(([t,m])=>`<div class="cc-al ${t}"><span>${icon[t]}</span><p>${m}</p></div>`).join('')}
+  const plain=list[0][1].replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim();
+  // En el celular, cerrado, se ve solo una línea: cantidad + primer aviso.
+  return `<div class="cc-alerts${S.showAlerts?' open':''}" role="status"><button class="cc-alsum" data-cc="alertsm" aria-label="Ver los ${list.length} avisos"><span class="cc-badge ${list[0][0]}">${list.length}</span><span class="t">${plain}</span><b>Ver ›</b></button><div class="cc-alh"><b>Para revisar</b><span class="cc-badge">${list.length}</span></div>${shown.map(([t,m])=>`<div class="cc-al ${t}"><span>${icon[t]}</span><p>${m}</p></div>`).join('')}
     ${list.length>3?`<button class="cc-lnk" data-cc="alerts">${S.showAlerts?'Ver menos':`Ver ${list.length-3} más`}</button>`:''}</div>`;
 }
 function kpis(x){
@@ -310,7 +320,7 @@ function analysis(){
     <div class="cc-g2">
       ${card('Esperado vs rendido','Efectivo de iTam contra lo depositado en Brink\'s y sobres, por jornada.',
         G().stockHead({label:'Rendido en el período',value:money(Rn),change:E?`${Math.round(Rn/E*1000)/10} % de lo esperado`:'',tone:Rn>=E?'good':'',sub:`Esperado ${money(E)}`})+
-        G().stock(erPts,[{k:'e',label:'Esperado',color:'var(--cc-s1)',area:true},{k:'r',label:'Rendido',color:'var(--cc-s2)'}],{height:250,width:wSmall}))}
+        G().stock(erPts,[{k:'e',label:'Esperado',color:'var(--cc-exp)',area:true},{k:'r',label:'Rendido',color:'var(--cc-s2)'}],{height:250,width:wSmall}))}
       ${card('Saldo en custodia','Efectivo de sobres que administración tiene por depositar, al cierre de cada día.',
         G().stockHead({label:'Saldo hoy',value:money(b1),change:`${sign(b1-b0)} ${money(Math.abs(b1-b0))} en el período`,tone:b1<0?'crit':'',sub:`${envelopesInCustody().length} sobre(s) por depositar`})+
         G().stock(bPts,[{k:'b',label:'Saldo',color:'var(--cc-s3)',area:true}],{height:250,width:wSmall}),'','<button class="cc-lnk" data-cc="tab" data-tab="sobres">Ver detalle</button>')}
@@ -895,7 +905,7 @@ function onClick(ev){
     review:()=>dayAction('revision'),unreview:()=>dayAction('pendiente'),close:openClose,'close-ok':saveClose,
     reopen:()=>openReason(`Reabrir jornada del ${dmy(S.date)}`,'Queda en revisión. Se registra quién la reabrió, cuándo y por qué; la foto del cierre se conserva.','reopen-ok',S.date,'Reabrir'),
     'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
-    'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},links:()=>openLinks(false),'links-ok':saveLinks
+    'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},alertsm:()=>{S.showAlerts=true;render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},links:()=>openLinks(false),'links-ok':saveLinks
   }[a];
   if(act){ev.preventDefault();act()}
 }
@@ -937,6 +947,8 @@ function mount(){
 }
 function onTab(){
   const panel=document.querySelector('[data-finance-panel="deposits"]');
+  // El selector de mes y «◎ Hoy» de Finanzas no mueven esta pestaña: se ocultan mientras está abierta (tiene su propio período).
+  document.body.classList.toggle('cc-tab-on',!!panel?.classList.contains('active'));
   if(panel?.classList.contains('active')&&isAdmin()&&S.status!=='ready'&&!S.loading)load();
 }
 function init(){

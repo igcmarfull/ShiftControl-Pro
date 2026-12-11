@@ -1,6 +1,6 @@
 /* Gráficos del Centro de Control de Efectivo: SVG dibujado desde los datos (sin librerías).
    Cada marca lleva data-tip con su detalle; el tooltip lo maneja cash-control.js.
-   Colores por rol (variables CSS de .cc-root): --cc-s1 esperado/iTam, --cc-s2 Brink's, --cc-s3 sobres;
+   Colores por rol (variables CSS de .cc-root): --cc-exp esperado/iTam (referencia), --cc-s2 Brink's, --cc-s3 sobres, --cc-s1 acento;
    estados reservados --cc-good, --cc-warn, --cc-crit y --cc-neutral, siempre con texto o ícono al lado. */
 (function(root){
 'use strict';
@@ -18,7 +18,7 @@ function flow(t){
   const parts=[
     {k:'Brink\'s directo identificado',v:t.identified,c:'var(--cc-s2)'},
     {k:'Sobres del buzón verificados',v:t.envelopesVerified,c:'var(--cc-s3)'},
-    {k:'Ajustes aprobados',v:t.adjustments,c:'var(--cc-s1)'},
+    {k:'Ajustes aprobados',v:t.adjustments,c:'var(--cc-exp)'},
     {k:'Sin rendición asociada',v:pend,c:'var(--cc-neutral)',hatch:true}
   ].filter(p=>p.v>0);
   const over=Math.max(0,t.identified+t.envelopesVerified+t.adjustments-t.expected);
@@ -53,7 +53,7 @@ function grouped(rows,nameOf,{limit=14}={}){
       </span>
       <span class="cc-grv">${short(r.expected)}<em>${short(rend)}</em></span></button>`;
   }).join('');
-  return `<div class="cc-leg"><span><i style="background:var(--cc-s1)"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Rendido (Brink's + sobres)</span></div>
+  return `<div class="cc-leg"><span><i style="background:var(--cc-exp)"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Rendido (Brink's + sobres)</span></div>
     <div class="cc-grs">${rowsHtml}</div>${rows.length>limit?`<div class="cc-mini">Se muestran las ${limit} con más efectivo esperado. La tabla de abajo tiene todas.</div>`:''}`;
 }
 
@@ -143,7 +143,7 @@ function hero(t,{state='',stateChip='',note=''}={}){
   const parts=[
     {k:'Brink\'s identificado',v:t.identified,c:'var(--cc-s2)'},
     {k:'Sobres verificados',v:t.envelopesVerified,c:'var(--cc-s3)'},
-    {k:'Ajustes aprobados',v:t.adjustments,c:'var(--cc-s1)'},
+    {k:'Ajustes aprobados',v:t.adjustments,c:'var(--cc-exp)'},
     {k:'Por resolver',v:Math.max(0,left),c:'var(--cc-neutral)',hatch:true}
   ].filter(p=>p.v>0);
   const total=parts.reduce((a,p)=>a+p.v,0)||1;
@@ -234,7 +234,7 @@ function bars(items,{note=''}={}){
 function shifts(list){
   if(!list.some(s=>s.expected||s.rendered))return empty('Sin datos por turno en el período.');
   const max=Math.max(1,...list.map(s=>Math.max(s.expected,s.rendered)));
-  return `<div class="cc-leg"><span><i style="background:var(--cc-s1)"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Rendido</span></div>
+  return `<div class="cc-leg"><span><i style="background:var(--cc-exp)"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Rendido</span></div>
   <div class="cc-shs">${list.map(s=>`<div class="cc-sh" data-tip="${esc(s.k)} · esperado ${money(s.expected)} · rendido ${money(s.rendered)} · diferencia ${money(s.expected-s.rendered)}">
     <span class="cc-shn">${esc(s.k)}<small>${esc(s.hours||'')}</small></span>
     <span class="cc-grb"><i class="b1" style="width:${s.expected/max*100}%"></i><i class="b2" style="width:${s.rendered/max*100}%"></i></span>
