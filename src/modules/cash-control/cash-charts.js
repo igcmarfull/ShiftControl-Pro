@@ -163,24 +163,48 @@ function hero(t,{state='',stateChip='',note=''}={}){
 }
 
 /* Por trabajadora: barra clara = esperado iTam, barra sólida = rendido, y la diferencia con su estado. */
-function workers(rows,nameOf,{limit=0}={}){
+/* Barras por trabajadora (Resumen): barra clara = esperado iTam; barras sólidas = Brink's y sobres. */
+function workersBars(rows,nameOf,{limit=0}={}){
   const data=rows.filter(r=>r.expected||r.brinks||r.envelopes||r.difference).slice().sort((a,b)=>b.expected-a.expected);
   if(!data.length)return empty('Sin trabajadoras identificadas en el período.');
   const shown=limit?data.slice(0,limit):data;
   const max=Math.max(...data.map(r=>Math.max(r.expected,r.brinks+r.envelopes+r.adjustments)),1);
   return `<div class="cc-leg"><span><i class="trk"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Brink's</span><span><i style="background:var(--cc-s3)"></i>Sobres</span></div>
-  <div class="cc-wks">${shown.map(r=>{const [cls,ic,lab]=STATUS[r.status]||STATUS.pendiente,n=nameOf(r.employeeId);
-    return `<button type="button" class="cc-wr" data-cc="worker" data-id="${esc(r.employeeId)}" data-tip="${esc(n)} · esperado ${money(r.expected)} · Brink's ${money(r.brinks)} · sobres ${money(r.envelopes)}${r.adjustments?` · ajustes ${money(r.adjustments)}`:''}">
+  <div class="cc-vks">${shown.map(r=>{const [cls,ic,lab]=STATUS[r.status]||STATUS.pendiente,n=nameOf(r.employeeId);
+    return `<button type="button" class="cc-vr" data-cc="worker" data-id="${esc(r.employeeId)}" data-tip="${esc(n)} · esperado ${money(r.expected)} · Brink's ${money(r.brinks)} · sobres ${money(r.envelopes)}${r.adjustments?` · ajustes ${money(r.adjustments)}`:''}">
+      <span class="cc-vn">${esc(n)}</span>
+      <span class="cc-vb"><i class="trk" style="width:${r.expected/max*100}%"></i><i class="b" style="width:${r.brinks/max*100}%;background:var(--cc-s2)"></i><i class="b" style="left:${r.brinks/max*100}%;width:${r.envelopes/max*100}%;background:var(--cc-s3)"></i></span>
+      <span class="cc-vd"><b>${r.difference?money(r.difference):'$0'}</b><span class="cc-st ${cls}">${ic} ${lab}</span></span></button>`}).join('')}</div>
+  ${limit&&data.length>limit?`<button class="cc-more" data-cc="tab" data-tab="trabajadoras">Ver las ${data.length} trabajadoras</button>`:''}`;
+}
+
+/* Cuánto rindió cada una: Brink's + sobres como % de su efectivo esperado iTam, contra la raya del 100 %.
+   La peor primero. Escala hasta 130 %: lo que pasa de ahí se recorta con «›». compact: sin columnas de esperado y rendido. */
+function workers(rows,nameOf,{limit=0,compact=false}={}){
+  const CAP=1.3,x=v=>Math.min(Math.max(v,0),CAP)/CAP*100;
+  const data=rows.filter(r=>r.expected||r.brinks||r.envelopes||r.difference).map(r=>({...r,rendido:r.expected-r.difference,p:r.expected>0?(r.expected-r.difference)/r.expected:null}))
+    .sort((a,b)=>(a.p??Infinity)-(b.p??Infinity)||b.difference-a.difference);
+  if(!data.length)return empty('Sin trabajadoras identificadas en el período.');
+  const shown=limit?data.slice(0,limit):data;
+  const pc=v=>v==null?'—':`${Math.round(v*100)} %`;
+  const head=`<div class="cc-leg"><span><i style="background:var(--cc-s2)"></i>Brink's</span><span><i style="background:var(--cc-s3)"></i>Sobres</span><span><i class="goal"></i>100 % del esperado iTam</span></div>
+  <div class="cc-wh${compact?' compact':''}"><span>Trabajadora</span><span class="cc-wsc">${compact?`<span style="left:0">0 %</span><span class="mid" style="left:${x(1)}%">100 %</span>`:`<span style="left:0">0 %</span><span class="mid" style="left:${x(.5)}%">50 %</span><span class="mid" style="left:${x(1)}%">100 %</span><span style="left:100%">130 %+</span>`}</span><span class="r">Rindió</span>${compact?'':'<span class="r x">Esperado</span><span class="r x">Rendido</span>'}<span class="r">Diferencia</span></div>`;
+  return `${head}<div class="cc-wks">${shown.map(r=>{const [,ic,lab]=STATUS[r.status]||STATUS.pendiente,n=nameOf(r.employeeId);
+    const base=r.expected>0?r.expected:Math.max(r.brinks+r.envelopes,1),over=r.p==null||r.p>CAP,k=r.p!=null&&r.p>CAP?CAP/r.p:1;
+    const b=r.brinks/base*k,e=r.envelopes/base*k,d=r.difference,final=r.status!=='pendiente';
+    return `<button type="button" class="cc-wr${compact?' compact':''}" data-cc="worker" data-id="${esc(r.employeeId)}" data-tip="${esc(n)} · ${lab}&#10;Esperado iTam ${money(r.expected)}&#10;Brink's ${money(r.brinks)} · sobres ${money(r.envelopes)}${r.adjustments?` · ajustes ${money(r.adjustments)}`:''}&#10;${d>0?'Falta '+money(d):d<0?'Sobra '+money(-d):'Cuadra'}">
       <span class="cc-wn">${esc(n)}</span>
-      <span class="cc-wb"><i class="trk" style="width:${r.expected/max*100}%"></i><i class="b" style="width:${r.brinks/max*100}%;background:var(--cc-s2)"></i><i class="b" style="left:${r.brinks/max*100}%;width:${r.envelopes/max*100}%;background:var(--cc-s3)"></i></span>
-      <span class="cc-wd"><b>${r.difference?money(r.difference):'$0'}</b><span class="cc-st ${cls}">${ic} ${lab}</span></span></button>`}).join('')}</div>
+      <span class="cc-wb"><i class="trk"></i><i class="b" style="width:${x(b)}%;background:var(--cc-s2)"></i>${e?`<i class="b" style="left:calc(${x(b)}% + 2px);width:max(0px,calc(${x(b+e)-x(b)}% - 2px));background:var(--cc-s3)"></i>`:''}<i class="goal" style="left:${x(1)}%"></i>${over?'<i class="ov">›</i>':''}</span>
+      <span class="r"><b>${pc(r.p)}</b></span>${compact?'':`<span class="r m x">${money(r.expected)}</span><span class="r m x">${money(r.rendido)}</span>`}
+      <span class="r cc-wd"><span class="cc-wdv"><i class="${d>0?'pos':d<0?'neg':'z'}"></i><b>${d>0?'falta ':d<0?'sobra ':''}${money(Math.abs(d))}</b></span>${final?'':`<small>${ic} ${lab}</small>`}</span></button>`}).join('')}</div>
   ${limit&&data.length>limit?`<button class="cc-more" data-cc="tab" data-tab="trabajadoras">Ver las ${data.length} trabajadoras</button>`:''}`;
 }
 
 /* Mapa de calor trabajadora × jornada. Divergente: rojo = falta, azul = sobra, gris = cuadra; vacío = no trabajó.
    Las jornadas sin cerrar se ven atenuadas porque su diferencia es preliminar. */
 function heatmap(days,nameOf){
-  const withInfo=days.filter(d=>d.state!=='sin_informacion');
+  days=days.map(d=>d.noItam?{...d,res:{...d.res,rows:[]}}:d);   // sin reporte iTam la diferencia no se conoce
+  const withInfo=days.filter(d=>d.state!=='sin_informacion'&&!d.noItam);
   if(withInfo.length<2)return empty('Hacen falta al menos 2 jornadas con información.');
   const ids=new Map();
   days.forEach(d=>d.res.rows.forEach(r=>{const o=ids.get(r.employeeId)||{abs:0,sum:0,n:0};o.abs+=Math.abs(r.difference);o.sum+=r.difference;o.n++;ids.set(r.employeeId,o)}));
@@ -259,8 +283,8 @@ function calendar(year,month,days,selected){
   const first=new Date(Date.UTC(year,month-1,1)).getUTCDay(),offset=(first+6)%7;
   const cells=[];for(let i=0;i<offset;i++)cells.push('<span class="cc-cd off"></span>');
   days.forEach(d=>{const [cls,ic,lab]=DAY_IC[d.state]||DAY_IC.sin_informacion;
-    cells.push(`<button type="button" class="cc-cd ${cls}${selected===d.date?' sel':''}" data-cc="day" data-date="${d.date}" data-tip="${d.date.split('-').reverse().join('-')} · ${lab}${d.state!=='sin_informacion'?` · diferencia ${money(d.difference)}`:''}" aria-label="${d.date} ${lab}">
-      <b>${+d.date.slice(8)}</b>${d.state!=='sin_informacion'?`<em>${d.difference?short(d.difference).replace('$',''):'0'}</em><span>${ic}</span>`:''}</button>`)});
+    cells.push(`<button type="button" class="cc-cd ${cls}${selected===d.date?' sel':''}" data-cc="day" data-date="${d.date}" data-tip="${d.date.split('-').reverse().join('-')} · ${lab}${d.noItam?' · falta importar el reporte iTam':d.state!=='sin_informacion'?` · diferencia ${money(d.difference)}`:''}" aria-label="${d.date} ${lab}">
+      <b>${+d.date.slice(8)}</b>${d.state!=='sin_informacion'?`<em>${d.noItam?'sin iTam':d.difference?short(d.difference).replace('$',''):'0'}</em><span>${ic}</span>`:''}</button>`)});
   return `<div class="cc-cal"><div class="cc-cw">${['L','M','M','J','V','S','D'].map(d=>`<span>${d}</span>`).join('')}</div><div class="cc-cg">${cells.join('')}</div>
     <div class="cc-leg">${Object.values(DAY_IC).map(([cls,ic,lab])=>`<span><i class="cc-ci ${cls}">${ic}</i>${lab}</span>`).join('')}</div></div>`;
 }
@@ -268,5 +292,5 @@ function calendar(year,month,days,selected){
 /* Medidor de % conciliado. */
 const meter=pct=>`<div class="cc-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`;
 
-root.CashCharts=Object.freeze({stock,stockHead,heatmap,bars,shifts,hero,ring,workers,flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
+root.CashCharts=Object.freeze({stock,stockHead,heatmap,bars,shifts,hero,ring,workers,workersBars,flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
 })(typeof window!=='undefined'?window:globalThis);

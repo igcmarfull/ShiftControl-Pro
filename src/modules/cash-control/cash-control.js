@@ -136,7 +136,7 @@ function dayRows(m=monthRange()){
   for(let n=C().dayNum(m.from);n<=C().dayNum(m.to);n++){
     const date=C().isoOf(n),res=C().reconcile(calcInput({from:date,to:date}));
     const state=C().dayState(storedDay(date),res.status);
-    out.push({date,state,label:C().DAY_LABEL[state],difference:res.totals.expected-res.totals.identified-res.totals.envelopesVerified-res.totals.adjustments,res});
+    out.push({date,state,label:C().DAY_LABEL[state],noItam:state!=='sin_informacion'&&res.missingDays.length>0,difference:res.totals.expected-res.totals.identified-res.totals.envelopesVerified-res.totals.adjustments,res});
   }
   return out;
 }
@@ -247,9 +247,10 @@ const signOf=v=>v>0?'▲':v<0?'▼':'=';
 /* Diferencia acumulada día a día (las jornadas sin información repiten el valor anterior). */
 function cumulative(days){
   let cum=null;
-  const pts=days.map(x=>{if(x.state!=='sin_informacion')cum=(cum||0)+x.difference;
-    return {date:x.date,v:{c:cum},note:x.state==='sin_informacion'?'sin información':`${x.label}${finalDay(x)?'':' (preliminar)'} · del día ${money(x.difference)}`}});
-  const info=days.filter(x=>x.state!=='sin_informacion'),total=cum||0;
+  const counts=x=>x.state!=='sin_informacion'&&!x.noItam;   // sin reporte iTam no hay esperado: no es sobra
+  const pts=days.map(x=>{if(counts(x))cum=(cum||0)+x.difference;
+    return {date:x.date,v:{c:cum},note:x.state==='sin_informacion'?'sin información':x.noItam?'falta el reporte iTam: no se suma':`${x.label}${finalDay(x)?'':' (preliminar)'} · del día ${money(x.difference)}`}});
+  const info=days.filter(counts),total=cum||0;
   return {pts,total,n:info.length,avg:info.length?Math.round(total/info.length):0,pre:info.filter(x=>!finalDay(x)).length};
 }
 function cumulativeHead(c){
@@ -272,7 +273,7 @@ function analysis(){
   d.txs.filter(t=>t.kind==='trabajadora'&&t.employee_id&&t.shift).forEach(t=>shiftOf.set(t.operational_date+'|'+t.employee_id,t.shift));
   d.envelopes.filter(e=>e.status!=='anulado'&&e.shift).forEach(e=>{const k=e.operational_date+'|'+e.employee_id;if(!shiftOf.has(k))shiftOf.set(k,e.shift)});
   const sh={B:{k:'Turno B',hours:'07–15',expected:0,rendered:0},C:{k:'Turno C',hours:'15–23',expected:0,rendered:0},A:{k:'Turno A',hours:'23–07',expected:0,rendered:0},'-':{k:'Sin turno',hours:'sin depósito propio',expected:0,rendered:0}};
-  days.forEach(day=>day.res.rows.forEach(r=>{const o=sh[shiftOf.get(day.date+'|'+r.employeeId)||'-'];o.expected+=r.expected;o.rendered+=r.brinks+r.envelopes+r.adjustments}));
+  days.filter(day=>!day.noItam).forEach(day=>day.res.rows.forEach(r=>{const o=sh[shiftOf.get(day.date+'|'+r.employeeId)||'-'];o.expected+=r.expected;o.rendered+=r.brinks+r.envelopes+r.adjustments}));
   const shiftList=['B','C','A','-'].map(k=>sh[k]).filter(o=>o.k!=='Sin turno'||o.expected||o.rendered);
   // sobres: cuántos días pasan entre que se reciben y se depositan en Brink's
   const txDate=new Map(d.custodyTx.map(t=>[t.id,t.operational_date]));
@@ -291,9 +292,9 @@ function analysis(){
     .map(([id,v])=>({k:nameOf(id),v:Math.abs(v),label:money(v),tone:v>0?'crit':'warn',sub:v>0?'▲ falta':'▼ sobra',tip:`${nameOf(id)}: ${money(v)} en ${closedN} jornada(s) cerradas`}));
   const lbl=`${dmy(tr.from)} al ${dmy(tr.to)}`;
   // series para los gráficos de líneas
-  const info=days.filter(x=>x.state!=='sin_informacion');
+  const info=days.filter(x=>x.state!=='sin_informacion'&&!x.noItam);
   const {pts:cumPts,total,avg,pre}=cumulative(days);
-  const erPts=days.map(x=>{const t=x.res.totals,has=x.state!=='sin_informacion';return {date:x.date,v:{e:has?t.expected:null,r:has?t.identified+t.envelopesVerified+t.adjustments:null},note:has?x.label:'sin información'}});
+  const erPts=days.map(x=>{const t=x.res.totals,has=x.state!=='sin_informacion'&&!x.noItam;return {date:x.date,v:{e:has?t.expected:null,r:has?t.identified+t.envelopesVerified+t.adjustments:null},note:has?x.label:x.noItam?'falta el reporte iTam':'sin información'}});
   const E=info.reduce((a,x)=>a+x.res.totals.expected,0),Rn=info.reduce((a,x)=>a+x.res.totals.identified+x.res.totals.envelopesVerified+x.res.totals.adjustments,0);
   const cust=custodyCalc(),balAt=date=>{let b=0;cust.series.forEach(q=>{if(q.date<=date)b=q.balance});return b};
   const bPts=days.map(x=>({date:x.date,v:{b:balAt(x.date)}})),b0=balAt(C().addDays(tr.from,-1)),b1=balAt(tr.to);
@@ -427,14 +428,14 @@ function render(){
   if(S.tab==='analisis')body=analysis();
   else if(S.tab==='resumen')body=`${alerts(x)}${G().hero(t,{state:x.state,note:heroNote})}${kpis(x)}
     <div class="cc-g2 r">
-      ${card('Por trabajadora','Toca una para ver su detalle.',G().workers(x.res.rows,nameOf,{limit:8}))}
+      ${card('Por trabajadora','Toca una para ver su detalle.',G().workersBars(x.res.rows,nameOf,{limit:8}))}
       ${card(`Calendario · ${monthName}`,'Toca un día para verlo.',G().calendar(+m.from.slice(0,4),+m.from.slice(5,7),x.days,S.mode==='day'?S.date:null))}
     </div>
     <div class="cc-g2">
       ${card('Ventas por medio de pago','Según el reporte iTam del período.',G().methods(t.salesByMethod))}
       ${trendCard()}
     </div>`;
-  else if(S.tab==='trabajadoras')body=`${card('Esperado vs rendido','Barra clara: esperado iTam. Barras sólidas: Brink\'s y sobres.',G().workers(x.res.rows,nameOf))}
+  else if(S.tab==='trabajadoras')body=`${card('Cuánto rindió cada una','Brink\'s y sobres como % de su efectivo esperado en iTam. La raya es el 100 %.',G().workers(x.res.rows,nameOf))}
     ${card('Conciliación por trabajadora','Esperado iTam − Brink\'s − sobres verificados − ajustes aprobados.',workersTable(x),'','<button class="cc-btn sm" data-cc="csv">Exportar CSV</button>')}`;
   else if(S.tab==='depositos')body=card('Depósitos Brink\'s','El turno A se registra en la fecha en que termina. La fecha de abono es la que informa Brink\'s.',txTable(x),'',
     `<span class="cc-fl">${pendingTransfers().length?'<button class="cc-btn sm" data-cc="links">Enlazar sobres</button>':''}<select class="cc-in sm" data-cc="shift" aria-label="Turno"><option value="">Todos los turnos</option>${['A','B','C'].map(s=>`<option value="${s}" ${S.shift===s?'selected':''}>Turno ${s}</option>`).join('')}</select></span>`);
