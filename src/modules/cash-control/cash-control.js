@@ -81,6 +81,8 @@ function nameOf(id){
 }
 const people=()=>employees().map(e=>({id:e.id,name:e.name,rut:e.rut}));
 const planned=id=>C().plannedShifts(window.state?.plans||[],id);
+// Horas de los otros depósitos Brink's guardados de la persona (para el depósito al salir del turno).
+const depositTimes=(id,except)=>id?S.data.txs.filter(t=>t.employee_id===id&&t.kind==='trabajadora'&&t.id!==except).map(t=>String(t.started_at).slice(0,19)):[];
 function aliases(){return (S.data?.aliases||[]).filter(a=>a.active).map(a=>({source:a.source,key:a.key,employeeId:a.employee_id}))}
 
 /* ------------------------------------------------------------------ carga */
@@ -216,8 +218,11 @@ function alerts(x){
   cust.errors.forEach(t=>list.push(['crit',t]));
   const odd=S.data.txs.filter(t=>t.kind==='trabajadora'&&t.operational_date>=x.r.from&&t.operational_date<=x.r.to).filter(t=>{
     const pl=planned(t.employee_id);if(!pl.length)return false;
-    return C().assignShift(String(t.started_at).slice(0,19),pl).how!=='plan';
+    return C().assignShift(String(t.started_at).slice(0,19),pl,{others:depositTimes(t.employee_id,t.id)}).how!=='plan';
   });
+  const early=misassigned();
+  if(early.length){const t=early[0];
+    list.push(['warn',`${early.length} depósito(s) quedaron en un turno que todavía no empezaba a la hora del depósito (por ejemplo ${esc(t.user_name)}, ${dmy(t.started_at)} ${hm(t.started_at)} quedó en jornada ${dmy(t.operational_date)} turno ${esc(t.shift)}). <button class="cc-lnk" data-cc="refix" data-id="${t.id}">Corregir</button>`])}
   if(odd.length)list.push(['info',`${odd.length} depósito(s) no coinciden con el turno planificado de la persona. Es solo un aviso para revisar; no indica una falta laboral.`]);
   if(!list.length)return '';
   const icon={warn:'!',crit:'▲',info:'i'};
@@ -508,7 +513,18 @@ function openReason(title,text,action,id,label='Anular'){
 }
 
 /* atribución y enlaces de custodia */
-function openAttr(id){
+// Depósitos guardados en una jornada/turno que empieza después de su hora (asignaciones antiguas a corregir).
+function misassigned(){
+  return S.data.txs.filter(t=>t.operational_date&&C().beforeShiftStart(String(t.started_at).slice(0,19),t.operational_date,t.shift))
+    .sort((a,b)=>String(a.started_at).localeCompare(String(b.started_at)));
+}
+// Abre la atribución con la jornada y turno que corresponden a la hora del depósito.
+function openRefix(id){
+  const t=S.data.txs.find(x=>x.id===id);if(!t)return;
+  const s=C().assignShift(String(t.started_at).slice(0,19),t.employee_id?planned(t.employee_id):null,{others:depositTimes(t.employee_id,t.id)});
+  openAttr(id,{date:s.date,shift:s.shift,note:`Corrección: el depósito de las ${hm(t.started_at)} es anterior al inicio del turno ${t.shift} del ${dmy(t.operational_date)}.`});
+}
+function openAttr(id,fix){
   const t=S.data.txs.find(x=>x.id===id);if(!t)return;
   const links=S.data.links.filter(l=>l.brinks_tx===id),used=links.reduce((s,l)=>s+ +l.amount,0);
   const envs=S.data.envelopes.filter(e=>e.status!=='anulado').map(e=>({e,left:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(o=>o.left>0);
@@ -516,10 +532,11 @@ function openAttr(id){
   layer(`<h3>Depósito Brink's ${money(t.amount)}</h3><p>${esc(t.user_name)} · ${dmy(t.started_at)} ${hm(t.started_at)} · abono ${dmy(t.deposit_date)} · transacción ${esc(t.tx_id)}</p>
     <div class="cc-fg"><label class="cc-f">Tipo<select id="ccKind" class="cc-in">${Object.entries(KIND_LABEL).map(([k,l])=>`<option value="${k}" ${t.kind===k?'selected':''}>${l}</option>`).join('')}</select></label>
     <label class="cc-f" id="ccEmpWrap">Trabajadora<select id="ccEmp" class="cc-in">${empOptions(t.employee_id||'')}</select>${sug.suggestions?.length?`<small>Sugerida por nombre: ${sug.suggestions.map(nameOf).map(esc).join(', ')}. Confírmala solo si estás segura.</small>`:''}</label>
-    <label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${t.operational_date}"></label>
-    <label class="cc-f">Turno<select id="ccShift" class="cc-in">${['A','B','C'].map(s=>`<option ${t.shift===s?'selected':''}>${s}</option>`).join('')}</select></label></div>
+    <label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${fix?fix.date:t.operational_date}"></label>
+    <label class="cc-f">Turno<select id="ccShift" class="cc-in">${['A','B','C'].map(s=>`<option ${(fix?fix.shift:t.shift)===s?'selected':''}>${s}</option>`).join('')}</select></label></div>
+    ${fix?`<div class="cc-mini">Estaba en jornada ${dmy(t.operational_date)} turno ${esc(t.shift)}, que empieza después de la hora del depósito. Se propone jornada ${dmy(fix.date)} turno ${esc(fix.shift)}.</div>`:''}
     <label class="cc-chk"><input type="checkbox" id="ccRemember"> Recordar para este usuario Brink's (ID ${esc(t.user_ref)})</label>
-    <label class="cc-f">Motivo o respaldo (opcional)<input id="ccNotes" class="cc-in" maxlength="200"></label>
+    <label class="cc-f">Motivo o respaldo (opcional)<input id="ccNotes" class="cc-in" maxlength="200" value="${fix?esc(fix.note):''}"></label>
     <input type="hidden" id="ccId" value="${t.id}">
     ${t.kind==='custodia'?`<h4>Sobres en esta transferencia · ${money(used)} de ${money(t.amount)}</h4>
       ${links.length?links.map(l=>{const e=S.data.envelopes.find(x=>x.id===l.envelope_id);return `<div class="cc-li"><span>${esc(e?.folio||'?')} · ${esc(nameOf(e?.employee_id))}</span><b>${money(l.amount)}</b><button class="cc-lnk dim" data-cc="unlink" data-id="${l.id}">Quitar</button></div>`}).join(''):'<div class="cc-mini">Aún no hay sobres enlazados.</div>'}
@@ -783,11 +800,14 @@ function saveImport(){
       if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
       S.mode='day';S.date=date;
     }else{
+      const whoOf=t=>byKey[I().aliasKey('brinks',t.userName,t.userId)]||'';
+      const inFile={};p.txs.forEach(t=>{const w=whoOf(t);if(w&&w[0]!=='@')(inFile[w]=inFile[w]||[]).push(t)});
       const txs=p.txs.map(t=>{
-        const who=byKey[I().aliasKey('brinks',t.userName,t.userId)]||'';
+        const who=whoOf(t);
         const kind=who==='@custodia'?'custodia':who==='@otro'?'otro':who?'trabajadora':'sin_atribuir';
         const emp=kind==='trabajadora'?who:null;
-        const s=C().assignShift(t.startedAt.slice(0,19),emp?planned(emp):null);
+        const others=emp?[...inFile[emp].filter(o=>o!==t).map(o=>o.startedAt),...depositTimes(emp)]:[];
+        const s=C().assignShift(t.startedAt.slice(0,19),emp?planned(emp):null,{others});
         return {tx_id:t.txId,machine:t.machine,point:t.point,service:t.service,user_ref:t.userId,user_name:t.userName,amount:t.amount,dc:t.dc||0,
           started_at:t.startedAt,ended_at:t.endedAt||null,brinks_at:t.brinksAt||null,deposit_date:t.depositDate||null,operational_date:s.date,shift:s.shift,kind,employee_id:emp};
       });
@@ -841,7 +861,7 @@ function onClick(ev){
     day:()=>{S.mode='day';S.date=el.dataset.date;load()},worker:()=>openWorker(id),
     sort:()=>{const t=el.dataset.t,k=el.dataset.k,cur=S.sort[t];S.sort[t]={k,dir:cur&&cur.k===k?-cur.dir:(k==='n'||k==='f'||k==='u'||k==='h'||k==='j'?1:-1)};render()},
     moretx:()=>{S.showTx=!S.showTx;render()},csv:exportCsv,
-    attr:()=>openAttr(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
+    attr:()=>openAttr(id),refix:()=>openRefix(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
     count:()=>openCount(id),'count-ok':saveCount,'envelope-ok':saveEnvelope,
     voidenv:()=>openReason('Anular sobre','El sobre deja de contar, pero queda registrado con el motivo.','voidenv-ok',id),
     'voidenv-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_envelope_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Sobre anulado.')},

@@ -42,6 +42,53 @@ ok('la planificación sirve aunque deposite después del fin (con aviso)',()=>{
   assert.deepStrictEqual([r.shift,r.how],['B','plan']);
   assert.strictEqual(r.notes.length,1);
 });
+ok('un depósito antes del inicio de su A planificada no se corre a la jornada siguiente',()=>{
+  // Trabaja C el 06 (reemplazo, fuera de su rol) y su rol dice A el 07: lo depositado a las 22:xx es del C del 06.
+  const pl=[{date:'2026-12-07',shift:'A'}];
+  ['2026-12-06T22:02:26','2026-12-06T22:44:00','2026-12-06T22:59:59'].forEach(t=>{
+    const r=C.assignShift(t,pl);
+    assert.deepStrictEqual([r.date,r.shift,r.how],['2026-12-06','C','reloj'],t);
+  });
+  const r=C.assignShift('2026-12-06T23:00:00',pl);
+  assert.deepStrictEqual([r.date,r.shift,r.how],['2026-12-07','A','plan']);
+});
+ok('el C que deposita pasadas las 23:00 sigue en el C aunque su rol diga A al día siguiente',()=>{
+  const pl=[{date:'2026-12-07',shift:'A'}];
+  const others=['2026-12-06T22:02:26','2026-12-06T22:44:00'];
+  ['2026-12-06T23:05:00','2026-12-06T23:59:59'].forEach(t=>{
+    const r=C.assignShift(t,pl,{others});
+    assert.deepStrictEqual([r.date,r.shift,r.how],['2026-12-06','C','continuidad'],t);
+    r.notes.forEach(n=>assert.ok(!/falta|ausen|inasist/i.test(n),n));
+  });
+  // sin depósitos suyos durante el C manda su A planificada
+  assert.deepStrictEqual(C.assignShift('2026-12-06T23:05:00',pl).shift,'A');
+  // desde las 00:00 las del C ya se fueron: aunque deposite corrido (turno extra), es plata de la A
+  ['2026-12-07T00:00:00','2026-12-07T00:40:00','2026-12-07T02:39:00'].forEach(t=>{
+    const r=C.assignShift(t,pl,{others});
+    assert.deepStrictEqual([r.date,r.shift,r.how],['2026-12-07','A','plan'],t);
+  });
+});
+ok('el C planificado que deposita pasadas las 23:00 queda en su C',()=>{
+  const r=C.assignShift('2026-12-06T23:40:00',[{date:'2026-12-06',shift:'C'}],{others:['2026-12-06T20:00:00']});
+  assert.deepStrictEqual([r.date,r.shift,r.how],['2026-12-06','C','plan']);
+  const r2=C.assignShift('2026-12-06T23:40:00',[{date:'2026-12-06',shift:'C'}]);
+  assert.deepStrictEqual([r2.date,r2.shift,r2.how],['2026-12-06','C','plan']);
+  const r3=C.assignShift('2026-12-06T23:40:00',null);
+  assert.deepStrictEqual([r3.date,r3.shift],['2026-12-06','C']);
+  // a las 00:10 ya es la A, con o sin rol C
+  assert.deepStrictEqual(C.assignShift('2026-12-07T00:10:00',null).shift,'A');
+  const r4=C.assignShift('2026-12-07T00:10:00',[{date:'2026-12-06',shift:'C'}],{others:['2026-12-06T20:00:00']});
+  assert.deepStrictEqual([r4.date,r4.shift,r4.how],['2026-12-07','A','reloj']);
+  // los otros turnos mantienen su margen de 2 horas
+  assert.deepStrictEqual(C.assignShift('2026-12-10T08:30:00',null).shift,'A');
+  assert.deepStrictEqual(C.assignShift('2026-12-09T16:30:00',null).shift,'B');
+});
+ok('detecta una asignación guardada a un turno que aún no empezaba',()=>{
+  assert.strictEqual(C.beforeShiftStart('2026-12-06T22:02:26','2026-12-07','A'),true);
+  assert.strictEqual(C.beforeShiftStart('2026-12-06T22:02:26','2026-12-06','C'),false);
+  assert.strictEqual(C.beforeShiftStart('2026-12-07T07:20:00','2026-12-07','A'),false);
+  assert.strictEqual(C.beforeShiftStart('2026-12-06T14:30:00','2026-12-06','C'),true);
+});
 ok('la hora de un depósito nunca genera una falta laboral',()=>{
   const r=C.assignShift('2026-12-09T13:00:00',[{date:'2026-12-09',shift:'C'}]);
   assert.ok(r.notes.length>=1);

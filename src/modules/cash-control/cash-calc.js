@@ -13,6 +13,8 @@ const pad=n=>String(n).padStart(2,'0');
 const SHIFTS=['A','B','C'];
 const SHIFT_NAME={A:'A · 23:00–07:00',B:'B · 07:00–15:00',C:'C · 15:00–23:00'};
 const DEFAULT_GRACE_MIN=120;                 // tiempo después del fin de un turno en que un depósito todavía es de ese turno
+const GRACE_BY_SHIFT={C:60};                 // el C termina a las 23:00 y a medianoche ya se fue: desde las 00:00 es plata de la A
+const graceOf=(shift,grace)=>grace!=null?grace:(GRACE_BY_SHIFT[shift]??DEFAULT_GRACE_MIN);
 
 /* ------------------------------------------------------------------ fechas locales (sin zona horaria) */
 const dayNum=iso=>Math.round(Date.UTC(+iso.slice(0,4),+iso.slice(5,7)-1,+iso.slice(8,10))/864e5);
@@ -40,27 +42,45 @@ function shiftAt(localIso){
 
 /* Asigna la fecha de rendición operativa y el turno a un depósito.
    planned: turnos planificados de la persona como [{date, shift}] (A/B/C, la A en su fecha de término), si se conocen.
-   1) Si tiene un turno planificado cuya ventana, alargada `grace` minutos después del fin, contiene la hora: ese turno.
-   2) Si no, por reloj: si la hora cae dentro de los `grace` minutos siguientes al fin de un turno, ese turno (se
+   Margen después del fin (`grace`): 2 horas, salvo el C, que llega solo hasta las 00:00.
+   1) Si tiene un turno planificado cuya ventana, alargada el margen después del fin, contiene la hora: ese turno.
+      Nunca un turno que todavía no empezaba: el efectivo depositado antes del inicio es de un turno anterior.
+   2) Si no, por reloj: si la hora cae dentro del margen siguiente al fin de un turno, ese turno (se
       deposita al salir); si no, el turno en curso.
-   Devuelve {date, shift, how:'plan'|'reloj', notes:[...]}: las notas son avisos, nunca una falta laboral. */
-function assignShift(localIso,planned,{grace=DEFAULT_GRACE_MIN}={}){
+   0) Antes que todo: si la hora cae dentro del margen siguiente al fin de un turno y la misma persona
+      depositó durante ese turno (`others`: horas locales de sus otros depósitos), es la plata de ese turno que se
+      termina de depositar al salir (p. ej. el C que deposita pasadas las 23:00), aunque su rol diga el turno siguiente.
+   Devuelve {date, shift, how:'plan'|'continuidad'|'reloj', notes:[...]}: las notas son avisos, nunca una falta laboral. */
+function assignShift(localIso,planned,{grace=null,others=[]}={}){
   const m=minutesOf(localIso),notes=[];
+  const om=(others||[]).filter(Boolean).map(o=>minutesOf(String(o).slice(0,19))).filter(x=>x!=null&&x<m);
+  const ending=SHIFTS.map(s=>[0,-1,1].map(k=>({date:addDays(operationalDateOf(localIso),k),shift:s}))).flat()
+    .map(p=>({...p,w:shiftWindow(p.date,p.shift)})).find(p=>m>=p.w.end&&m<p.w.end+graceOf(p.shift,grace)&&om.some(x=>x>=p.w.start&&x<p.w.end));
+  if(ending){
+    const inPlan=(planned||[]).some(p=>p.date===ending.date&&p.shift===ending.shift);
+    notes.push(`Depósito después del fin del turno ${ending.shift}, a continuación de sus depósitos de ese turno.`);
+    if(Array.isArray(planned)&&!inPlan)notes.push('No coincide con un turno planificado de la persona.');
+    return {date:ending.date,shift:ending.shift,how:inPlan?'plan':'continuidad',notes};
+  }
   const cand=(planned||[]).filter(p=>SHIFTS.includes(p.shift)).map(p=>({...p,w:shiftWindow(p.date,p.shift)}))
-    .filter(p=>m>=p.w.start-60&&m<p.w.end+grace)
+    .filter(p=>m>=p.w.start&&m<p.w.end+graceOf(p.shift,grace))
     .sort((a,b)=>Math.abs(m-a.w.end)-Math.abs(m-b.w.end));
   if(cand.length){
     const p=cand[0];
-    if(m<p.w.start)notes.push('Depósito antes del inicio de su turno.');
-    else if(m>=p.w.end)notes.push('Depósito después del fin de su turno.');
+    if(m>=p.w.end)notes.push('Depósito después del fin de su turno.');
     return {date:p.date,shift:p.shift,how:'plan',notes};
   }
   const prev=SHIFTS.map(s=>[0,-1,1].map(k=>({date:addDays(operationalDateOf(localIso),k),shift:s}))).flat()
-    .map(p=>({...p,w:shiftWindow(p.date,p.shift)})).find(p=>m>=p.w.end&&m<p.w.end+grace);
+    .map(p=>({...p,w:shiftWindow(p.date,p.shift)})).find(p=>m>=p.w.end&&m<p.w.end+graceOf(p.shift,grace));
   const now=shiftAt(localIso);
   const pick=prev||now;
   if(Array.isArray(planned))notes.push(planned.length?'No coincide con un turno planificado de la persona.':'La persona no tiene turnos planificados cerca de esta hora.');
   return {date:pick.date,shift:pick.shift,how:'reloj',notes};
+}
+
+// ¿La jornada y turno guardados empiezan después de la hora del depósito? (asignación imposible, hay que corregirla)
+function beforeShiftStart(localIso,date,shift){
+  return SHIFTS.includes(shift)&&!!date&&minutesOf(localIso)<shiftWindow(date,shift).start;
 }
 
 // Turnos planificados de una persona a partir de los registros de Planificación ({employeeId,date,code}).
@@ -217,7 +237,7 @@ function dayState(stored,computed){
 
 const money=n=>(n<0?'-$':'$')+Math.abs(Math.round(Number(n)||0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 
-const api={SHIFTS,SHIFT_NAME,DEFAULT_GRACE_MIN,dayNum,isoOf,addDays,minutesOf,localIsoOf,shiftWindow,operationalDateOf,shiftAt,
+const api={SHIFTS,SHIFT_NAME,DEFAULT_GRACE_MIN,GRACE_BY_SHIFT,dayNum,isoOf,addDays,minutesOf,localIsoOf,shiftWindow,operationalDateOf,shiftAt,beforeShiftStart,
   assignShift,plannedShifts,reconcile,custody,suggestLinks,DAY_STATES,DAY_LABEL,dayState,money};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.CashCalc=Object.freeze(api);
