@@ -468,15 +468,28 @@ const val=id=>($(id)?.value??'').trim();
 const num=id=>{const v=val(id).replace(/[.$\s]/g,'');return v===''?null:Number(v)};
 
 /* sobres */
-function openEnvelope(){
-  const date=S.mode==='day'?S.date:todayOp();
-  layer(`<h3>Sobre del buzón</h3><p>Registra el sobre al sacarlo del buzón. Si lo cuentas ahora, ingresa el monto contado; si no, queda «Recibido» hasta contarlo.</p>
+// Folio propuesto: AAMMDD-turno-iniciales (p. ej. 261206-C-MPC); si ya existe, -2, -3… Se puede cambiar a mano.
+const initialsOf=name=>String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/\s+/).filter(w=>w.length>1).map(w=>w[0].toUpperCase()).join('').slice(0,4);
+function suggestFolio(emp,date,shift){
+  if(!emp||!date)return '';
+  const base=`${date.slice(2,4)}${date.slice(5,7)}${date.slice(8,10)}${shift?'-'+shift:''}-${initialsOf(nameOf(emp))||'X'}`;
+  const used=new Set(S.data.envelopes.map(e=>String(e.folio).toUpperCase()));
+  let f=base,k=2;while(used.has(f.toUpperCase()))f=`${base}-${k++}`;
+  return f;
+}
+// fromTx: crea el sobre de un depósito de custodia ya hecho y lo enlaza a ese depósito.
+function openEnvelope(fromTx){
+  const t=fromTx?S.data.txs.find(x=>x.id===fromTx):null;
+  const left=t?+t.amount-S.data.links.filter(l=>l.brinks_tx===t.id).reduce((a,l)=>a+ +l.amount,0):0;
+  const date=t?t.operational_date:S.mode==='day'?S.date:todayOp();
+  layer(`<h3>Sobre del buzón</h3><p>${t?`Registra el sobre que fue en el depósito Brink's de <b>${money(t.amount)}</b> del ${dmy(t.started_at)} ${hm(t.started_at)}. Al guardar queda enlazado a ese depósito. Pon la <b>jornada en que se vendió</b> esa plata, no la del depósito.`:'Registra el sobre al sacarlo del buzón. Si lo cuentas ahora, ingresa el monto contado; si no, queda «Recibido» hasta contarlo.'}</p>
     <div class="cc-fg"><label class="cc-f">Trabajadora<select id="ccEmp" class="cc-in">${empOptions('')}</select></label>
-    <label class="cc-f">Folio interno<input id="ccFolio" class="cc-in" maxlength="40" autocomplete="off"></label>
+    <label class="cc-f">Folio interno<input id="ccFolio" class="cc-in" maxlength="40" autocomplete="off" data-auto="1" placeholder="Se propone solo"><small>Propuesto: fecha-turno-iniciales. Puedes cambiarlo.</small></label>
     <label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${date}"></label>
     <label class="cc-f">Turno<select id="ccShift" class="cc-in"><option value="">—</option><option>A</option><option>B</option><option>C</option></select><small id="ccShiftHint"></small></label>
-    <label class="cc-f">Monto declarado<input id="ccDecl" class="cc-in" inputmode="numeric" autocomplete="off"></label>
-    <label class="cc-f">Monto contado (opcional)<input id="ccCount" class="cc-in" inputmode="numeric" autocomplete="off"></label></div>
+    <label class="cc-f">Monto declarado<input id="ccDecl" class="cc-in" inputmode="numeric" autocomplete="off" value="${t?left:''}"></label>
+    <label class="cc-f">Monto contado (opcional)<input id="ccCount" class="cc-in" inputmode="numeric" autocomplete="off" value="${t?left:''}"></label></div>
+    ${t?`<input type="hidden" id="ccFromTx" value="${t.id}">`:''}
     <div id="ccDiff" class="cc-mini"></div>
     <label class="cc-f">Observaciones<textarea id="ccNotes" class="cc-in" maxlength="500" rows="2"></textarea></label>
     <p class="cc-mini">Verifica: <b>${esc(userName())}</b>. El turno A se registra en la fecha en que termina. La foto del sobre queda para una próxima etapa.</p>
@@ -486,6 +499,7 @@ function envHint(){
   const emp=val('ccEmp'),date=val('ccDate');
   const p=planned(emp).find(x=>x.date===date);
   if(p&&!val('ccShift'))$('ccShift').value=p.shift;
+  const f=$('ccFolio');if(f&&f.dataset.auto==='1')f.value=suggestFolio(emp,date,val('ccShift'));
   const h=$('ccShiftHint');if(h)h.textContent=emp&&date?(p?`Planificado: turno ${p.shift}`:'Sin turno planificado ese día'):'';
   const d=num('ccDecl'),c=num('ccCount'),box=$('ccDiff');
   if(box)box.textContent=d!=null&&c!=null?(c===d?'Contado igual a lo declarado: quedará verificado.':`Diferencia ${money(c-d)}: quedará observado y necesitas una observación.`):'';
@@ -496,7 +510,11 @@ function saveEnvelope(){
   if(!env.folio)return err('Falta el folio.');
   if(env.declared==null||!(env.declared>=0))return err('Falta el monto declarado.');
   if(env.counted!=null&&env.counted!==env.declared&&env.notes.length<5)return err('El contado no coincide con lo declarado: escribe una observación.');
-  run(()=>rpc('cash_envelope_create',{p_company_id:companyId(),p_env:env}),'Sobre registrado.');
+  const tx=val('ccFromTx');
+  run(async()=>{
+    const e=await rpc('cash_envelope_create',{p_company_id:companyId(),p_env:env});
+    if(tx)await rpc('cash_custody_link',{p_company_id:companyId(),p_tx:tx,p_envelope_id:e.id,p_amount:env.counted??env.declared});
+  },tx?'Sobre registrado y enlazado al depósito.':'Sobre registrado.');
 }
 function openCount(id){
   const e=S.data.envelopes.find(x=>x.id===id);if(!e)return;
@@ -543,7 +561,8 @@ function openAttr(id,fix){
       ${links.length?links.map(l=>{const e=S.data.envelopes.find(x=>x.id===l.envelope_id);return `<div class="cc-li"><span>${esc(e?.folio||'?')} · ${esc(nameOf(e?.employee_id))}</span><b>${money(l.amount)}</b><button class="cc-lnk dim" data-cc="unlink" data-id="${l.id}">Quitar</button></div>`}).join(''):'<div class="cc-mini">Aún no hay sobres enlazados.</div>'}
       ${used<+t.amount&&envs.length?`<div class="cc-fg"><label class="cc-f">Sobre<select id="ccEnv" class="cc-in">${envs.map(o=>`<option value="${o.e.id}" data-left="${o.left}">${esc(o.e.folio)} · ${esc(nameOf(o.e.employee_id))} · quedan ${money(o.left)}</option>`).join('')}</select></label>
         <label class="cc-f">Monto<input id="ccLinkAmt" class="cc-in" inputmode="numeric" value="${Math.min(+t.amount-used,envs[0].left)}"></label></div>
-        <button class="cc-btn" data-cc="link">Enlazar sobre</button>`:''}`:''}
+        <button class="cc-btn" data-cc="link">Enlazar sobre</button>`:''}
+      ${used<+t.amount?`<button class="cc-btn" data-cc="envfromtx" data-id="${t.id}">＋ Registrar el sobre de este depósito</button>`:''}`:''}
     ${foot('attr-ok','Guardar atribución')}`,'wide');
   attrToggle();
 }
@@ -591,7 +610,7 @@ function openLinks(afterImport){
       <select class="cc-in sm" data-cc="lk-env"><option value="">— Sin enlazar —</option>${el.map(e=>`<option value="${e.id}" data-left="${e.remaining}" ${g.envelopeId===e.id?'selected':''}>${esc(e.folio)} · ${esc(nameOf(e.employeeId))} · ${dmy(e.date)} · queda ${money(e.remaining)}</option>`).join('')}</select>
       <input class="cc-in sm" data-cc="lk-amt" inputmode="numeric" value="${g.envelopeId?g.amount:''}" aria-label="Monto a enlazar">
       <label class="cc-chk sm"><input type="checkbox" data-cc="lk-on" ${g.envelopeId?'checked':''}> Enlazar</label>
-      <em>${note}</em></div>`};
+      <em>${note}${el.length?'':` <button class="cc-lnk" data-cc="envfromtx" data-id="${t.id}">Registrar el sobre</button>`}</em></div>`};
   layer(`<h3>Enlazar depósitos de custodia con sobres</h3>
     <p>${afterImport?'Se importaron depósitos de administración. ':''}Cada depósito que hace administración con dinero del buzón se enlaza al sobre que llevó: así no se cuenta dos veces y la custodia cuadra. Se sugiere el sobre con el mismo monto; confirma revisando el folio.</p>
     <div class="cc-lks">${pt.map(row).join('')}</div>
@@ -862,7 +881,7 @@ function onClick(ev){
     day:()=>{S.mode='day';S.date=el.dataset.date;load()},worker:()=>openWorker(id),
     sort:()=>{const t=el.dataset.t,k=el.dataset.k,cur=S.sort[t];S.sort[t]={k,dir:cur&&cur.k===k?-cur.dir:(k==='n'||k==='f'||k==='u'||k==='h'||k==='j'?1:-1)};render()},
     moretx:()=>{S.showTx=!S.showTx;render()},csv:exportCsv,
-    attr:()=>openAttr(id),refix:()=>openRefix(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
+    attr:()=>openAttr(id),envfromtx:()=>openEnvelope(id),refix:()=>openRefix(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
     count:()=>openCount(id),'count-ok':saveCount,'envelope-ok':saveEnvelope,
     voidenv:()=>openReason('Anular sobre','El sobre deja de contar, pero queda registrado con el motivo.','voidenv-ok',id),
     'voidenv-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_envelope_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Sobre anulado.')},
@@ -886,7 +905,7 @@ function onChange(ev){
   if(el.id==='ccKind')return attrToggle();
   if(el.dataset?.cc==='lk-env')return linkRowChange(el);
   if(el.id==='ccImpDate'&&S.imp){S.imp.date=el.value;renderImport();return}
-  if(['ccEmp','ccDate'].includes(el.id)&&$('ccFolio'))envHint();
+  if(['ccEmp','ccDate','ccShift'].includes(el.id)&&$('ccFolio'))envHint();
   const a=el.dataset?.cc;
   if(a==='date'&&el.value){S.date=el.value;load()}
   if(a==='shift'){S.shift=el.value;render()}
@@ -926,7 +945,7 @@ function init(){
   ['switchFinanceTab','renderFinance'].forEach(fn=>{const prev=window[fn];if(typeof prev==='function')window[fn]=function(){const r=prev.apply(this,arguments);setTimeout(onTab,0);return r}});
   document.addEventListener('click',ev=>{if(ev.target.closest('#cashRoot,#ccLayer'))onClick(ev);if(ev.target.id==='ccLayer')closeLayer()});
   document.addEventListener('change',ev=>{if(ev.target.closest('#cashRoot,#ccLayer'))onChange(ev)});
-  document.addEventListener('input',ev=>{if(ev.target.closest('#ccLayer')&&['ccDecl','ccCount'].includes(ev.target.id)&&$('ccFolio'))envHint()});
+  document.addEventListener('input',ev=>{if(ev.target.id==='ccFolio')ev.target.dataset.auto=ev.target.value?'0':'1';if(ev.target.closest('#ccLayer')&&['ccDecl','ccCount'].includes(ev.target.id)&&$('ccFolio'))envHint()});
   document.addEventListener('keydown',ev=>{
     if(ev.key==='Escape'&&$('ccLayer'))closeLayer();
     if(ev.key==='Enter'&&ev.target.matches?.('#cashRoot tr[data-cc="worker"]'))openWorker(ev.target.dataset.id);
