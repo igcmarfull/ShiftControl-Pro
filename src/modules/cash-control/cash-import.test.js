@@ -1,4 +1,4 @@
-// Pruebas del lector de iTam y Brink's. Sin dependencias: node src/modules/cash-control/cash-import.test.js
+// Pruebas del lector de iTam, Brink's y Aramco. Sin dependencias: node src/modules/cash-control/cash-import.test.js
 'use strict';
 const assert=require('assert');
 const zlib=require('zlib');
@@ -178,6 +178,46 @@ ok('lee un xlsx con descriptores de datos, entrada sin comprimir y etiquetas con
 });
 ok('rechaza un archivo que no es zip',async()=>{
   await assert.rejects(()=>I.readXlsxRows(new Uint8Array([1,2,3,4,5]).buffer));
+});
+
+/* ------------------------------------------------------------------ Aramco */
+ok('lee el resumen de estación de Aramco y deja fuera la fila de totales',()=>{
+  const r=I.parseAramco(F.aramcoRows());
+  assert.strictEqual(r.ok,true,r.error);
+  assert.strictEqual(r.days.length,6);
+  assert.deepStrictEqual([r.from,r.to],['2026-12-01','2026-12-06']);
+  assert.strictEqual(r.local,'CH0000 - ESTACIÓN DEMO');
+  const d4=r.days.find(d=>d.day==='2026-12-04');
+  assert.deepStrictEqual([d4.venta_efectivo,d4.efectivo_depositado,d4.pago_itam,d4.deuda_efectivo,d4.open],[6997000,6500000,0,497000,false]);
+});
+ok('un día con venta consignada 0 queda abierto y no cuenta en la deuda',()=>{
+  const r=I.parseAramco(F.aramcoRows());
+  assert.strictEqual(r.days.find(d=>d.day==='2026-12-06').open,true);
+  assert.deepStrictEqual(r.totals,{deuda:96000,pago:391500,depositado:38400000,closed:5,open:1});
+  assert.ok(r.warnings.some(w=>/06-12-2026: Aramco todavía no cierra/.test(w)));
+  assert.strictEqual(r.warnings.length,1);
+});
+ok('avisa si las cifras de Aramco no cuadran entre sí',()=>{
+  const rows=F.aramcoRows();rows[2][9]+=1000;
+  const r=I.parseAramco(rows);
+  assert.strictEqual(r.ok,true);
+  assert.ok(r.warnings.some(w=>/^02-12-2026: la deuda no es/.test(w)));
+});
+ok('lee fechas como número de serie de Excel y montos con formato',()=>{
+  const rows=F.aramcoRows();rows[1][0]=F.serial('2026-12-01','00:00:00');rows[1][6]='$6.800.000';
+  const r=I.parseAramco(rows);
+  assert.strictEqual(r.ok,true,r.error);
+  assert.strictEqual(r.days[0].day,'2026-12-01');assert.strictEqual(r.days[0].efectivo_depositado,6800000);
+});
+ok('rechaza otro archivo, columnas faltantes, días repetidos, fechas y montos ilegibles y varios locales',()=>{
+  assert.match(I.parseAramco(F.itamRows()).error,/No parece un resumen de estación/);
+  let rows=F.aramcoRows().map(r=>r.slice());rows[0][8]='Otra';assert.match(I.parseAramco(rows).error,/faltan columnas: pago itam/);
+  rows=F.aramcoRows();rows[3][0]=rows[2][0];assert.match(I.parseAramco(rows).error,/Fila 4: el día 02-12-2026 aparece dos veces/);
+  rows=F.aramcoRows();rows[2][0]='ayer';assert.match(I.parseAramco(rows).error,/Fila 3: la fecha «ayer»/);
+  rows=F.aramcoRows();rows[2][6]='seis millones';assert.match(I.parseAramco(rows).error,/Fila 3: el monto de «efectivo depositado»/);
+  rows=F.aramcoRows();rows[2][1]='CH0001 - OTRA';assert.match(I.parseAramco(rows).error,/más de un local/);
+  assert.match(I.parseAramco([F.aramcoRows()[0],[null,null,1,2,3,4,5,6,7,8]]).error,/no trae días/);
+  assert.strictEqual(I.parseAramco([]).ok,false);
 });
 
 (async()=>{

@@ -1,4 +1,4 @@
--- Pruebas de la migración 20261210120000_cash_control.sql (Centro de Control de Efectivo).
+-- Pruebas de las migraciones 20261210120000_cash_control.sql y 20261211120000_cash_aramco.sql (Centro de Control de Efectivo).
 --
 -- SOLO PARA UNA BASE LOCAL DESECHABLE con todas las migraciones aplicadas. Usa empresas, usuarios, trabajadoras,
 -- RUT y montos ficticios dentro de una transacción que termina en ROLLBACK. No ejecutar contra producción.
@@ -304,6 +304,62 @@ begin
   -- Auditoría
   perform pg_temp.ok('Cada importación queda en la auditoría', pg_temp.n('adm', $q$select 1 from public.inv_audit where action like 'cash.import.%'$q$) >= 6);
   perform pg_temp.ok('Los sobres quedan en la auditoría', pg_temp.n('adm', $q$select 1 from public.inv_audit where action like 'cash.envelope.%'$q$) = 3);
+end $$;
+
+-- Resumen de estación de Aramco (migración 20261211120000_cash_aramco.sql)
+create function pg_temp.ad(p_day text, p_dep bigint, p_vc bigint default 900000) returns jsonb language sql as $$
+  select jsonb_build_object('day', p_day, 'local', 'CH0000 - ESTACIÓN DE PRUEBA', 'venta_consignada', p_vc, 'venta_electronica', 400000,
+    'propina_vuelto', -1000, 'venta_efectivo', p_vc - 401000, 'efectivo_depositado', p_dep, 'ingresos_manuales', 0, 'pago_itam', 0,
+    'deuda_efectivo', p_vc - 401000 - p_dep) $$;
+
+do $$
+declare r jsonb; v_msg text; v_imp text; v_days text;
+begin
+  v_days := jsonb_build_array(pg_temp.ad(pg_temp.g('d1'), 500000), pg_temp.ad(pg_temp.g('d2'), 450000, 0))::text;
+  r := pg_temp.call('adm', format($q$select public.cash_import_aramco(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'resumen.xlsx', 'file_hash', pg_temp.hash('aramco1')), v_days));
+  v_imp := r->>'import_id';
+  perform pg_temp.ok('Importa el resumen de Aramco', (r->>'duplicate')::boolean = false and (r->>'days')::int = 2 and
+    pg_temp.n('adm', 'select 1 from public.cash_aramco_days') = 2 and
+    pg_temp.n('adm', format($q$select 1 from public.cash_imports where id = %L and kind = 'aramco' and rows_count = 2 and total = 950000
+      and period_from = %L and period_to = %L$q$, v_imp, pg_temp.g('d1'), pg_temp.g('d2'))) = 1, r::text);
+  r := pg_temp.call('adm', format($q$select public.cash_import_aramco(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'resumen.xlsx', 'file_hash', pg_temp.hash('aramco1')), v_days));
+  perform pg_temp.ok('El mismo resumen dos veces no duplica', (r->>'duplicate')::boolean and pg_temp.n('adm', 'select 1 from public.cash_aramco_days') = 2, r::text);
+  r := pg_temp.call('adm', format($q$select public.cash_import_aramco(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'resumen-nuevo.xlsx', 'file_hash', pg_temp.hash('aramco2')),
+    jsonb_build_array(pg_temp.ad(pg_temp.g('d2'), 450000))::text));
+  perform pg_temp.ok('Un resumen más nuevo se agrega sin cambiar el anterior',
+    pg_temp.n('adm', 'select 1 from public.cash_aramco_days') = 3 and
+    pg_temp.n('adm', format($q$select 1 from public.cash_aramco_days where import_id = %L and venta_consignada = 0$q$, v_imp)) = 1, r::text);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_import_aramco(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'r.xlsx', 'file_hash', pg_temp.hash('aramco3')), jsonb_build_array(pg_temp.ad(pg_temp.g('d1'), 1), pg_temp.ad(pg_temp.g('d1'), 2))::text));
+  perform pg_temp.ok('Un día repetido rechaza el resumen completo', v_msg = 'inv:duplicate_day' and
+    pg_temp.n('adm', $q$select 1 from public.cash_imports where kind = 'aramco'$q$) = 2, v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_import_aramco(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'r.xlsx', 'file_hash', pg_temp.hash('aramco3')), jsonb_build_array(pg_temp.ad('2099-01-01', 1))::text));
+  perform pg_temp.ok('Un día futuro se rechaza', v_msg = 'inv:invalid_date', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_import_aramco(%L, %L::jsonb, '[]'::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'r.xlsx', 'file_hash', pg_temp.hash('aramco3'))));
+  perform pg_temp.ok('Un resumen sin días se rechaza', v_msg = 'inv:days_required', v_msg);
+  r := pg_temp.call('adm', format($q$select public.cash_import_void(%L, %L, 'Archivo equivocado')$q$, pg_temp.g('A'), v_imp));
+  perform pg_temp.ok('Anular un resumen deja sus días guardados',
+    pg_temp.n('adm', format($q$select 1 from public.cash_imports where id = %L and voided_at is not null$q$, v_imp)) = 1 and
+    pg_temp.n('adm', 'select 1 from public.cash_aramco_days') = 3, r::text);
+  v_msg := pg_temp.try('ji', format($q$select public.cash_import_aramco(%L, '{}'::jsonb, '[]'::jsonb)$q$, pg_temp.g('A')));
+  perform pg_temp.ok('La jefa de isla no importa el resumen de Aramco', v_msg = 'inv:forbidden', v_msg);
+  perform pg_temp.ok('Ni la jefa de isla ni otra empresa ven los días de Aramco',
+    pg_temp.n('ji', 'select 1 from public.cash_aramco_days') + pg_temp.n('admB', 'select 1 from public.cash_aramco_days') = 0);
+  v_msg := pg_temp.try('adm', $q$delete from public.cash_aramco_days$q$);
+  perform pg_temp.ok('Nadie borra directo los días de Aramco', v_msg ilike '%permission denied%', v_msg);
+  begin
+    delete from public.cash_aramco_days;
+    perform pg_temp.ok('Ni el dueño de la base borra días de Aramco', false);
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+    perform pg_temp.ok('Ni el dueño de la base borra días de Aramco', v_msg = 'inv:immutable', v_msg);
+  end;
+  perform pg_temp.ok('Cada resumen de Aramco queda en la auditoría', pg_temp.n('adm', $q$select 1 from public.inv_audit where action = 'cash.import.aramco'$q$) = 2);
 end $$;
 
 do $$ begin raise notice 'EFECTIVO: TODAS LAS PRUEBAS PASARON'; end $$;

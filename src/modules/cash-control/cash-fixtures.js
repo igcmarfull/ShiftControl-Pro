@@ -5,7 +5,7 @@
      por atribuir 2.863.000 · diferencia preliminar sin sobres 2.716.672. */
 'use strict';
 
-// Trabajadoras ficticias de ShiftControl (con RUT ficticio en dos de ellas).
+// Trabajadoras ficticias de ShiftControl (con RUT ficticio en dos de ellas). Las tres últimas son de tienda.
 const people=[
   {id:'e01',name:'Ana Lucía Rojas Pérez',rut:'11.111.111-1'},
   {id:'e02',name:'Carla Beatriz Muñoz Vera'},
@@ -15,9 +15,9 @@ const people=[
   {id:'e06',name:'Fernanda Isabel Díaz Mora'},
   {id:'e07',name:'Gloria Inés Vidal Paz'},
   {id:'e08',name:'Helena Castro Ríos'},
-  {id:'e09',name:'Irene Lara Fuentes'},
-  {id:'e10',name:'Julia Mena Ortiz'},
-  {id:'e11',name:'Karen Silva Toro'}
+  {id:'e09',name:'Irene Lara Fuentes',area:'Tienda'},
+  {id:'e10',name:'Julia Mena Ortiz',area:'Tienda'},
+  {id:'e11',name:'Karen Silva Toro',area:'Tienda'}
 ];
 
 // Reporte de conciliaciones de iTam: título, y por trabajadora una fila de efectivo y algunas de otros medios.
@@ -82,8 +82,30 @@ function brinksRows(date='2026-12-09'){
   })];
 }
 // Equivalencias confirmadas que pide el caso de referencia: Brink's escribe a Carla sin su segundo nombre.
+// Resumen de estación de Aramco (ficticio): local inventado, días 01 a 05, el 04 sin pago iTam (queda deuda),
+// el 05 depositado de más y el 06 todavía sin cerrar (venta consignada 0). Más la fila de totales sin fecha.
+const ARAMCO_HEAD=['Fecha','Local','Venta Consignada','Venta Electrónica','Propina / Vuelto','Venta Efectivo','Efectivo Depositado','Ingresos Manuales','Pago Itam','Deuda Efectivo'];
+const aramcoDays=[
+  // día, consignada, electrónica, propina, depositado, pago iTam
+  ['01-12-2026',20000000,13000000,-5000,6800000,195000],
+  ['02-12-2026',21000000,14000000,-2000,6900000,98000],
+  ['03-12-2026',19500000,12800000,-1500,6600000,98500],
+  ['04-12-2026',22000000,15000000,-3000,6500000,0],
+  ['05-12-2026',18000000,12000000,-1000,6400000,0],
+  ['06-12-2026',0,9000000,-500,5200000,0]
+];
+function aramcoRows(){
+  const rows=[ARAMCO_HEAD];const tot=new Array(8).fill(0);
+  for(const [f,vc,ve,pv,dep,pago] of aramcoDays){
+    const vf=vc-ve+pv,row=[f,'CH0000 - ESTACIÓN DEMO',vc,ve,pv,vf,dep,0,pago,vf-dep-pago];
+    row.slice(2).forEach((v,i)=>{tot[i]+=v});rows.push(row);
+  }
+  rows.push([null,null,...tot]);
+  return rows;
+}
+
 const aliases=[{source:'brinks',key:'id:77777777',employeeId:'e02'}];
 const nonStaff=['99000001','98000002','97000003'];   // usuarios Brink's que no son atendedoras (por atribuir)
 
-module.exports={people,itamRows,brinksRows,aliases,nonStaff,serial,
+module.exports={aramcoRows,people,itamRows,brinksRows,aliases,nonStaff,serial,
   totals:{itamCash:7726672,brinks:7873000,identified:5010000,unattributed:2863000,preliminary:2716672}};

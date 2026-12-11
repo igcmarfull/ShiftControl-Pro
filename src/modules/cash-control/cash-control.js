@@ -28,7 +28,7 @@ const MESSAGES={forbidden:'Solo el administrador puede hacer esto.',day_closed:'
 function nowLocal(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`}
 const todayOp=()=>C().operationalDateOf(nowLocal());
 
-const S={tab:'resumen',trendDays:30,showAlerts:false,status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false};
+const S={area:(()=>{try{const v=localStorage.getItem('cc.area');return ['isla','tienda','todo'].includes(v)?v:'isla'}catch(e){return 'isla'}})(),tab:'resumen',trendDays:30,showAlerts:false,status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false};
 
 /* ------------------------------------------------------------------ servidor */
 function toError(error){
@@ -87,6 +87,11 @@ function nameOf(id){
   return employees().find(e=>e.id===id)?.name||`Trabajadora ${id}`;
 }
 const people=()=>employees().map(e=>({id:e.id,name:e.name,rut:e.rut}));
+/* Isla o tienda según el área de la persona en ShiftControl. Sin persona o sin área: isla (Brink's es solo de isla). */
+function areaOf(id){const e=id?employees().find(x=>x.id===id):null;return /tienda/i.test(String(e?.area||''))?'tienda':'isla'}
+const inArea=(id,a=S.area)=>a==='todo'||areaOf(id)===a;
+const AREA_LABEL={isla:'Isla',tienda:'Tienda',todo:'Todo'};
+function withArea(a,fn){const prev=S.area;S.area=a;try{return fn()}finally{S.area=prev}}
 const planned=id=>C().plannedShifts(window.state?.plans||[],id);
 // Horas de los otros depósitos Brink's guardados de la persona (para el depósito al salir del turno).
 const depositTimes=(id,except)=>id?S.data.txs.filter(t=>t.employee_id===id&&t.kind==='trabajadora'&&t.id!==except).map(t=>String(t.started_at).slice(0,19)):[];
@@ -117,23 +122,44 @@ async function load(){
     const ids=itamImps.map(i=>i.id);
     let lines=[];
     for(let i=0;i<ids.length;i+=100)lines=lines.concat(await q(eq('cash_itam_lines').in('import_id',ids.slice(i,i+100)).limit(5000)));
-    S.data={itamImps,lines,txs,custodyTx,envelopes,moves,links,adjustments,days,aliases:aliasRows,recent,audit,from,to};
+    S.data={itamImps,lines,txs,custodyTx,envelopes,moves,links,adjustments,days,aliases:aliasRows,recent,audit,from,to,aramco:await loadAramco(m)};
     S.status='ready';
   }catch(e){S.status=e.code==='unavailable'?'unavailable':'error';S.message=e.message}
   finally{S.loading=false;render()}
   if(S.linksAfterImport&&S.status==='ready'){S.linksAfterImport=false;if(pendingTransfers().length)openLinks(true)}
 }
 
+/* Aramco del mes: resumen de estación (la importación vigente más reciente de cada día) y lo certificado por Brink's
+   por día calendario de inicio del depósito, que es como cuenta Aramco. Si el servidor todavía no tiene la tabla de
+   Aramco, la pestaña lo dice y el resto del control de efectivo sigue funcionando. */
+async function loadAramco(m){
+  const db=client(),company=companyId();
+  try{
+    const imps=await q(db.from('cash_imports').select('id, created_at, file_name, created_by_name, period_from, period_to').eq('company_id',company).eq('kind','aramco')
+      .is('voided_at',null).lte('period_from',m.to).gte('period_to',m.from).order('created_at',{ascending:false}).limit(100));
+    const rank=Object.fromEntries(imps.map((i,k)=>[i.id,k]));
+    let rows=[];
+    if(imps.length)rows=await q(db.from('cash_aramco_days').select('*').eq('company_id',company).in('import_id',imps.map(i=>i.id)).gte('day',m.from).lte('day',m.to).limit(5000));
+    const byDay={};
+    rows.forEach(r=>{const cur=byDay[r.day];if(!cur||rank[r.import_id]<rank[cur.import_id])byDay[r.day]=r});
+    const brinks=await q(db.from('cash_brinks_tx').select('started_at, amount').eq('company_id',company).is('voided_at',null)
+      .gte('started_at',`${m.from}T00:00:00`).lte('started_at',`${m.to}T23:59:59`).limit(10000));
+    const bk={};brinks.forEach(t=>{const d=String(t.started_at).slice(0,10);bk[d]=(bk[d]||0)+ +t.amount});
+    return {ok:true,from:m.from,to:m.to,imps,days:Object.values(byDay).sort((a,b)=>a.day<b.day?-1:1),brinks:bk,
+      firstBrinks:Object.keys(bk).sort()[0]||null,lastBrinks:Object.keys(bk).sort().pop()||null};
+  }catch(e){return {ok:false,message:e.code==='unavailable'?'La conciliación con Aramco todavía no está habilitada en el servidor.':e.message}}
+}
+
 /* ------------------------------------------------------------------ cálculo */
 function calcInput(r){
   const d=S.data,inR=x=>x>=r.from&&x<=r.to;
   return {
-    itam:d.lines.filter(l=>inR(l.operational_date)).map(l=>({date:l.operational_date,employeeId:l.employee_id,worker:l.worker_name,method:l.method,sales:+l.sales,cash:+l.cash})),
+    itam:d.lines.filter(l=>inR(l.operational_date)&&inArea(l.employee_id)).map(l=>({date:l.operational_date,employeeId:l.employee_id,worker:l.worker_name,method:l.method,sales:+l.sales,cash:+l.cash})),
     itamDays:d.itamImps.map(i=>i.operational_date).filter(inR),
-    brinks:d.txs.filter(t=>inR(t.operational_date)).map(t=>({txId:t.id,amount:+t.amount,date:t.operational_date,shift:t.shift,employeeId:t.employee_id,kind:t.kind})),
-    envelopes:d.envelopes.filter(e=>inR(e.operational_date)).map(e=>({id:e.id,employeeId:e.employee_id,date:e.operational_date,shift:e.shift,declared:+e.declared,
+    brinks:d.txs.filter(t=>inR(t.operational_date)&&S.area!=='tienda').map(t=>({txId:t.id,amount:+t.amount,date:t.operational_date,shift:t.shift,employeeId:t.employee_id,kind:t.kind})),
+    envelopes:d.envelopes.filter(e=>inR(e.operational_date)&&inArea(e.employee_id)).map(e=>({id:e.id,employeeId:e.employee_id,date:e.operational_date,shift:e.shift,declared:+e.declared,
       counted:e.counted==null?null:+e.counted,status:e.status==='observado'?'verificado':e.status})),
-    adjustments:d.adjustments.filter(a=>inR(a.operational_date)).map(a=>({id:a.id,employeeId:a.employee_id,date:a.operational_date,amount:+a.amount,status:a.status})),
+    adjustments:d.adjustments.filter(a=>inR(a.operational_date)&&inArea(a.employee_id)).map(a=>({id:a.id,employeeId:a.employee_id,date:a.operational_date,amount:+a.amount,status:a.status})),
     period:{from:r.from,to:r.to,closed:r.to<todayOp()}
   };
 }
@@ -148,12 +174,12 @@ function dayRows(m=monthRange()){
   return out;
 }
 function custodyCalc(){
-  const d=S.data;
+  const d=S.data,isla=S.area!=='tienda';
   return C().custody({
-    moves:d.moves.map(m=>({id:m.id,date:m.moved_on,type:m.kind,amount:+m.amount})),
-    envelopes:d.envelopes.map(e=>({id:e.id,date:e.operational_date,receivedDate:e.received_on,declared:+e.declared,counted:e.counted==null?null:+e.counted,status:e.status})),
-    transfers:d.custodyTx.map(t=>({txId:t.id,date:t.operational_date,amount:+t.amount})),
-    links:d.links.map(l=>({txId:l.brinks_tx,envelopeId:l.envelope_id,amount:+l.amount}))
+    moves:(isla?d.moves:[]).map(m=>({id:m.id,date:m.moved_on,type:m.kind,amount:+m.amount})),
+    envelopes:d.envelopes.filter(e=>inArea(e.employee_id)).map(e=>({id:e.id,date:e.operational_date,receivedDate:e.received_on,declared:+e.declared,counted:e.counted==null?null:+e.counted,status:e.status})),
+    transfers:(isla?d.custodyTx:[]).map(t=>({txId:t.id,date:t.operational_date,amount:+t.amount})),
+    links:(isla?d.links:[]).map(l=>({txId:l.brinks_tx,envelopeId:l.envelope_id,amount:+l.amount}))
   });
 }
 function compute(){
@@ -198,6 +224,7 @@ function head(x){
       <button class="cc-btn pri" data-cc="envelope">＋ Sobre<span class="cc-od"> del buzón</span></button>
     </div></div>
   <div class="cc-nav">
+    <div class="cc-seg cc-area" role="group" aria-label="Área">${['isla','tienda','todo'].map(k=>`<button class="${S.area===k?'on':''}" data-cc="area" data-area="${k}" aria-pressed="${S.area===k}">${AREA_LABEL[k]}</button>`).join('')}</div>
     <div class="cc-seg" role="group" aria-label="Período">${[['day','Día'],['week','Semana'],['month','Mes']].map(([k,l])=>`<button class="${S.mode===k?'on':''}" data-cc="mode" data-mode="${k}" aria-pressed="${S.mode===k}">${l}</button>`).join('')}</div>
     <div class="cc-step"><button class="cc-btn ic" data-cc="prev" aria-label="Período anterior">‹</button>
       <input type="date" class="cc-in" data-cc="date" value="${esc(S.date)}" aria-label="Fecha">
@@ -212,15 +239,15 @@ function alerts(x){
   const list=[];
   const {res,cust}=x;
   res.pending.forEach(t=>list.push(['warn',t]));
-  const unident=[...new Set(S.data.lines.filter(l=>l.operational_date>=x.r.from&&l.operational_date<=x.r.to&&!l.employee_id&&+l.cash).map(l=>l.worker_name))];
+  const unident=[...new Set(S.data.lines.filter(l=>S.area!=='tienda'&&l.operational_date>=x.r.from&&l.operational_date<=x.r.to&&!l.employee_id&&+l.cash).map(l=>l.worker_name))];
   if(unident.length)list.push(['warn',`Sin identificar en iTam: ${unident.slice(0,4).map(esc).join(', ')}${unident.length>4?'…':''}. Identifícalas desde la tabla de importaciones.`]);
-  const envWait=S.data.envelopes.filter(e=>e.status==='recibido'&&e.operational_date>=x.r.from&&e.operational_date<=x.r.to);
+  const envWait=S.data.envelopes.filter(e=>e.status==='recibido'&&inArea(e.employee_id)&&e.operational_date>=x.r.from&&e.operational_date<=x.r.to);
   if(envWait.length)list.push(['warn',`${envWait.length} sobre(s) sin contar por ${money(envWait.reduce((s,e)=>s+ +e.declared,0))}.`]);
-  const pendAdj=S.data.adjustments.filter(a=>a.status==='pendiente'&&a.operational_date>=x.r.from&&a.operational_date<=x.r.to);
+  const pendAdj=S.data.adjustments.filter(a=>a.status==='pendiente'&&inArea(a.employee_id)&&a.operational_date>=x.r.from&&a.operational_date<=x.r.to);
   if(pendAdj.length)list.push(['warn',`${pendAdj.length} ajuste(s) esperan aprobación.`]);
   const OLD_DAYS=3,old=envelopesInCustody().filter(e=>C().dayNum(todayOp())-C().dayNum(e.date)>OLD_DAYS).sort((a,b)=>a.date<b.date?-1:1);
   if(old.length)list.push(['warn',`${old.length} sobre(s) llevan más de ${OLD_DAYS} días en custodia sin depositar por ${money(old.reduce((s,e)=>s+e.remaining,0))} (el más antiguo: ${esc(old[0].folio)}, jornada ${dmy(old[0].date)}).`]);
-  const pt=pendingTransfers();
+  const pt=S.area==='tienda'?[]:pendingTransfers();
   if(pt.length){const sug=suggestions(pt),hits=pt.filter(t=>sug[t.id].envelopeId).length;
     list.push(['warn',`${pt.length} depósito(s) de custodia sin sobres enlazados por ${money(pt.reduce((s,t)=>s+t.remaining,0))}${hits?` · ${hits} calzan con un sobre`:''}. <button class="cc-lnk" data-cc="links">Enlazar sobres</button>`])}
   cust.errors.forEach(t=>list.push(['crit',t]));
@@ -243,8 +270,14 @@ function alerts(x){
 }
 function kpis(x){
   const t=x.res.totals,pt=x.prev.totals;
-  const envN=S.data.envelopes.filter(e=>e.status!=='anulado'&&e.operational_date>=x.r.from&&e.operational_date<=x.r.to).length;
+  const envN=S.data.envelopes.filter(e=>e.status!=='anulado'&&inArea(e.employee_id)&&e.operational_date>=x.r.from&&e.operational_date<=x.r.to).length;
   const inCust=envelopesInCustody().length;
+  if(S.area==='tienda')return `<div class="cc-kp">
+    ${kpi('Sobres verificados',money(t.envelopesVerified),`<span class="cc-dl">${envN} sobre(s) de tienda en el período</span>${delta(t.envelopesVerified,pt.envelopesVerified)}`)}
+    ${kpi('Sin contar',money(t.envelopesPending),t.envelopesPending?'<span class="cc-dl warn">Sobres recibidos que falta contar</span>':'<span class="cc-dl up">✓ Todo contado</span>','',t.envelopesPending?'warn':'')}
+    ${kpi('Por depositar en el banco',money(x.custodyNow),`<span class="cc-dl">${inCust} sobre(s) de tienda en el buzón</span>`)}
+    ${kpi('Ajustes aprobados',money(t.adjustments),'<span class="cc-dl">Con documento de respaldo</span>')}
+  </div>`;
   return `<div class="cc-kp">
     ${kpi('Certificado Brink\'s',money(t.brinksTotal),`<span class="cc-dl">Identificado ${money(t.identified)}</span>${delta(t.brinksTotal,pt.brinksTotal)}`)}
     ${kpi('Por atribuir',money(t.unattributed),t.unattributed?'<span class="cc-dl warn">Depósitos sin dueño asignado</span>':'<span class="cc-dl up">✓ Todo atribuido</span>','',t.unattributed?'warn':'')}
@@ -375,7 +408,7 @@ function txTable(x){
 }
 function linkedOf(envId){return S.data.links.filter(l=>l.envelope_id===envId).reduce((s,l)=>s+ +l.amount,0)}
 function envTable(x){
-  const all=S.data.envelopes.filter(e=>e.operational_date>=x.r.from&&e.operational_date<=x.r.to&&(!S.shift||e.shift===S.shift));
+  const all=S.data.envelopes.filter(e=>e.operational_date>=x.r.from&&e.operational_date<=x.r.to&&inArea(e.employee_id)&&(!S.shift||e.shift===S.shift));
   const cols=[{k:'f',l:'Folio',v:e=>e.folio},{k:'n',l:'Trabajadora',v:e=>nameOf(e.employee_id)},{k:'j',l:'Jornada · turno',v:e=>e.operational_date+(e.shift||'')},
     {k:'d',l:'Declarado',num:1,v:e=>+e.declared},{k:'c',l:'Contado',num:1,v:e=>e.counted==null?-1:+e.counted},{k:'s',l:'Estado',v:e=>e.status}];
   const def={k:'j',dir:1};
@@ -391,12 +424,13 @@ function importsTable(){
   const rows=S.data.recent;
   if(!rows.length)return '<div class="cc-empty">Aún no hay archivos importados.</div>';
   return `<div class="cc-tw"><table class="cc-t"><thead><tr><th>Archivo</th><th>Jornada / período</th><th class="n">Filas</th><th class="n">Efectivo</th><th>Importado</th><th></th></tr></thead><tbody>${rows.map(i=>`<tr class="${i.voided_at?'void':''}">
-    <td><span class="cc-kd ${i.kind}">${i.kind==='itam'?'iTam':'Brink\'s'}</span> ${esc(i.file_name)}${i.closure?`<small>Cierre ${esc(i.closure)}</small>`:''}</td>
-    <td>${i.kind==='itam'?dmy(i.operational_date):i.period_from?`${dmy(i.period_from)}${i.period_to!==i.period_from?' al '+dmy(i.period_to):''}`:'Solo repetidas'}</td>
+    <td><span class="cc-kd ${i.kind}">${KIND_FILE[i.kind]||i.kind}</span> ${esc(i.file_name)}${i.closure?`<small>Cierre ${esc(i.closure)}</small>`:''}</td>
+    <td>${i.kind==='itam'?dmy(i.operational_date):i.kind==='aramco'&&i.period_from?`Días ${dmy(i.period_from)} al ${dmy(i.period_to)}`:i.period_from?`${dmy(i.period_from)}${i.period_to!==i.period_from?' al '+dmy(i.period_to):''}`:'Solo repetidas'}</td>
     <td class="n">${i.rows_count}</td><td class="n">${money(i.total)}</td><td>${new Date(i.created_at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}<small>${esc(i.created_by_name||'')}</small></td>
     <td class="r">${i.voided_at?`<small>Anulado: ${esc(i.void_reason)}</small>`:`${i.kind==='itam'?`<button class="cc-lnk" data-cc="identify" data-id="${i.id}">Identificar</button> `:''}<button class="cc-lnk dim" data-cc="voidimp" data-id="${i.id}">Anular</button>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
-const AUDIT={'cash.import.itam':'Importó iTam','cash.import.brinks':'Importó Brink\'s','cash.import.void':'Anuló una importación','cash.brinks.attribute':'Cambió una atribución',
+const KIND_FILE={itam:'iTam',brinks:'Brink\'s',aramco:'Aramco'};
+const AUDIT={'cash.import.itam':'Importó iTam','cash.import.brinks':'Importó Brink\'s','cash.import.aramco':'Importó resumen de Aramco','cash.import.void':'Anuló una importación','cash.brinks.attribute':'Cambió una atribución',
   'cash.alias':'Confirmó una equivalencia','cash.itam.identify':'Identificó en iTam','cash.envelope.create':'Registró un sobre','cash.envelope.verify':'Contó un sobre',
   'cash.envelope.void':'Anuló un sobre','cash.custody.move':'Movimiento de custodia','cash.custody.move.void':'Anuló un movimiento de custodia','cash.custody.link':'Enlazó un sobre a Brink\'s',
   'cash.custody.link.void':'Quitó un enlace de sobre','cash.adjustment.request':'Registró un ajuste','cash.adjustment.decide':'Decidió un ajuste','cash.day.revision':'Marcó una jornada en revisión',
@@ -404,18 +438,18 @@ const AUDIT={'cash.import.itam':'Importó iTam','cash.import.brinks':'Importó B
 function auditList(){
   const rows=S.data.audit;
   if(!rows.length)return '<div class="cc-empty">Sin movimientos registrados.</div>';
-  const det=a=>{const d=a.details||{};return [d.date&&dmy(d.date),d.folio&&`folio ${d.folio}`,d.file,d.amount!=null&&money(d.amount),d.total!=null&&money(d.total),d.note||d.reason].filter(Boolean).map(esc).join(' · ')};
+  const det=a=>{const d=a.details||{};return [d.date&&dmy(d.date),d.from&&d.to&&`${dmy(d.from)} al ${dmy(d.to)}`,d.folio&&`folio ${d.folio}`,d.file,d.amount!=null&&money(d.amount),d.total!=null&&money(d.total),d.note||d.reason].filter(Boolean).map(esc).join(' · ')};
   return `<div class="cc-au">${rows.map(a=>`<div><span>${new Date(a.at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}</span><b>${esc(AUDIT[a.action]||a.action)}</b><em>${det(a)}</em><small>${esc(a.user_name||'')}</small></div>`).join('')}</div>`;
 }
 function custodyCard(x){
   const c=x.cust;
-  const inCustody=S.data.envelopes.filter(e=>e.status!=='anulado').map(e=>({e,left:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(o=>o.left>0);
+  const inCustody=S.data.envelopes.filter(e=>e.status!=='anulado'&&inArea(e.employee_id)).map(e=>({e,left:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(o=>o.left>0);
   return `<div class="cc-cus"><div><small>Saldo esperado hoy</small><b>${money(c.balance)}</b></div>
     <div class="cc-cuf"><span>Inicial <b>${money(c.totals.initial)}</b></span><span>+ Sobres <b>${money(c.totals.envelopes)}</b></span><span>− Transferencias <b>${money(c.totals.transfers)}</b></span><span>− Otras salidas <b>${money(c.totals.outflows)}</b></span></div></div>
     ${G().custody(c.series,{from:x.r.from<monthRange().from?x.r.from:monthRange().from,to:x.r.to})}
-    <div class="cc-row"><button class="cc-btn" data-cc="move" data-kind="inicial">Saldo inicial</button><button class="cc-btn" data-cc="move" data-kind="salida">Otra salida autorizada</button></div>
+    ${S.area==='tienda'?'':'<div class="cc-row"><button class="cc-btn" data-cc="move" data-kind="inicial">Saldo inicial</button><button class="cc-btn" data-cc="move" data-kind="salida">Otra salida autorizada</button></div>'}
     ${inCustody.length?`<p class="cc-sub">Sobres con dinero en custodia: ${inCustody.slice(0,6).map(o=>`${esc(o.e.folio)} (${money(o.left)})`).join(', ')}${inCustody.length>6?'…':''}</p>`:''}
-    ${S.data.moves.length?`<div class="cc-mv">${S.data.moves.map(m=>`<div><span>${dmy(m.moved_on)}</span><b>${m.kind==='inicial'?'Saldo inicial':'Salida'} ${money(m.amount)}</b><em>${esc(m.reason)}</em><button class="cc-lnk dim" data-cc="voidmove" data-id="${m.id}">Anular</button></div>`).join('')}</div>`:''}`;
+    ${S.data.moves.length&&S.area!=='tienda'?`<div class="cc-mv">${S.data.moves.map(m=>`<div><span>${dmy(m.moved_on)}</span><b>${m.kind==='inicial'?'Saldo inicial':'Salida'} ${money(m.amount)}</b><em>${esc(m.reason)}</em><button class="cc-lnk dim" data-cc="voidmove" data-id="${m.id}">Anular</button></div>`).join('')}</div>`:''}`;
 }
 function render(){
   const root=$('cashRoot');if(!root)return;
@@ -429,8 +463,10 @@ function render(){
   const x=compute();S.last=x;
   const m=monthRange(),monthName=MONTHS[+m.from.slice(5,7)-1];
   const inR=d=>d>=x.r.from&&d<=x.r.to;
-  const nTx=S.data.txs.filter(t=>inR(t.operational_date)).length,nEnv=S.data.envelopes.filter(e=>inR(e.operational_date)).length;
-  const tabs=[['resumen','Resumen'],['analisis','Análisis'],['trabajadoras','Trabajadoras',x.res.rows.length],['depositos','Depósitos Brink\'s',nTx],['sobres','Sobres y custodia',nEnv],['historial','Historial']];
+  const nTx=S.data.txs.filter(t=>inR(t.operational_date)).length,nEnv=S.data.envelopes.filter(e=>inR(e.operational_date)&&inArea(e.employee_id)).length;
+  if(S.area==='tienda'&&(S.tab==='depositos'||S.tab==='aramco'))S.tab='resumen';
+  const tabs=[['resumen','Resumen'],['analisis','Análisis'],['trabajadoras','Trabajadoras',x.res.rows.length],['depositos','Depósitos Brink\'s',nTx],['sobres','Sobres y custodia',nEnv],['aramco','Aramco'],['historial','Historial']]
+    .filter(([k])=>!(S.area==='tienda'&&(k==='depositos'||k==='aramco')));
   const tabBar=`<div class="cc-tabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" data-cc="tab" data-tab="${k}">${l}${n?`<span>${n}</span>`:''}</button>`).join('')}</div>`;
   const t=x.res.totals,pend=x.res.status!=='cuadrada';
   const heroNote=pend&&t.expected?'Mientras haya pendientes, lo «por resolver» no es un faltante.':'';
@@ -449,11 +485,58 @@ function render(){
     ${card('Conciliación por trabajadora','Esperado iTam − Brink\'s − sobres verificados − ajustes aprobados.',workersTable(x),'','<button class="cc-btn sm" data-cc="csv">Exportar CSV</button>')}`;
   else if(S.tab==='depositos')body=card('Depósitos Brink\'s','El turno A se registra en la fecha en que termina. La fecha de abono es la que informa Brink\'s.',txTable(x),'',
     `<span class="cc-fl">${pendingTransfers().length?'<button class="cc-btn sm" data-cc="links">Enlazar sobres</button>':''}<select class="cc-in sm" data-cc="shift" aria-label="Turno"><option value="">Todos los turnos</option>${['A','B','C'].map(s=>`<option value="${s}" ${S.shift===s?'selected':''}>Turno ${s}</option>`).join('')}</select></span>`);
-  else if(S.tab==='sobres')body=`${card('Custodia de administración','Saldo inicial + sobres recibidos − transferencias a Brink\'s − otras salidas autorizadas.',custodyCard(x))}
+  else if(S.tab==='sobres')body=`${S.area==='tienda'?card('Sobres de tienda por depositar','Sobres de tienda recibidos en el buzón que aún no se depositan en tu banco.',custodyCard(x))
+      :card('Custodia de administración','Saldo inicial + sobres recibidos − transferencias a Brink\'s − otras salidas autorizadas.',custodyCard(x))}
     ${card('Sobres del buzón','',envTable(x),'','<button class="cc-btn sm pri" data-cc="envelope">＋ Sobre</button>')}`;
+  else if(S.tab==='aramco')body=aramcoView();
   else body=`<div class="cc-g2">${card('Importaciones','Un mismo archivo no se importa dos veces. Anular deja el registro y su motivo.',importsTable())}
     ${card('Historial','Importaciones, atribuciones, sobres, ajustes, cierres y reaperturas.',auditList())}</div>`;
   root.innerHTML=`<div class="cc-root${S.loading?' busy':''}">${head(x)}${tabBar}${body}</div>`;
+}
+
+/* ------------------------------------------------------------------ Aramco */
+/* Pestaña Aramco (isla): lo que dice el resumen de estación de Aramco del mes y si su «efectivo depositado» calza
+   con lo que certificó Brink's en los archivos importados aquí. Aramco cuenta por día calendario, no por jornada;
+   por eso no se mezcla con la conciliación por trabajadora. Un día sin venta consignada aún no está cerrado por
+   Aramco y no se cuenta. */
+function aramcoRows(A){
+  return A.days.map(r=>{const open=+r.venta_consignada===0,dep=+r.efectivo_depositado,bk=A.brinks[r.day]||0;
+    const check=!A.lastBrinks||r.day>A.lastBrinks||r.day<A.firstBrinks?'sin_brinks':bk===dep?'calza':'no_calza';
+    return {day:r.day,open,venta:+r.venta_efectivo,dep,pago:+r.pago_itam,manual:+r.ingresos_manuales,deuda:open?0:+r.deuda_efectivo,bk,check,local:r.local}});
+}
+function aramcoView(){
+  const A=S.data.aramco,m=monthRange(),mes=`${MONTHS[+m.from.slice(5,7)-1]} ${m.from.slice(0,4)}`;
+  const btn=(cls='')=>`<button class="cc-btn sm ${cls}" data-cc="import" data-kind="aramco">↥ Importar resumen de estación</button>`;
+  if(!A||!A.ok)return card('Aramco',A?.message?`<span class="cc-err">${esc(A.message)}</span>`:'','');
+  const rows=aramcoRows(A);
+  if(!rows.length)return card(`Aramco · ${mes}`,'',`<div class="cc-empty">Sin resumen de estación de Aramco para ${mes}.<br>Descárgalo de iTam («Resumen de estación», .xlsx) e impórtalo: se compara con lo que certificó Brink's.</div>`,'',btn('pri'));
+  const closed=rows.filter(r=>!r.open),open=rows.filter(r=>r.open);
+  const owe=closed.filter(r=>r.deuda>0),fav=closed.filter(r=>r.deuda<0);
+  const sum=(l,k)=>l.reduce((a,r)=>a+r[k],0);
+  const oweT=sum(owe,'deuda'),favT=-sum(fav,'deuda'),net=oweT-favT,pago=sum(rows,'pago');
+  const cmp=rows.filter(r=>r.check!=='sin_brinks'),bad=cmp.filter(r=>r.check==='no_calza');
+  const dd=iso=>dmy(iso).slice(0,5);
+  const kp=`<div class="cc-kp">
+    ${kpi('Deuda con Aramco',money(oweT),owe.length?`<span class="cc-dl warn">▲ ${owe.length} día(s) sin cubrir: ${owe.slice(0,3).map(r=>dd(r.day)).join(', ')}${owe.length>3?'…':''}</span>`:'<span class="cc-dl up">✓ Ningún día con deuda</span>','',oweT?'crit':'')}
+    ${kpi('Depositado de más',money(favT),`<span class="cc-dl">${fav.length} día(s) · neto con Aramco ${net>0?'debes':net<0?'a favor':''} ${money(Math.abs(net))}</span>`)}
+    ${kpi('Pago iTam',money(pago),'<span class="cc-dl">Lo que pagaste para cubrir lo que faltó</span>')}
+    ${kpi('Brink\'s vs Aramco',cmp.length?`${cmp.length-bad.length}/${cmp.length} días`:'—',!cmp.length?'<span class="cc-dl">Importa Brink\'s para comparar</span>':bad.length?`<span class="cc-dl warn">▲ ${bad.length} día(s) no calzan</span>`:'<span class="cc-dl up">✓ Lo depositado calza al peso</span>','',bad.length?'warn':'')}
+  </div>`;
+  const last=A.imps[0];
+  const chart=card(`Lo que dice Aramco · ${mes}`,`Resumen de estación de iTam. Aramco cuenta por día calendario (00:00 a 23:59), no por jornada.${last?` Último archivo: ${esc(last.file_name)}, importado el ${new Date(last.created_at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}).replace(/\.$/,'')}.`:''}`,
+    G().aramco(rows),'',btn());
+  const ck=rows.map(r=>{const d=r.bk-r.dep;
+    const st=r.check==='calza'?'<span class="cc-st good">✓ Calza</span>':r.check==='no_calza'?`<span class="cc-st warn" data-tip="${d>0?'Brink\'s':'Aramco'} tiene ${money(Math.abs(d))} más">! ${d>0?'Brink\'s':'Aramco'} +${money(Math.abs(d))}</span>`:'<span class="cc-st none">Sin Brink\'s</span>';
+    return `<tr><td>${dd(r.day)}</td><td class="n">${money(r.dep)}</td><td class="n">${r.check==='sin_brinks'?'—':money(r.bk)}</td><td>${st}</td></tr>`}).join('');
+  const notes=[
+    open.length?`◷ ${open.map(r=>dd(r.day)).join(', ')}: Aramco todavía no carga la venta consignada. ${open.length===1?'Ese día no se cuenta':'Esos días no se cuentan'} en la deuda hasta que cierre${open.length===1?'':'n'}; vuelve a importar el resumen más adelante.`:'',
+    bad.length?'! Un día que no calza puede ser un depósito que Brink\'s informó después, una transacción anulada aquí o un archivo de Brink\'s que falta. Revísalo en la pestaña Depósitos Brink\'s.':'',
+    cmp.length<rows.length?'«Sin Brink\'s»: no hay depósitos Brink\'s importados de ese día. Importa el historial de Brink\'s que lo cubra para compararlo.':'',
+    rows.some(r=>r.manual)?`Ingresos manuales en el mes: ${money(sum(rows,'manual'))}.`:''
+  ].filter(Boolean);
+  const check=card('¿Calza con Brink\'s?','«Efectivo depositado» de Aramco contra lo que certificó Brink\'s ese día calendario (archivos importados aquí).',
+    `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Día</th><th class="n">Aramco</th><th class="n">Brink's</th><th></th></tr></thead><tbody>${ck}</tbody></table></div>${notes.length?`<div class="cc-note">${notes.join('<br>')}</div>`:''}`);
+  return `${kp}${chart}${check}`;
 }
 
 /* ------------------------------------------------------------------ capas (modales) */
@@ -605,13 +688,13 @@ function pendingTransfers(){
   return S.data.custodyTx.map(t=>({...t,remaining:+t.amount-S.data.links.filter(l=>l.brinks_tx===t.id).reduce((s,l)=>s+ +l.amount,0)}))
     .filter(t=>t.remaining>0).sort((a,b)=>String(a.started_at).localeCompare(String(b.started_at)));
 }
-function envelopesInCustody(){
-  return S.data.envelopes.filter(e=>e.status!=='anulado').map(e=>({id:e.id,folio:e.folio,employeeId:e.employee_id,date:e.operational_date,receivedDate:e.received_on,
+function envelopesInCustody(a=S.area){
+  return S.data.envelopes.filter(e=>e.status!=='anulado'&&(a==='todo'||areaOf(e.employee_id)===a)).map(e=>({id:e.id,folio:e.folio,employeeId:e.employee_id,date:e.operational_date,receivedDate:e.received_on,
     remaining:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(e=>e.remaining>0);
 }
-const suggestions=pt=>C().suggestLinks(pt.map(t=>({txId:t.id,date:t.operational_date,amount:+t.amount,remaining:t.remaining})),envelopesInCustody());
+const suggestions=pt=>C().suggestLinks(pt.map(t=>({txId:t.id,date:t.operational_date,amount:+t.amount,remaining:t.remaining})),envelopesInCustody('isla'));
 function openLinks(afterImport){
-  const pt=pendingTransfers(),envs=envelopesInCustody(),sug=suggestions(pt);
+  const pt=pendingTransfers(),envs=envelopesInCustody('isla'),sug=suggestions(pt);
   if(!pt.length){toast('No hay depósitos de custodia por enlazar.');return}
   const row=t=>{const g=sug[t.id],el=envs.filter(e=>(e.receivedDate||e.date)<=t.operational_date);
     const note=g.envelopeId?(g.alternatives?`Mismo monto. Hay ${g.alternatives} sobre(s) más con ese monto: revisa el folio.`:'Mismo monto que el sobre.'):el.length?'No calza con ningún sobre: elige uno o déjalo para revisar.':'No hay sobres en custodia recibidos hasta ese día.';
@@ -638,7 +721,7 @@ function saveLinks(){
   if(!rows.length)return err('Marca al menos un depósito para enlazar.');
   if(rows.some(r=>!r.env||!(r.amt>0)))return err('Cada depósito marcado necesita un sobre y un monto mayor que cero.');
   const used={};for(const r of rows){used[r.env]=(used[r.env]||0)+r.amt}
-  const envs=Object.fromEntries(envelopesInCustody().map(e=>[e.id,e]));
+  const envs=Object.fromEntries(envelopesInCustody('todo').map(e=>[e.id,e]));
   const over=Object.entries(used).find(([id,a])=>a>(envs[id]?.remaining||0));
   if(over)return err(`El sobre ${envs[over[0]]?.folio||''} quedaría con más enlazado de lo que tiene.`);
   run(async()=>{for(const r of rows)await rpc('cash_custody_link',{p_company_id:companyId(),p_tx:r.tx,p_envelope_id:r.env,p_amount:r.amt})},
@@ -699,16 +782,16 @@ async function decideAdj(adjId,emp,status){
 
 /* jornadas */
 function openClose(){
-  const x=S.last,t=x.res.totals,diff=t.expected-t.identified-t.envelopesVerified-t.adjustments,ok=x.res.status==='cuadrada';
+  const x=withArea('todo',compute),t=x.res.totals,diff=t.expected-t.identified-t.envelopesVerified-t.adjustments,ok=x.res.status==='cuadrada';
   layer(`<h3>Cerrar jornada del ${dmy(S.date)}</h3>
-    <p>Al cerrar se guarda una foto de los totales y la jornada no acepta cambios hasta reabrirla con un motivo.</p>
+    <p>Al cerrar se guarda una foto de los totales${S.area!=='todo'?' de <b>toda la estación</b> (isla y tienda)':''} y la jornada no acepta cambios hasta reabrirla con un motivo.</p>
     <div class="cc-wk"><div><small>Esperado</small><b>${money(t.expected)}</b></div><div><small>Brink's identificado</small><b>${money(t.identified)}</b></div><div><small>Sobres</small><b>${money(t.envelopesVerified)}</b></div><div><small>Por atribuir</small><b>${money(t.unattributed)}</b></div><div><small>Diferencia</small><b>${money(diff)}</b></div></div>
     ${ok?'<div class="cc-note good">✓ La jornada está cuadrada.</div>':`<div class="cc-note warn">! La jornada no está cuadrada: ${x.res.pending.concat(x.res.rows.filter(r=>r.status!=='cuadrada').map(r=>`${nameOf(r.employeeId)} ${money(r.difference)}`)).map(esc).join(' · ')||'hay diferencias'}. Si cierras igual, deja documentado el motivo.</div>`}
     <label class="cc-f">Nota de cierre${ok?' (opcional)':''}<textarea id="ccNotes" class="cc-in" rows="2" maxlength="300"></textarea></label>
     <input type="hidden" id="ccOkState" value="${ok?1:0}">${foot('close-ok','Cerrar jornada')}`,'wide');
 }
 function saveClose(){
-  const x=S.last,ok=val('ccOkState')==='1',note=val('ccNotes');
+  const x=withArea('todo',compute),ok=val('ccOkState')==='1',note=val('ccNotes');
   if(!ok&&note.length<5)return err('La jornada tiene pendientes: escribe el motivo del cierre.');
   const t=x.res.totals;
   const snapshot={status:x.res.status,expected:t.expected,brinks:t.brinksTotal,identified:t.identified,unattributed:t.unattributed,custodyTransfers:t.custodyTransfers,
@@ -734,9 +817,13 @@ async function rowsOf(buf){
   try{return await I().readXlsxRows(buf)}
   catch(_){const X=await loadLib();const wb=X.read(new Uint8Array(buf),{type:'array'});return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null})}
 }
+const IMPORT_TEXT={
+  itam:['reporte de conciliaciones iTam','El archivo .xls «Reporte de conciliaciones» del cierre. No trae fecha: confirma la jornada antes de importar.'],
+  brinks:['historial de depósitos Brink\'s','El archivo .xlsx del historial de depósitos. Las transacciones que ya estén cargadas no se repiten.'],
+  aramco:['resumen de estación de Aramco','El archivo .xlsx «Resumen de estación» que descargas de iTam. Puedes importarlo de nuevo cuando Aramco cierre más días: para cada día se usa el archivo más reciente.']};
 function openImport(kind){
-  layer(`<h3>Importar ${kind==='itam'?'reporte de conciliaciones iTam':'historial de depósitos Brink\'s'}</h3>
-    <p>${kind==='itam'?'El archivo .xls «Reporte de conciliaciones» del cierre. No trae fecha: confirma la jornada antes de importar.':'El archivo .xlsx del historial de depósitos. Las transacciones que ya estén cargadas no se repiten.'}</p>
+  layer(`<h3>Importar ${IMPORT_TEXT[kind][0]}</h3>
+    <p>${IMPORT_TEXT[kind][1]}</p>
     <label class="cc-drop"><input type="file" id="ccFile" accept="${kind==='itam'?'.xls,.xlsx':'.xlsx,.xls'}"><b>Elegir archivo</b><span>Se lee en este equipo; nada se guarda hasta confirmar.</span></label>
     <div id="ccImp"></div>${foot('import-ok','Importar')}`,'wide');
   S.imp={kind};$('ccOk').disabled=true;
@@ -751,12 +838,13 @@ async function readImport(file){
     let rows;
     if(imp.kind==='itam'){const X=await loadLib();const wb=X.read(new Uint8Array(buf),{type:'array'});rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null})}
     else rows=await rowsOf(buf);
-    const parsed=imp.kind==='itam'?I().parseItam(rows):I().parseBrinks(rows);
+    const parsed=imp.kind==='itam'?I().parseItam(rows):imp.kind==='aramco'?I().parseAramco(rows):I().parseBrinks(rows);
     if(!parsed.ok)throw new Error(parsed.error);
     imp.parsed=parsed;imp.choices={};
     const db=client(),company=companyId();
     const dupFile=await q(db.from('cash_imports').select('created_at').eq('company_id',company).eq('kind',imp.kind).eq('file_hash',imp.hash).is('voided_at',null));
     imp.dupFile=dupFile[0]||null;
+    if(imp.kind==='aramco'){renderImport();return}
     if(imp.kind==='brinks'){
       const ids=parsed.txs.map(t=>t.txId);let have=[];
       for(let i=0;i<ids.length;i+=150)have=have.concat(await q(db.from('cash_brinks_tx').select('tx_id, voided_at').eq('company_id',company).in('tx_id',ids.slice(i,i+150))));
@@ -787,8 +875,20 @@ function groupsOf(items,source){
   return [...map.values()].sort((a,b)=>(a.m.employeeId?1:0)-(b.m.employeeId?1:0)||b.total-a.total);
 }
 const HOW={alias:'equivalencia confirmada',rut:'RUT',nombre:'nombre exacto'};
+function renderAramcoImport(){
+  const imp=S.imp,p=imp.parsed,t=p.totals;
+  const warn=[...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),...p.warnings];
+  $('ccImp').innerHTML=`<div class="cc-wk"><div><small>Local</small><b>${esc(p.local||'—')}</b></div><div><small>Días</small><b>${dmy(p.from)} al ${dmy(p.to)}</b></div>
+      <div><small>Cerrados por Aramco</small><b>${t.closed}${t.open?` <small>(${t.open} sin cerrar)</small>`:''}</b></div><div><small>Efectivo depositado</small><b>${money(t.depositado)}</b></div>
+      <div><small>Pago iTam</small><b>${money(t.pago)}</b></div><div><small>Deuda neta (días cerrados)</small><b>${money(t.deuda)}</b></div></div>
+    ${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
+    <p class="cc-mini">Se guardan los días tal como vienen en el archivo. No cambia ninguna jornada ni la conciliación por trabajadora.</p>`;
+  $('ccOk').disabled=!!imp.dupFile;
+  $('ccOk').textContent=`Importar ${p.days.length} día(s)`;
+}
 function renderImport(){
   const imp=S.imp,p=imp.parsed;
+  if(imp.kind==='aramco')return renderAramcoImport();
   const pend=imp.groups.filter(g=>!g.m.employeeId);
   const choice=g=>imp.choices[g.key]||{id:'',remember:true};
   const opts=g=>{const c=choice(g).id,sug=g.m.suggestions||[];
@@ -818,6 +918,13 @@ function resolved(g){const c=S.imp.choices[g.key];return g.m.employeeId||c?.id||
 function saveImport(){
   const imp=S.imp,p=imp.parsed,company=companyId();
   if(!imp||!p)return;
+  if(imp.kind==='aramco')return run(async()=>{
+    const days=p.days.map(d=>({day:d.day,local:d.local,venta_consignada:d.venta_consignada,venta_electronica:d.venta_electronica,propina_vuelto:d.propina_vuelto,
+      venta_efectivo:d.venta_efectivo,efectivo_depositado:d.efectivo_depositado,ingresos_manuales:d.ingresos_manuales,pago_itam:d.pago_itam,deuda_efectivo:d.deuda_efectivo}));
+    const r=await rpc('cash_import_aramco',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash},p_days:days});
+    if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
+    S.tab='aramco';S.mode='month';S.date=r.to||S.date;
+  },'Resumen de Aramco importado.');
   run(async()=>{
     for(const g of imp.groups){const c=imp.choices[g.key];if(!g.m.employeeId&&c?.id&&c.remember)
       await rpc('cash_alias_save',{p_company_id:company,p_source:imp.kind,p_key:g.key,p_employee_id:c.id,p_active:true})}
@@ -905,7 +1012,7 @@ function onClick(ev){
     review:()=>dayAction('revision'),unreview:()=>dayAction('pendiente'),close:openClose,'close-ok':saveClose,
     reopen:()=>openReason(`Reabrir jornada del ${dmy(S.date)}`,'Queda en revisión. Se registra quién la reabrió, cuándo y por qué; la foto del cierre se conserva.','reopen-ok',S.date,'Reabrir'),
     'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
-    'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},alertsm:()=>{S.showAlerts=true;render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},links:()=>openLinks(false),'links-ok':saveLinks
+    'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},alertsm:()=>{S.showAlerts=true;render()},area:()=>{S.area=el.dataset.area;try{localStorage.setItem('cc.area',S.area)}catch(e){}render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},links:()=>openLinks(false),'links-ok':saveLinks
   }[a];
   if(act){ev.preventDefault();act()}
 }

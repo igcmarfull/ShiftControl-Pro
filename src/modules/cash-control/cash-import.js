@@ -1,5 +1,5 @@
 /* Centro de Control de Efectivo: lectores del reporte de conciliaciones de iTam (.xls) y del historial de
-   depósitos de Brink's (.xlsx), más la equivalencia de nombres.
+   depósitos de Brink's (.xlsx), del resumen de estación de Aramco (.xlsx), más la equivalencia de nombres.
    Funciones puras sobre filas (arreglo de arreglos), sin DOM ni red: se prueban con node (cash-import.test.js).
    El .xlsx de Brink's viene como ZIP con «data descriptors» y entradas sin comprimir, que SheetJS 0.18.5 no abre
    («Bad compressed size»); por eso trae su propio lector de .xlsx (readXlsxRows), que usa DecompressionStream.
@@ -217,6 +217,65 @@ function parseItam(rows){
     cashTotal:lines.reduce((s,l)=>s+l.cash,0),salesTotal:lines.reduce((s,l)=>s+l.sales,0),byMethod,warnings};
 }
 
+/* ------------------------------------------------------------------ Aramco */
+// «Resumen de estación» de iTam (hoja «Resumen»): una fila por día calendario con los montos de Aramco y, al final,
+// una fila de totales sin fecha (se ignora). Un día con venta consignada 0 es un día que Aramco todavía no cierra:
+// se guarda igual, pero no se cuenta en la deuda.
+const ARAMCO_COLS={
+  day:['fecha'],local:['local'],venta_consignada:['venta consignada'],venta_electronica:['venta electronica'],
+  propina_vuelto:['propina / vuelto','propina/vuelto','propina vuelto'],venta_efectivo:['venta efectivo'],
+  efectivo_depositado:['efectivo depositado'],ingresos_manuales:['ingresos manuales'],pago_itam:['pago itam'],deuda_efectivo:['deuda efectivo']
+};
+const ARAMCO_REQUIRED=['day','venta_consignada','venta_electronica','venta_efectivo','efectivo_depositado','pago_itam','deuda_efectivo'];
+const ARAMCO_MONEY=['venta_consignada','venta_electronica','propina_vuelto','venta_efectivo','efectivo_depositado','ingresos_manuales','pago_itam','deuda_efectivo'];
+
+// rows: filas de la hoja. Devuelve {ok:true, days, from, to, local, totals, warnings} o {ok:false, error}.
+function parseAramco(rows){
+  if(!Array.isArray(rows)||!rows.length)return {ok:false,error:'El archivo está vacío.'};
+  const hi=rows.slice(0,10).findIndex(r=>Array.isArray(r)&&r.some(c=>norm(c)==='efectivo depositado')&&r.some(c=>norm(c)==='fecha'));
+  if(hi<0)return {ok:false,error:'No parece un resumen de estación de Aramco: no encuentro las columnas «Fecha» y «Efectivo Depositado».'};
+  const head=rows[hi].map(norm),col={};
+  for(const [k,names] of Object.entries(ARAMCO_COLS)){const i=head.findIndex(h=>names.includes(h));if(i>=0)col[k]=i}
+  const faltan=ARAMCO_REQUIRED.filter(k=>col[k]==null);
+  if(faltan.length)return {ok:false,error:`Al resumen de Aramco le faltan columnas: ${faltan.map(k=>ARAMCO_COLS[k][0]).join(', ')}.`};
+  const days=[],vistos=new Set(),locales=new Set(),warnings=[];
+  for(let i=hi+1;i<rows.length;i++){
+    const r=rows[i]||[];
+    if(!r.some(c=>c!==null&&c!==''))continue;
+    const fila=i+1,raw=r[col.day];
+    if(raw==null||String(raw).trim()==='')continue; // fila de totales
+    const dt=toLocalDateTime(raw);
+    if(!dt)return {ok:false,error:`Fila ${fila}: la fecha «${String(raw).trim()}» no se puede leer.`};
+    if(vistos.has(dt.date))return {ok:false,error:`Fila ${fila}: el día ${dt.date.split('-').reverse().join('-')} aparece dos veces.`};
+    vistos.add(dt.date);
+    const day={day:dt.date,local:col.local==null?'':String(r[col.local]??'').replace(/\s+/g,' ').trim()};
+    for(const k of ARAMCO_MONEY){
+      const v=col[k]==null?0:toMoney(r[col[k]]);
+      if(!Number.isFinite(v))return {ok:false,error:`Fila ${fila}: el monto de «${ARAMCO_COLS[k][0]}» no se puede leer.`};
+      day[k]=v;
+    }
+    day.open=day.venta_consignada===0;
+    if(day.local)locales.add(day.local);
+    days.push(day);
+  }
+  if(!days.length)return {ok:false,error:'El resumen de Aramco no trae días.'};
+  if(locales.size>1)return {ok:false,error:`El resumen trae más de un local (${[...locales].join(', ')}). Descarga el resumen de un solo local.`};
+  days.sort((a,b)=>a.day<b.day?-1:1);
+  const dmy=iso=>iso.split('-').reverse().join('-');
+  for(const d of days){
+    if(d.open)continue;
+    if(d.venta_consignada-d.venta_electronica+d.propina_vuelto!==d.venta_efectivo)
+      warnings.push(`${dmy(d.day)}: la venta en efectivo no es consignada − electrónica + propina / vuelto.`);
+    if(d.venta_efectivo-d.efectivo_depositado-d.ingresos_manuales-d.pago_itam!==d.deuda_efectivo)
+      warnings.push(`${dmy(d.day)}: la deuda no es efectivo − depositado − ingresos manuales − pago iTam.`);
+  }
+  const open=days.filter(d=>d.open);
+  if(open.length)warnings.push(`${open.map(d=>dmy(d.day)).join(', ')}: Aramco todavía no cierra ${open.length===1?'ese día':'esos días'} (venta consignada en $0). Se guarda${open.length===1?'':'n'}, pero no se cuenta${open.length===1?'':'n'} en la deuda hasta que cierre${open.length===1?'':'n'}.`);
+  const sum=k=>days.filter(d=>!d.open).reduce((s,d)=>s+d[k],0);
+  return {ok:true,kind:'aramco',days,from:days[0].day,to:days[days.length-1].day,local:[...locales][0]||'',
+    totals:{deuda:sum('deuda_efectivo'),pago:days.reduce((s,d)=>s+d.pago_itam,0),depositado:days.reduce((s,d)=>s+d.efectivo_depositado,0),closed:days.length-open.length,open:open.length},warnings};
+}
+
 /* ------------------------------------------------------------------ equivalencia de nombres */
 const tokens=name=>norm(name).split(' ').filter(t=>t.length>1);
 // ¿Mismo nombre salvo mayúsculas, tildes y espacios? Es la única equivalencia que se acepta sin confirmar.
@@ -246,7 +305,7 @@ function matchPerson({source,name,rut},people,aliases){
 // Clave de una equivalencia: el usuario de Brink's se identifica por su ID; iTam solo trae el nombre.
 const aliasKey=(source,name,rut)=>source==='brinks'&&normRut(rut)?`id:${normRut(rut)}`:`nombre:${norm(name)}`;
 
-const api={toMoney,toLocalDateTime,readXlsxRows,unzip,parseBrinks,parseItam,norm,normRut,sameName,suggestName,matchPerson,aliasKey};
+const api={toMoney,toLocalDateTime,readXlsxRows,unzip,parseBrinks,parseItam,parseAramco,norm,normRut,sameName,suggestName,matchPerson,aliasKey};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.CashImport=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

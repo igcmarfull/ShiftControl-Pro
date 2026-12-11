@@ -380,6 +380,28 @@ body.light .cc-root{--cc-dneg:#1f5fbf;--cc-dpos:#d64545;--cc-dmid:#e8edf5}
 @media (max-width:640px){.cc-mts.wide .cc-mt{grid-template-columns:minmax(80px,120px) minmax(0,1fr) 70px}.cc-mts.wide em{display:none}}
 @media (max-width:640px){.cc-sk b{font-size:24px}}
 
+/* Isla | Tienda | Todo */
+.cc-area{background:color-mix(in srgb,var(--cc-s1) 9%,transparent)}
+.cc-area button.on{color:var(--cc-s1)}
+
+/* Aramco día a día */
+.cc-ars{display:flex;flex-direction:column;gap:1px}
+.cc-ar{display:grid;grid-template-columns:minmax(70px,96px) minmax(0,1fr) minmax(200px,auto);gap:12px;align-items:center;padding:7px 8px;border-radius:10px}
+.cc-ar:hover,.cc-ar:focus-visible{background:var(--cc-soft);outline:none}
+.cc-ar .cc-vb i.trk{background:color-mix(in srgb,var(--cc-exp) 22%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc-exp) 60%,transparent)}
+.cc-ar.open .cc-vn{color:var(--muted)}
+.cc-ard{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.cc-ard small{font-size:12px;color:var(--muted);white-space:nowrap}
+.cc-ark{min-width:0}
+.cc-kd.aramco{background:color-mix(in srgb,var(--cc-s3) 18%,transparent)}
+@media (max-width:640px){
+  .cc-ar{grid-template-columns:78px minmax(0,1fr);row-gap:5px;padding:8px 4px}
+  .cc-ar .cc-vn{font-size:12.5px;overflow:visible}
+  .cc-ark th,.cc-ark td{padding-left:6px;padding-right:6px}.cc-ark .cc-st{padding:3px 7px;font-size:11.5px}
+  .cc-ard{grid-column:1/-1;justify-content:space-between}
+  .cc-ard small{white-space:normal;min-width:0}
+}
+
 /* Solo celular / solo escritorio */
 .cc-om,.cc-mm,.cc-alsum{display:none}
 /* Finanzas: el mes y «◎ Hoy» generales no aplican a esta pestaña */

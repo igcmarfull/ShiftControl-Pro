@@ -289,8 +289,28 @@ function calendar(year,month,days,selected){
     <div class="cc-leg">${Object.values(DAY_IC).map(([cls,ic,lab])=>`<span><i class="cc-ci ${cls}">${ic}</i>${lab}</span>`).join('')}</div></div>`;
 }
 
+/* Aramco día a día (resumen de estación). Barra clara = venta en efectivo según Aramco; encima, lo que la cubre:
+   depositado en Brink's, luego Pago iTam y, si falta, la deuda. Si se depositó de más, la barra de Brink's pasa la
+   venta y se dice con texto. Un día que Aramco aún no cierra no trae venta: se muestra solo lo depositado.
+   days: [{day, open, venta, dep, pago, deuda}] (montos en pesos). */
+function aramco(days){
+  if(!days.length)return empty('Sin días de Aramco en el período.');
+  const WD=['dom','lun','mar','mié','jue','vie','sáb'];
+  const lab=iso=>`${WD[new Date(iso+'T12:00:00Z').getUTCDay()]} ${iso.slice(8,10)}-${iso.slice(5,7)}`;
+  const max=Math.max(...days.map(d=>Math.max(d.open?0:d.venta,d.dep+d.pago)),1),w=v=>Math.max(0,v)/max*100;
+  return `<div class="cc-leg"><span><i class="trk"></i>Venta en efectivo (Aramco)</span><span><i style="background:var(--cc-s2)"></i>Depositado en Brink's</span><span><i style="background:var(--cc-s3)"></i>Pago iTam</span><span><i class="crit"></i>Deuda</span></div>
+  <div class="cc-ars">${days.map(d=>{
+    const st=d.open?['none','◷','Aramco aún no cierra']:d.deuda>0?['crit','▲',`Debes ${money(d.deuda)}`]:d.deuda<0?['rev','▼',`De más ${money(-d.deuda)}`]:['good','✓','Cubierto'];
+    const tip=`${d.day.split('-').reverse().join('-')} · ${st[2]}&#10;Venta en efectivo ${d.open?'— (sin cerrar)':money(d.venta)}&#10;Depositado ${money(d.dep)}${d.pago?` · Pago iTam ${money(d.pago)}`:''}${!d.open&&d.deuda?` · deuda ${money(d.deuda)}`:''}`;
+    const owe=!d.open&&d.deuda>0;
+    return `<div class="cc-ar${d.open?' open':''}" tabindex="0" data-tip="${tip}">
+      <span class="cc-vn">${lab(d.day)}</span>
+      <span class="cc-vb">${d.open?'':`<i class="trk" style="width:${w(d.venta)}%"></i>`}<i class="b" style="width:${w(d.dep)}%;background:var(--cc-s2)"></i>${d.pago?`<i class="b" style="left:calc(${w(d.dep)}% + 2px);width:max(0px,calc(${w(d.pago)}% - 2px));background:var(--cc-s3)"></i>`:''}${owe?`<i class="b" style="left:calc(${w(d.dep+d.pago)}% + 2px);width:max(0px,calc(${w(d.deuda)}% - 2px));background:var(--cc-crit)"></i>`:''}</span>
+      <span class="cc-ard"><small>${d.open?`Depositado ${short(d.dep)}`:`${short(d.venta)} · Brink's ${short(d.dep)}${d.pago?` · iTam ${short(d.pago)}`:''}`}</small><span class="cc-st ${st[0]}">${st[1]} ${st[2]}</span></span></div>`}).join('')}</div>`;
+}
+
 /* Medidor de % conciliado. */
 const meter=pct=>`<div class="cc-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`;
 
-root.CashCharts=Object.freeze({stock,stockHead,heatmap,bars,shifts,hero,ring,workers,workersBars,flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
+root.CashCharts=Object.freeze({aramco,stock,stockHead,heatmap,bars,shifts,hero,ring,workers,workersBars,flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
 })(typeof window!=='undefined'?window:globalThis);
