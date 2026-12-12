@@ -292,21 +292,23 @@ function calendar(year,month,days,selected){
 /* Aramco día a día (resumen de estación). Barra clara = venta en efectivo según Aramco; encima, lo que la cubre:
    depositado en Brink's, luego Pago iTam y, si falta, la deuda. Si se depositó de más, la barra de Brink's pasa la
    venta y se dice con texto. Un día que Aramco aún no cierra no trae venta: se muestra solo lo depositado.
-   days: [{day, open, venta, dep, pago, deuda}] (montos en pesos). */
+   Un día sin cerrar con venta conocida (pre) se dibuja igual, atenuado, y su estado dice «preliminar».
+   days: [{day, open, pre, venta, dep, pago, deuda}] (montos en pesos). */
 function aramco(days){
   if(!days.length)return empty('Sin días de Aramco en el período.');
   const WD=['dom','lun','mar','mié','jue','vie','sáb'];
   const lab=iso=>`${WD[new Date(iso+'T12:00:00Z').getUTCDay()]} ${iso.slice(8,10)}-${iso.slice(5,7)}`;
-  const max=Math.max(...days.map(d=>Math.max(d.open?0:d.venta,d.dep+d.pago)),1),w=v=>Math.max(0,v)/max*100;
+  const max=Math.max(...days.map(d=>Math.max(d.open&&!d.pre?0:d.venta,d.dep+d.pago)),1),w=v=>Math.max(0,v)/max*100;
   return `<div class="cc-leg"><span><i class="trk"></i>Venta en efectivo (Aramco)</span><span><i style="background:var(--cc-s2)"></i>Depositado en Brink's</span><span><i style="background:var(--cc-s3)"></i>Pago iTam</span><span><i class="crit"></i>Deuda</span></div>
   <div class="cc-ars">${days.map(d=>{
-    const st=d.open?['none','◷','Aramco aún no cierra']:d.deuda>0?['crit','▲',`Debes ${money(d.deuda)}`]:d.deuda<0?['rev','▼',`De más ${money(-d.deuda)}`]:['good','✓','Cubierto'];
-    const tip=`${d.day.split('-').reverse().join('-')} · ${st[2]}&#10;Venta en efectivo ${d.open?'— (sin cerrar)':money(d.venta)}&#10;Depositado ${money(d.dep)}${d.pago?` · Pago iTam ${money(d.pago)}`:''}${!d.open&&d.deuda?` · deuda ${money(d.deuda)}`:''}`;
-    const owe=!d.open&&d.deuda>0;
-    return `<div class="cc-ar${d.open?' open':''}" tabindex="0" data-tip="${tip}">
+    const st=d.pre?['none','◷',d.deuda>0?`Preliminar: faltan ${money(d.deuda)}`:d.deuda<0?`Preliminar: de más ${money(-d.deuda)}`:'Preliminar: cubierto']
+      :d.open?['none','◷','Aramco aún no cierra']:d.deuda>0?['crit','▲',`Debes ${money(d.deuda)}`]:d.deuda<0?['rev','▼',`De más ${money(-d.deuda)}`]:['good','✓','Cubierto'];
+    const tip=`${d.day.split('-').reverse().join('-')} · ${st[2]}&#10;Venta en efectivo ${d.open&&!d.pre?'— (sin cerrar)':money(d.venta)+(d.pre?' (preliminar)':'')}&#10;Depositado ${money(d.dep)}${d.pago?` · Pago iTam ${money(d.pago)}`:''}${(!d.open||d.pre)&&d.deuda?` · deuda ${money(d.deuda)}`:''}`;
+    const owe=(!d.open||d.pre)&&d.deuda>0,bare=d.open&&!d.pre;
+    return `<div class="cc-ar${d.open?' open':''}${d.pre?' pre':''}" tabindex="0" data-tip="${tip}">
       <span class="cc-vn">${lab(d.day)}</span>
-      <span class="cc-vb">${d.open?'':`<i class="trk" style="width:${w(d.venta)}%"></i>`}<i class="b" style="width:${w(d.dep)}%;background:var(--cc-s2)"></i>${d.pago?`<i class="b" style="left:calc(${w(d.dep)}% + 2px);width:max(0px,calc(${w(d.pago)}% - 2px));background:var(--cc-s3)"></i>`:''}${owe?`<i class="b" style="left:calc(${w(d.dep+d.pago)}% + 2px);width:max(0px,calc(${w(d.deuda)}% - 2px));background:var(--cc-crit)"></i>`:''}</span>
-      <span class="cc-ard"><small>${d.open?`Depositado ${short(d.dep)}`:`${short(d.venta)} · Brink's ${short(d.dep)}${d.pago?` · iTam ${short(d.pago)}`:''}`}</small><span class="cc-st ${st[0]}">${st[1]} ${st[2]}</span></span></div>`}).join('')}</div>`;
+      <span class="cc-vb">${bare?'':`<i class="trk" style="width:${w(d.venta)}%"></i>`}<i class="b" style="width:${w(d.dep)}%;background:var(--cc-s2)"></i>${d.pago?`<i class="b" style="left:calc(${w(d.dep)}% + 2px);width:max(0px,calc(${w(d.pago)}% - 2px));background:var(--cc-s3)"></i>`:''}${owe?`<i class="b" style="left:calc(${w(d.dep+d.pago)}% + 2px);width:max(0px,calc(${w(d.deuda)}% - 2px));background:var(--cc-crit)"></i>`:''}</span>
+      <span class="cc-ard"><small>${bare?`Depositado ${short(d.dep)}`:`${short(d.venta)} · Brink's ${short(d.dep)}${d.pago?` · iTam ${short(d.pago)}`:''}`}</small><span class="cc-st ${st[0]}">${st[1]} ${st[2]}</span></span></div>`}).join('')}</div>`;
 }
 
 /* Medidor de % conciliado. */

@@ -500,9 +500,11 @@ function render(){
    por eso no se mezcla con la conciliación por trabajadora. Un día sin venta consignada aún no está cerrado por
    Aramco y no se cuenta. */
 function aramcoRows(A){
-  return A.days.map(r=>{const open=+r.venta_consignada===0,dep=+r.efectivo_depositado,bk=A.brinks[r.day]||0;
+  // Día sin cerrar: si el archivo traía la venta en efectivo de la estación (resumen con detalle por medio de pago),
+  // su deuda es preliminar; si no (resumen simple), no hay cómo calcularla.
+  return A.days.map(r=>{const open=+r.venta_consignada===0,pre=open&&+r.venta_efectivo>0,dep=+r.efectivo_depositado,bk=A.brinks[r.day]||0;
     const check=!A.lastBrinks||r.day>A.lastBrinks||r.day<A.firstBrinks?'sin_brinks':bk===dep?'calza':'no_calza';
-    return {day:r.day,open,venta:+r.venta_efectivo,dep,pago:+r.pago_itam,manual:+r.ingresos_manuales,deuda:open?0:+r.deuda_efectivo,bk,check,local:r.local}});
+    return {day:r.day,open,pre,venta:pre||!open?+r.venta_efectivo:0,dep,pago:+r.pago_itam,manual:+r.ingresos_manuales,deuda:pre||!open?+r.deuda_efectivo:0,bk,check,local:r.local}});
 }
 function aramcoView(){
   const A=S.data.aramco,m=monthRange(),mes=`${MONTHS[+m.from.slice(5,7)-1]} ${m.from.slice(0,4)}`;
@@ -514,10 +516,11 @@ function aramcoView(){
   const owe=closed.filter(r=>r.deuda>0),fav=closed.filter(r=>r.deuda<0);
   const sum=(l,k)=>l.reduce((a,r)=>a+r[k],0);
   const oweT=sum(owe,'deuda'),favT=-sum(fav,'deuda'),net=oweT-favT,pago=sum(rows,'pago');
+  const pre=rows.filter(r=>r.pre),preT=sum(pre,'deuda');
   const cmp=rows.filter(r=>r.check!=='sin_brinks'),bad=cmp.filter(r=>r.check==='no_calza');
   const dd=iso=>dmy(iso).slice(0,5);
   const kp=`<div class="cc-kp">
-    ${kpi('Deuda con Aramco',money(oweT),owe.length?`<span class="cc-dl warn">▲ ${owe.length} día(s) sin cubrir: ${owe.slice(0,3).map(r=>dd(r.day)).join(', ')}${owe.length>3?'…':''}</span>`:'<span class="cc-dl up">✓ Ningún día con deuda</span>','',oweT?'crit':'')}
+    ${kpi('Deuda con Aramco',money(oweT),`${owe.length?`<span class="cc-dl warn">▲ ${owe.length} día(s) sin cubrir: ${owe.slice(0,3).map(r=>dd(r.day)).join(', ')}${owe.length>3?'…':''}</span>`:'<span class="cc-dl up">✓ Ningún día cerrado con deuda</span>'}${pre.length?`<span class="cc-dl">◷ Preliminar ${preT>=0?'+':'−'}${money(Math.abs(preT))} en ${pre.length} día(s) sin cerrar</span>`:''}`,'',oweT?'crit':'')}
     ${kpi('Depositado de más',money(favT),`<span class="cc-dl">${fav.length} día(s) · neto con Aramco ${net>0?'debes':net<0?'a favor':''} ${money(Math.abs(net))}</span>`)}
     ${kpi('Pago iTam',money(pago),'<span class="cc-dl">Lo que pagaste para cubrir lo que faltó</span>')}
     ${kpi('Brink\'s vs Aramco',cmp.length?`${cmp.length-bad.length}/${cmp.length} días`:'—',!cmp.length?'<span class="cc-dl">Importa Brink\'s para comparar</span>':bad.length?`<span class="cc-dl warn">▲ ${bad.length} día(s) no calzan</span>`:'<span class="cc-dl up">✓ Lo depositado calza al peso</span>','',bad.length?'warn':'')}
@@ -529,7 +532,8 @@ function aramcoView(){
     const st=r.check==='calza'?'<span class="cc-st good">✓ Calza</span>':r.check==='no_calza'?`<span class="cc-st warn" data-tip="${d>0?'Brink\'s':'Aramco'} tiene ${money(Math.abs(d))} más">! ${d>0?'Brink\'s':'Aramco'} +${money(Math.abs(d))}</span>`:'<span class="cc-st none">Sin Brink\'s</span>';
     return `<tr><td>${dd(r.day)}</td><td class="n">${money(r.dep)}</td><td class="n">${r.check==='sin_brinks'?'—':money(r.bk)}</td><td>${st}</td></tr>`}).join('');
   const notes=[
-    open.length?`◷ ${open.map(r=>dd(r.day)).join(', ')}: Aramco todavía no carga la venta consignada. ${open.length===1?'Ese día no se cuenta':'Esos días no se cuentan'} en la deuda hasta que cierre${open.length===1?'':'n'}; vuelve a importar el resumen más adelante.`:'',
+    pre.length?`◷ ${pre.map(r=>dd(r.day)).join(', ')}: Aramco todavía no carga la venta consignada. La deuda de ${pre.length===1?'ese día':'esos días'} es preliminar (según la venta en efectivo de la estación) y no se suma hasta que cierre${pre.length===1?'':'n'}; importa el resumen del día siguiente para actualizarla.`:'',
+    open.length>pre.length?`◷ ${open.filter(r=>!r.pre).map(r=>dd(r.day)).join(', ')}: Aramco todavía no carga la venta consignada y este resumen no trae la venta del día: no se cuenta en la deuda. El resumen con detalle por medio de pago sí la trae.`:'',
     bad.length?'! Un día que no calza puede ser un depósito que Brink\'s informó después, una transacción anulada aquí o un archivo de Brink\'s que falta. Revísalo en la pestaña Depósitos Brink\'s.':'',
     cmp.length<rows.length?'«Sin Brink\'s»: no hay depósitos Brink\'s importados de ese día. Importa el historial de Brink\'s que lo cubra para compararlo.':'',
     rows.some(r=>r.manual)?`Ingresos manuales en el mes: ${money(sum(rows,'manual'))}.`:''
@@ -820,7 +824,7 @@ async function rowsOf(buf){
 const IMPORT_TEXT={
   itam:['reporte de conciliaciones iTam','El archivo .xls «Reporte de conciliaciones» del cierre. No trae fecha: confirma la jornada antes de importar.'],
   brinks:['historial de depósitos Brink\'s','El archivo .xlsx del historial de depósitos. Las transacciones que ya estén cargadas no se repiten.'],
-  aramco:['resumen de estación de Aramco','El archivo .xlsx «Resumen de estación» que descargas de iTam. Puedes importarlo de nuevo cuando Aramco cierre más días: para cada día se usa el archivo más reciente.']};
+  aramco:['resumen de estación de Aramco','El archivo .xlsx «Resumen de estación» que descargas de iTam (simple o con detalle por medio de pago, que se actualiza a diario). Puedes importarlo cada día: para cada día se usa el archivo más reciente.']};
 function openImport(kind){
   layer(`<h3>Importar ${IMPORT_TEXT[kind][0]}</h3>
     <p>${IMPORT_TEXT[kind][1]}</p>
@@ -878,9 +882,9 @@ const HOW={alias:'equivalencia confirmada',rut:'RUT',nombre:'nombre exacto'};
 function renderAramcoImport(){
   const imp=S.imp,p=imp.parsed,t=p.totals;
   const warn=[...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),...p.warnings];
-  $('ccImp').innerHTML=`<div class="cc-wk"><div><small>Local</small><b>${esc(p.local||'—')}</b></div><div><small>Días</small><b>${dmy(p.from)} al ${dmy(p.to)}</b></div>
+  $('ccImp').innerHTML=`<div class="cc-wk"><div><small>Formato</small><b>${p.format==='detalle'?'Con detalle por medio de pago':'Simple'}</b></div><div><small>Local</small><b>${esc(p.local||'—')}</b></div><div><small>Días</small><b>${dmy(p.from)} al ${dmy(p.to)}</b></div>
       <div><small>Cerrados por Aramco</small><b>${t.closed}${t.open?` <small>(${t.open} sin cerrar)</small>`:''}</b></div><div><small>Efectivo depositado</small><b>${money(t.depositado)}</b></div>
-      <div><small>Pago iTam</small><b>${money(t.pago)}</b></div><div><small>Deuda neta (días cerrados)</small><b>${money(t.deuda)}</b></div></div>
+      <div><small>Pago iTam</small><b>${money(t.pago)}</b></div><div><small>Deuda neta (días cerrados)</small><b>${money(t.deuda)}</b></div>${t.preliminar?`<div><small>Preliminar (sin cerrar)</small><b>${money(t.preliminar)}</b></div>`:''}</div>
     ${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
     <p class="cc-mini">Se guardan los días tal como vienen en el archivo. No cambia ninguna jornada ni la conciliación por trabajadora.</p>`;
   $('ccOk').disabled=!!imp.dupFile;

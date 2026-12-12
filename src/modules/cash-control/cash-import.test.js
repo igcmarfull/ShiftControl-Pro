@@ -193,7 +193,7 @@ ok('lee el resumen de estación de Aramco y deja fuera la fila de totales',()=>{
 ok('un día con venta consignada 0 queda abierto y no cuenta en la deuda',()=>{
   const r=I.parseAramco(F.aramcoRows());
   assert.strictEqual(r.days.find(d=>d.day==='2026-12-06').open,true);
-  assert.deepStrictEqual(r.totals,{deuda:96000,pago:391500,depositado:38400000,closed:5,open:1});
+  assert.deepStrictEqual(r.totals,{deuda:96000,preliminar:0,pago:391500,depositado:38400000,closed:5,open:1});
   assert.ok(r.warnings.some(w=>/06-12-2026: Aramco todavía no cierra/.test(w)));
   assert.strictEqual(r.warnings.length,1);
 });
@@ -208,6 +208,26 @@ ok('lee fechas como número de serie de Excel y montos con formato',()=>{
   const r=I.parseAramco(rows);
   assert.strictEqual(r.ok,true,r.error);
   assert.strictEqual(r.days[0].day,'2026-12-01');assert.strictEqual(r.days[0].efectivo_depositado,6800000);
+});
+ok('lee el resumen con detalle por medio de pago con las mismas cifras que el simple',()=>{
+  const a=I.parseAramco(F.aramcoRows()),b=I.parseAramco(F.aramcoDetailRows());
+  assert.strictEqual(b.ok,true,b.error);assert.strictEqual(b.format,'detalle');assert.strictEqual(a.format,'simple');
+  assert.strictEqual(b.days.length,6,'el 07 sin datos no se guarda');
+  const k=['venta_consignada','venta_electronica','propina_vuelto','venta_efectivo','efectivo_depositado','ingresos_manuales','pago_itam','deuda_efectivo'];
+  for(const d of a.days.filter(x=>!x.open)){const e=b.days.find(x=>x.day===d.day);k.forEach(c=>assert.strictEqual(e[c],d[c],`${d.day} ${c}`))}
+  assert.deepStrictEqual(b.warnings.filter(w=>!/todavía no cierra/.test(w)),[]);
+});
+ok('con detalle, un día sin cerrar trae deuda preliminar que no se suma',()=>{
+  const r=I.parseAramco(F.aramcoDetailRows()),d6=r.days.find(d=>d.day==='2026-12-06');
+  assert.deepStrictEqual([d6.open,d6.preliminar,d6.venta_efectivo,d6.deuda_efectivo],[true,true,6199500,999500]);
+  assert.strictEqual(r.totals.deuda,96000);assert.strictEqual(r.totals.preliminar,999500);
+  assert.ok(r.warnings.some(w=>/06-12-2026: Aramco todavía no cierra ese día \(sin venta consignada\)\. Su deuda se muestra como preliminar/.test(w)));
+});
+ok('con detalle, avisa si la venta total no es la suma de los medios',()=>{
+  const rows=F.aramcoDetailRows();rows[2][2]+=700;
+  assert.ok(I.parseAramco(rows).warnings.some(w=>/^02-12-2026: la venta total no es la suma/.test(w)));
+  const rows2=F.aramcoDetailRows().map(r=>r.slice());rows2[0][4]='Otra';
+  assert.match(I.parseAramco(rows2).error,/No parece un resumen|faltan columnas/);
 });
 ok('rechaza otro archivo, columnas faltantes, días repetidos, fechas y montos ilegibles y varios locales',()=>{
   assert.match(I.parseAramco(F.itamRows()).error,/No parece un resumen de estación/);

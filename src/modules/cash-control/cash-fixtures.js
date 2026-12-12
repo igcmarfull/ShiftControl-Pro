@@ -104,8 +104,27 @@ function aramcoRows(){
   return rows;
 }
 
+// El mismo resumen en el formato con detalle por medio de pago (APP-ARAMCO y Klap), con diferencia consignada de
+// -500 los días impares, un día 07 vacío (aún sin datos) y la fila de totales. Los días cerrados dan las mismas cifras.
+const ARAMCO_DETAIL_HEAD=['Fecha','Local','Venta Total','Venta Efectivo','Pago Efectivo','Ingreso Manual','CTG Efectivo','Propina / Vuelto',
+  'Venta APP-ARAMCO','Pago APP-ARAMCO','Propina / Vuelto','Deuda APP-ARAMCO','Venta Klap','Pago Klap','CTG Klap','Propina / Vuelto','Deuda Klap',
+  'Consignada','Diferencia Consignada','CTG En Transito','Pago Itam'];
+function aramcoDetailRows(){
+  const rows=[ARAMCO_DETAIL_HEAD];
+  for(const [f,vc,ve,pv,dep,pago] of aramcoDays){
+    const d=+f.slice(0,2),open=vc===0,dif=open?0:(d%2?-500:0);
+    const app=Math.round(ve*0.1),klap=ve-app;
+    const vfPos=open?6200000:(vc-ve+pv)-pv-dif;                 // venta en efectivo de la estación (antes de propina)
+    const total=vfPos+app+klap,cons=open?0:total+dif;
+    rows.push([f,'CH0000 - ESTACIÓN DEMO',total,vfPos,dep,0,0,pv,app,app,0,0,klap,klap+500,0,500,0,cons,dif,0,pago]);
+  }
+  rows.push(['07-12-2026','CH0000 - ESTACIÓN DEMO',...new Array(19).fill(null)]);
+  rows.push([null,null,...new Array(19).fill(0)]);
+  return rows;
+}
+
 const aliases=[{source:'brinks',key:'id:77777777',employeeId:'e02'}];
 const nonStaff=['99000001','98000002','97000003'];   // usuarios Brink's que no son atendedoras (por atribuir)
 
-module.exports={aramcoRows,people,itamRows,brinksRows,aliases,nonStaff,serial,
+module.exports={aramcoRows,aramcoDetailRows,people,itamRows,brinksRows,aliases,nonStaff,serial,
   totals:{itamCash:7726672,brinks:7873000,identified:5010000,unattributed:2863000,preliminary:2716672}};

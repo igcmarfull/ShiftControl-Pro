@@ -218,9 +218,18 @@ function parseItam(rows){
 }
 
 /* ------------------------------------------------------------------ Aramco */
-// «Resumen de estación» de iTam (hoja «Resumen»): una fila por día calendario con los montos de Aramco y, al final,
-// una fila de totales sin fecha (se ignora). Un día con venta consignada 0 es un día que Aramco todavía no cierra:
-// se guarda igual, pero no se cuenta en la deuda.
+/* «Resumen de estación» de iTam, una fila por día calendario y, al final, una fila de totales sin fecha (se ignora).
+   Viene en dos formatos y los dos se guardan igual:
+   - simple: Venta Consignada, Venta Electrónica, Propina / Vuelto, Venta Efectivo, Efectivo Depositado, Ingresos
+     Manuales, Pago Itam y Deuda Efectivo.
+   - con detalle por medio de pago (se actualiza a diario): Venta Total y, por medio (Efectivo, APP-ARAMCO, Transbank,
+     Klap, MercadoPago…), Venta, Pago, CTG, Propina / Vuelto y Deuda; más Consignada, Diferencia Consignada y Pago
+     Itam. Ahí la venta en efectivo de Aramco es Venta Efectivo + su propina / vuelto + Diferencia Consignada, el
+     depositado es Pago Efectivo y la deuda es venta en efectivo − depositado − ingreso manual − CTG − Pago Itam
+     (con el formato simple esas cuentas dan las mismas cifras).
+   Un día con Consignada 0 es un día que Aramco todavía no cierra: con detalle por medio de pago su deuda es
+   preliminar (sale de la venta de la estación); en el simple no se puede calcular. Un día sin ningún monto no se
+   guarda. */
 const ARAMCO_COLS={
   day:['fecha'],local:['local'],venta_consignada:['venta consignada'],venta_electronica:['venta electronica'],
   propina_vuelto:['propina / vuelto','propina/vuelto','propina vuelto'],venta_efectivo:['venta efectivo'],
@@ -228,52 +237,102 @@ const ARAMCO_COLS={
 };
 const ARAMCO_REQUIRED=['day','venta_consignada','venta_electronica','venta_efectivo','efectivo_depositado','pago_itam','deuda_efectivo'];
 const ARAMCO_MONEY=['venta_consignada','venta_electronica','propina_vuelto','venta_efectivo','efectivo_depositado','ingresos_manuales','pago_itam','deuda_efectivo'];
+const PROPINA=['propina / vuelto','propina/vuelto','propina vuelto'];
 
-// rows: filas de la hoja. Devuelve {ok:true, days, from, to, local, totals, warnings} o {ok:false, error}.
+// Columnas del formato con detalle: por cada medio, sus columnas Venta/Pago/CTG/Propina/Deuda (las «Propina / Vuelto»
+// se repiten: cada una es del medio cuya «Venta …» la precede). Devuelve null si no es ese formato.
+function aramcoDetailCols(head){
+  const at=name=>head.indexOf(name);
+  if(at('pago efectivo')<0||at('venta efectivo')<0||at('consignada')<0)return null;
+  const methods={},order=[];let cur=null;
+  head.forEach((h,i)=>{
+    const m=h.match(/^venta (.+)$/);
+    if(m&&m[1]!=='total'){cur=m[1];methods[cur]={venta:i};order.push(cur);return}
+    if(!cur)return;
+    const g=methods[cur];
+    if(PROPINA.includes(h)){if(g.propina==null)g.propina=i;return}
+    const k=h.match(/^(pago|ctg|deuda) (.+)$/);
+    if(k&&k[2]===cur)g[k[1]]=i;
+    else if(h==='ingreso manual'&&cur==='efectivo')g.manual=i;
+  });
+  return {day:at('fecha'),local:at('local'),total:at('venta total'),consignada:at('consignada'),dif:at('diferencia consignada'),
+    pagoItam:at('pago itam'),methods,order};
+}
+
+// rows: filas de la hoja. Devuelve {ok:true, format, days, from, to, local, totals, warnings} o {ok:false, error}.
 function parseAramco(rows){
   if(!Array.isArray(rows)||!rows.length)return {ok:false,error:'El archivo está vacío.'};
-  const hi=rows.slice(0,10).findIndex(r=>Array.isArray(r)&&r.some(c=>norm(c)==='efectivo depositado')&&r.some(c=>norm(c)==='fecha'));
-  if(hi<0)return {ok:false,error:'No parece un resumen de estación de Aramco: no encuentro las columnas «Fecha» y «Efectivo Depositado».'};
-  const head=rows[hi].map(norm),col={};
-  for(const [k,names] of Object.entries(ARAMCO_COLS)){const i=head.findIndex(h=>names.includes(h));if(i>=0)col[k]=i}
-  const faltan=ARAMCO_REQUIRED.filter(k=>col[k]==null);
-  if(faltan.length)return {ok:false,error:`Al resumen de Aramco le faltan columnas: ${faltan.map(k=>ARAMCO_COLS[k][0]).join(', ')}.`};
-  const days=[],vistos=new Set(),locales=new Set(),warnings=[];
+  const hi=rows.slice(0,10).findIndex(r=>Array.isArray(r)&&r.some(c=>norm(c)==='fecha')&&r.some(c=>['efectivo depositado','pago efectivo'].includes(norm(c))));
+  if(hi<0)return {ok:false,error:'No parece un resumen de estación de Aramco: no encuentro las columnas «Fecha» y «Efectivo Depositado» (o «Pago Efectivo»).'};
+  const head=rows[hi].map(norm);
+  const D=head.includes('efectivo depositado')?null:aramcoDetailCols(head);
+  let col={};
+  if(D){
+    const ef=D.methods.efectivo||{};
+    const faltan=[['consignada',D.consignada],['pago itam',D.pagoItam],['venta efectivo',ef.venta],['pago efectivo',ef.pago]].filter(([,i])=>i==null||i<0).map(([n])=>n);
+    if(faltan.length)return {ok:false,error:`Al resumen de Aramco le faltan columnas: ${faltan.join(', ')}.`};
+  }else{
+    for(const [k,names] of Object.entries(ARAMCO_COLS)){const i=head.findIndex(h=>names.includes(h));if(i>=0)col[k]=i}
+    const faltan=ARAMCO_REQUIRED.filter(k=>col[k]==null);
+    if(faltan.length)return {ok:false,error:`Al resumen de Aramco le faltan columnas: ${faltan.map(k=>ARAMCO_COLS[k][0]).join(', ')}.`};
+  }
+  const dayCol=D?D.day:col.day,localCol=D?D.local:col.local;
+  const days=[],vistos=new Set(),locales=new Set(),warnings=[],dmy=iso=>iso.split('-').reverse().join('-');
   for(let i=hi+1;i<rows.length;i++){
     const r=rows[i]||[];
     if(!r.some(c=>c!==null&&c!==''))continue;
-    const fila=i+1,raw=r[col.day];
+    const fila=i+1,raw=r[dayCol];
     if(raw==null||String(raw).trim()==='')continue; // fila de totales
     const dt=toLocalDateTime(raw);
     if(!dt)return {ok:false,error:`Fila ${fila}: la fecha «${String(raw).trim()}» no se puede leer.`};
-    if(vistos.has(dt.date))return {ok:false,error:`Fila ${fila}: el día ${dt.date.split('-').reverse().join('-')} aparece dos veces.`};
+    if(vistos.has(dt.date))return {ok:false,error:`Fila ${fila}: el día ${dmy(dt.date)} aparece dos veces.`};
     vistos.add(dt.date);
-    const day={day:dt.date,local:col.local==null?'':String(r[col.local]??'').replace(/\s+/g,' ').trim()};
-    for(const k of ARAMCO_MONEY){
-      const v=col[k]==null?0:toMoney(r[col[k]]);
-      if(!Number.isFinite(v))return {ok:false,error:`Fila ${fila}: el monto de «${ARAMCO_COLS[k][0]}» no se puede leer.`};
-      day[k]=v;
-    }
+    const money=(idx,name)=>{if(idx==null||idx<0)return 0;const v=toMoney(r[idx]);if(!Number.isFinite(v))throw new Error(`Fila ${fila}: el monto de «${name}» no se puede leer.`);return v};
+    const day={day:dt.date,local:localCol==null||localCol<0?'':String(r[localCol]??'').replace(/\s+/g,' ').trim()};
+    try{
+      if(D){
+        const ef=D.methods.efectivo,v={};
+        for(const m of D.order){const g=D.methods[m];v[m]={venta:money(g.venta,`venta ${m}`),pago:money(g.pago,`pago ${m}`),ctg:money(g.ctg,`ctg ${m}`),
+          propina:money(g.propina,'propina / vuelto'),deuda:money(g.deuda,`deuda ${m}`),manual:money(g.manual,'ingreso manual')}}
+        const total=money(D.total,'venta total'),cons=money(D.consignada,'consignada'),dif=money(D.dif,'diferencia consignada'),pi=money(D.pagoItam,'pago itam');
+        const e=v.efectivo,elec=D.order.filter(m=>m!=='efectivo').reduce((a,m)=>a+v[m].venta,0);
+        day.venta_consignada=cons;day.venta_electronica=elec;day.propina_vuelto=e.propina;
+        day.venta_efectivo=e.venta+e.propina+dif;day.efectivo_depositado=e.pago;day.ingresos_manuales=e.manual;day.pago_itam=pi;
+        day.deuda_efectivo=day.venta_efectivo-e.pago-e.manual-e.ctg-pi;
+        day.empty=!total&&!e.pago&&!cons&&!pi&&!elec;
+        if(!day.empty&&total&&total!==e.venta+elec)warnings.push(`${dmy(dt.date)}: la venta total no es la suma de la venta de cada medio de pago.`);
+        if(cons&&cons-total!==dif)warnings.push(`${dmy(dt.date)}: la diferencia consignada no es consignada − venta total.`);
+        day.preliminar=!cons&&!day.empty;
+      }else{
+        for(const k of ARAMCO_MONEY)day[k]=money(col[k],ARAMCO_COLS[k][0]);
+        day.empty=ARAMCO_MONEY.every(k=>!day[k]);
+        day.preliminar=false;
+      }
+    }catch(err){return {ok:false,error:err.message}}
     day.open=day.venta_consignada===0;
+    if(day.empty)continue;
     if(day.local)locales.add(day.local);
+    delete day.empty;
     days.push(day);
   }
   if(!days.length)return {ok:false,error:'El resumen de Aramco no trae días.'};
   if(locales.size>1)return {ok:false,error:`El resumen trae más de un local (${[...locales].join(', ')}). Descarga el resumen de un solo local.`};
   days.sort((a,b)=>a.day<b.day?-1:1);
-  const dmy=iso=>iso.split('-').reverse().join('-');
-  for(const d of days){
+  if(!D)for(const d of days){
     if(d.open)continue;
     if(d.venta_consignada-d.venta_electronica+d.propina_vuelto!==d.venta_efectivo)
       warnings.push(`${dmy(d.day)}: la venta en efectivo no es consignada − electrónica + propina / vuelto.`);
     if(d.venta_efectivo-d.efectivo_depositado-d.ingresos_manuales-d.pago_itam!==d.deuda_efectivo)
       warnings.push(`${dmy(d.day)}: la deuda no es efectivo − depositado − ingresos manuales − pago iTam.`);
   }
-  const open=days.filter(d=>d.open);
-  if(open.length)warnings.push(`${open.map(d=>dmy(d.day)).join(', ')}: Aramco todavía no cierra ${open.length===1?'ese día':'esos días'} (venta consignada en $0). Se guarda${open.length===1?'':'n'}, pero no se cuenta${open.length===1?'':'n'} en la deuda hasta que cierre${open.length===1?'':'n'}.`);
-  const sum=k=>days.filter(d=>!d.open).reduce((s,d)=>s+d[k],0);
-  return {ok:true,kind:'aramco',days,from:days[0].day,to:days[days.length-1].day,local:[...locales][0]||'',
-    totals:{deuda:sum('deuda_efectivo'),pago:days.reduce((s,d)=>s+d.pago_itam,0),depositado:days.reduce((s,d)=>s+d.efectivo_depositado,0),closed:days.length-open.length,open:open.length},warnings};
+  const open=days.filter(d=>d.open),pl=open.length===1?'':'s',lista=open.map(d=>dmy(d.day)).join(', ');
+  if(open.length)warnings.push(D
+    ?`${lista}: Aramco todavía no cierra ${open.length===1?'ese día':'esos días'} (sin venta consignada). Su deuda se muestra como preliminar y no se suma hasta que cierre${open.length===1?'':'n'}.`
+    :`${lista}: Aramco todavía no cierra ${open.length===1?'ese día':'esos días'} (venta consignada en $0). Se guarda${pl===''?'':'n'}, pero no se cuenta${pl===''?'':'n'} en la deuda hasta que cierre${pl===''?'':'n'}.`);
+  const sum=(l,k)=>l.reduce((s,d)=>s+d[k],0),closed=days.filter(d=>!d.open);
+  return {ok:true,kind:'aramco',format:D?'detalle':'simple',days,from:days[0].day,to:days[days.length-1].day,local:[...locales][0]||'',
+    totals:{deuda:sum(closed,'deuda_efectivo'),preliminar:sum(days.filter(d=>d.preliminar),'deuda_efectivo'),pago:sum(days,'pago_itam'),
+      depositado:sum(days,'efectivo_depositado'),closed:closed.length,open:open.length},warnings};
 }
 
 /* ------------------------------------------------------------------ equivalencia de nombres */
