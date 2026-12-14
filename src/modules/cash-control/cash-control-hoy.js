@@ -5,7 +5,7 @@
    Sección de cash-control.js en su propio archivo (se carga antes que él): recibe en X las utilidades y el estado
    comunes, y devuelve sus funciones. */
 (window.CashControlParts=window.CashControlParts||{}).hoy=function(X){
-const {C,S,client,companyId,dmy,envelopesInCustody,esc,money,nowLocal,pages,pendingTransfers,q,render,rpc,todayOp}=X;
+const {C,S,client,companyId,dmy,envelopesInCustody,esc,islaUnpaid,money,nowLocal,pages,pendingTransfers,q,render,rpc,todayOp}=X;
 
 /* ------------------------------------------------------------------ resumen de la mañana */
 /* «Para hoy»: lo que conviene mirar al empezar el día, para toda la estación. Se arma al abrir el Control de efectivo
@@ -77,6 +77,10 @@ function morning(){
   if(M.brinks&&(!lastBk||lastBk<yest))list.push(['info',`Brink's está importado hasta el ${lastBk?dd(lastBk):'—'}.${go('Importar Brink\'s','data-cc="import" data-kind="brinks"')}`]);
   if(M.kl&&M.kl.last&&M.kl.last<C().addDays(today,-2))list.push(['info',`La liquidación Klap de la tienda llega hasta el ${dd(M.kl.last)}.${go('Importar Klap','data-cc="import" data-kind="klap"')}`]);
   if(M.kl?.pend)list.push(['info',`Klap tiene ${money(M.kl.pend)} por abonar a la cuenta (${M.kl.n} transacción(es)).`]);
+  // plata de isla que ya está en el banco y todavía no respalda un Pago iTam
+  if(S.data?.bank?.pagoOk){const u=islaUnpaid();
+    if(u.total){const age=C().dayNum(today)-C().dayNum(u.oldest);
+      list.push([age>3?'warn':'info',`Isla tiene ${money(u.total)} en el banco sin Pago iTam (${u.list.length} depósito(s), el más antiguo del ${dd(u.oldest)}).${go('Ver Aramco','data-cc="tab" data-tab="aramco"')}`])}}
   // pendientes de toda la estación
   const ua=M.unattr||[];if(ua.length)list.push(['warn',`${ua.length} depósito(s) Brink's sin atribuir por ${money(ua.reduce((s,t)=>s+ +t.amount,0))}.${go('Revisar','data-cc="tab" data-tab="depositos"')}`]);
   const unc=S.data.envelopes.filter(e=>e.status==='recibido');

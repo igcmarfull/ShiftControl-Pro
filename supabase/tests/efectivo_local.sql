@@ -547,5 +547,61 @@ begin
     has_function_privilege('authenticated', 'public.cash_klap_days(uuid,date,date)', 'execute'));
 end $$;
 
+-- Pago iTam respaldado con depósitos de isla en el banco (20261216120000_cash_pago_banco)
+do $$
+declare
+  r jsonb;
+  v_msg text;
+  v_d1 uuid;
+  v_d2 uuid;
+  v_dep text := $q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$;
+  v_exp text := $q$select public.cash_pago_itam_explain(%L, %L::jsonb)$q$;
+  pago jsonb;
+begin
+  v_d1 := (pg_temp.call('adm', format(v_dep, pg_temp.g('A'), jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 300000, 'reference', 'I-1'))))->>'id';
+  v_d2 := (pg_temp.call('adm', format(v_dep, pg_temp.g('A'), jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 200000, 'reference', 'I-2'))))->>'id';
+  pago := jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco', 'note', 'Pago desde el banco',
+    'deposits', jsonb_build_array(jsonb_build_object('bank_deposit_id', v_d1, 'amount', 250000), jsonb_build_object('bank_deposit_id', v_d2, 'amount', 200000)));
+  r := pg_temp.call('adm', format(v_exp, pg_temp.g('A'), pago));
+  perform pg_temp.ok('Un Pago iTam se explica con varios depósitos de una vez',
+    jsonb_array_length(r->'ids') = 2 and (r->>'amount')::bigint = 450000 and
+    pg_temp.n('adm', format($q$select 1 from public.cash_pago_itam_items where kind = 'banco' and bank_deposit_id in (%L, %L) and voided_at is null$q$, v_d1, v_d2)) = 2, r::text);
+  v_msg := pg_temp.try('adm', format(v_exp, pg_temp.g('A'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco',
+    'deposits', jsonb_build_array(jsonb_build_object('bank_deposit_id', v_d1, 'amount', 60000)))));
+  perform pg_temp.ok('Un depósito no explica más que su monto', v_msg = 'inv:over_deposit', v_msg);
+  v_msg := pg_temp.try('adm', format(v_exp, pg_temp.g('A'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco',
+    'deposits', jsonb_build_array(jsonb_build_object('bank_deposit_id', v_d1, 'amount', 10000), jsonb_build_object('bank_deposit_id', v_d1, 'amount', 10000)))));
+  perform pg_temp.ok('El mismo depósito dos veces se rechaza', v_msg = 'inv:duplicate_deposit', v_msg);
+  v_msg := pg_temp.try('adm', format(v_exp, pg_temp.g('A'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco', 'deposits', '[]'::jsonb)));
+  perform pg_temp.ok('Sin depósitos no se registra', v_msg = 'inv:deposits_required', v_msg);
+  v_msg := pg_temp.try('adm', format(v_exp, pg_temp.g('A'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco',
+    'deposits', jsonb_build_array(jsonb_build_object('bank_deposit_id', gen_random_uuid(), 'amount', 1000)))));
+  perform pg_temp.ok('Un depósito que no existe se rechaza', v_msg = 'inv:not_found', v_msg);
+  v_msg := pg_temp.try('admB', format(v_exp, pg_temp.g('B'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco',
+    'deposits', jsonb_build_array(jsonb_build_object('bank_deposit_id', v_d2, 'amount', 1000)))));
+  perform pg_temp.ok('Otra empresa no usa depósitos ajenos', v_msg = 'inv:not_found', v_msg);
+  v_msg := pg_temp.try('ji', format(v_exp, pg_temp.g('A'), pago));
+  perform pg_temp.ok('La jefa de isla no explica Pagos iTam', v_msg = 'inv:forbidden', v_msg);
+  perform pg_temp.ok('Las demás causas siguen igual',
+    (pg_temp.try('adm', format(v_exp, pg_temp.g('A'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'otro', 'amount', 1000)))) = 'inv:note_required');
+  v_msg := pg_temp.try('adm', format($q$select public.cash_bank_deposit_void(%L, %L, 'Depósito equivocado')$q$, pg_temp.g('A'), v_d2));
+  perform pg_temp.ok('No se anula un depósito que respalda un Pago iTam', v_msg = 'inv:has_pago' and
+    pg_temp.n('adm', format($q$select 1 from public.cash_bank_deposits where id = %L and voided_at is null$q$, v_d2)) = 1, v_msg);
+  perform pg_temp.call('adm', format($q$select public.cash_pago_itam_explain_void(%L, id, 'Era otro depósito') from public.cash_pago_itam_items where bank_deposit_id = %L$q$,
+    pg_temp.g('A'), v_d2));
+  r := pg_temp.call('adm', format($q$select public.cash_bank_deposit_void(%L, %L, 'Depósito equivocado')$q$, pg_temp.g('A'), v_d2));
+  perform pg_temp.ok('Anulada la explicación, el depósito se puede anular', (r->>'voided')::boolean, r::text);
+  v_msg := pg_temp.try('adm', format(v_exp, pg_temp.g('A'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco',
+    'deposits', jsonb_build_array(jsonb_build_object('bank_deposit_id', v_d2, 'amount', 1000)))));
+  perform pg_temp.ok('Un depósito anulado no explica pagos', v_msg = 'inv:not_found', v_msg);
+  r := pg_temp.call('adm', format(v_exp, pg_temp.g('A'), jsonb_build_object('aramco_day', pg_temp.g('d2'), 'kind', 'banco',
+    'deposits', jsonb_build_array(jsonb_build_object('bank_deposit_id', v_d1, 'amount', 50000)))));
+  perform pg_temp.ok('Lo que queda de un depósito se puede usar', (r->>'amount')::bigint = 50000, r::text);
+  perform pg_temp.ok('Queda en la auditoría con el total y la cantidad de depósitos',
+    pg_temp.n('adm', $q$select 1 from public.inv_audit where action = 'cash.pago_itam.explain' and details->>'kind' = 'banco' and (details->>'amount')::bigint = 450000 and (details->>'deposits')::int = 2$q$) = 1);
+  v_msg := pg_temp.try('adm', $q$update public.cash_pago_itam_items set bank_deposit_id = null$q$);
+  perform pg_temp.ok('Nadie cambia directo las explicaciones', v_msg ilike '%permission denied%', v_msg);
+end $$;
+
 do $$ begin raise notice 'EFECTIVO: TODAS LAS PRUEBAS PASARON'; end $$;
 rollback;

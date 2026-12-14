@@ -5,7 +5,7 @@
    Sección de cash-control.js en su propio archivo (se carga antes que él): recibe en X las utilidades y el estado
    comunes, y devuelve sus funciones. */
 (window.CashControlParts=window.CashControlParts||{}).aramco=function(X){
-const {$,C,G,MONTHS,NOT_YET,S,areaOf,calcInput,card,client,companyId,dmy,empOptions,envelopesInCustody,err,esc,foot,
+const {$,C,G,MONTHS,NOT_YET,S,areaOf,bankSplit,calcInput,card,client,companyId,dmy,empOptions,envelopesInCustody,err,esc,foot,
   kpi,layer,load,money,monthRange,nameOf,num,openReason,pages,q,rpc,runBack,storedDay,toast,val,withArea}=X;
 
 /* Aramco del mes: resumen de estación (la importación vigente más reciente de cada día) y lo certificado por Brink's
@@ -136,7 +136,17 @@ function crossCard(A){
 }
 
 /* ------------------------------------------------------------------ Pago iTam: qué lo explica */
-const PAGO_KIND={faltante:'Faltante de una trabajadora',custodia:'Sobre en custodia (aún sin depositar)',aramco:'Diferencia de Aramco',otro:'Otro'};
+const PAGO_KIND={banco:'Depósito de isla en el banco',faltante:'Faltante de una trabajadora',custodia:'Sobre en custodia (aún sin depositar)',aramco:'Diferencia de Aramco',otro:'Otro'};
+const depOf=id=>(S.data.bank?.deposits||[]).find(d=>d.id===id);
+const depLabel=d=>d?`depósito del ${dmy(d.deposited_on)}${d.reference?` · ${d.reference}`:''}`:'depósito';
+/* Depósitos que pueden respaldar el Pago iTam de un día: con sobres de isla (o sin sobres) y saldo sin usar. Primero los
+   que llevan sobres de esa jornada (son la plata de ese día), después los más cercanos en fecha. */
+function pagoDeposits(day){
+  const envDay=new Map(S.data.envelopes.map(e=>[e.id,e.operational_date])),links=S.data.bank?.links||[];
+  const dn=C().dayNum,near=d=>Math.abs(dn(d.deposited_on)-dn(day));
+  return bankSplit().filter(x=>x.forPago>0&&(x.isla>0||x.noEnv)).map(x=>({...x,match:links.some(l=>l.deposit_id===x.d.id&&envDay.get(l.envelope_id)===day&&areaOf(S.data.envelopes.find(e=>e.id===l.envelope_id)?.employee_id)==='isla')}))
+    .sort((a,b)=>(b.match-a.match)||(near(a.d)-near(b.d))||(a.d.deposited_on<b.d.deposited_on?-1:1)).slice(0,40);
+}
 const pagoItems=day=>(S.data.pago?.items||[]).filter(i=>i.aramco_day===day&&!i.voided_at);
 function pagoCard(A){
   if(!S.data.pago?.ok)return card('¿Qué cubrió el Pago iTam?','',`<div class="cc-empty">${esc(S.data.pago?.message||NOT_YET)}</div>`);
@@ -147,7 +157,7 @@ function pagoCard(A){
   const tr=rows.map(r=>{const p=+r.pago_itam,e=pagoItems(r.day).reduce((s,i)=>s+ +i.amount,0),left=p-e;tp+=p;te+=Math.min(e,p);
     return `<tr><td>${dd(r.day)}</td><td class="n">${money(p)}</td><td class="n">${e?money(e):'—'}</td><td>${left>0?`<span class="cc-st warn">Sin explicar ${money(left)}</span>`:left<0?`<span class="cc-st warn">Explicado de más ${money(-left)}</span>`:'<span class="cc-st good">✓ Explicado</span>'}</td>
       <td class="r"><button class="cc-lnk" data-cc="pago" data-day="${r.day}">${e?'Ver':'Explicar'}</button></td></tr>`}).join('');
-  return card('¿Qué cubrió el Pago iTam?','Cada pago se explica con su respaldo: el faltante de una trabajadora según la conciliación, un sobre que seguía en custodia, una diferencia de Aramco u otra causa escrita. Lo que no tiene respaldo queda «sin explicar»: no se le carga a nadie.',
+  return card('¿Qué cubrió el Pago iTam?','Cada pago se explica con su respaldo: los depósitos de isla en el banco con que se pagó, el faltante de una trabajadora según la conciliación, un sobre que seguía en custodia, una diferencia de Aramco u otra causa escrita. Lo que no tiene respaldo queda «sin explicar»: no se le carga a nadie.',
     `<div class="cc-wk"><div><small>Pago iTam del mes</small><b>${money(tp)}</b></div><div><small>Explicado</small><b>${money(te)}</b></div><div><small>Sin explicar</small><b>${money(tp-te)}</b></div></div>
     <div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Día</th><th class="n">Pago iTam</th><th class="n">Explicado</th><th></th><th></th></tr></thead><tbody>${tr}</tbody></table></div>`);
 }
@@ -161,8 +171,10 @@ function openPago(day){
   const hasItam=S.data.itamImps.some(i=>i.operational_date===day);
   const cust=envelopesInCustody('isla').filter(x=>(x.receivedDate||x.date)<=day),custT=cust.reduce((s,x)=>s+x.remaining,0);
   const dif=+(r.diferencia_consignada||0);
+  const deps=S.data.bank?.pagoOk?pagoDeposits(day):[],depFree=deps.reduce((s,x)=>s+x.forPago,0);
   const use=(kind,amt,emp='',label)=>`<button class="cc-lnk" data-cc="pi-use" data-kind="${kind}" data-amt="${Math.min(amt,left||amt)}" data-emp="${esc(emp)}">${label||'Usar'}</button>`;
   const sug=[
+    deps.length?`<div class="cc-li"><span>Depósitos de isla en el banco sin Pago iTam (${deps.length})${deps.some(x=>x.match)?` · ${deps.filter(x=>x.match).length} con sobres de la jornada ${dmy(day)}`:''}</span><b>${money(depFree)}</b>${use('banco',depFree,'','Elegir')}</div>`:'',
     !hasItam?`<div class="cc-li"><span>Faltantes de la jornada ${dmy(day)}</span><em>Sin reporte iTam de esa jornada: no hay conciliación para sugerir.</em></div>`
       :falt.length?falt.map(x=>`<div class="cc-li"><span>Faltante de ${esc(nameOf(x.employeeId))} · jornada ${dmy(day)}${final?'':' (preliminar: la jornada no está cerrada)'}</span><b>${money(x.difference)}</b>${x.employeeId?use('faltante',x.difference,x.employeeId):''}</div>`).join('')
       :`<div class="cc-li"><span>Faltantes de la jornada ${dmy(day)}</span><em>La conciliación no muestra faltantes${final?'':' (jornada sin cerrar)'}.</em></div>`,
@@ -171,26 +183,54 @@ function openPago(day){
   ].filter(Boolean).join('');
   layer(`<h3>Pago iTam del ${dmy(day)} · ${money(p)}</h3>
     <p>Explicado ${money(e)}${p-e>0?` · <b>sin explicar ${money(p-e)}</b>`:''}. Registrar aquí no descuenta nada a nadie ni crea ajustes: solo documenta qué cubrió el pago.</p>
-    ${items.length?`<h4>Registrado</h4>${items.map(i=>`<div class="cc-li"><span>${esc(PAGO_KIND[i.kind])}${i.employee_id?` · ${esc(nameOf(i.employee_id))}`:''}${i.operational_date?` · jornada ${dmy(i.operational_date)}`:''}${i.note?` · ${esc(i.note)}`:''}</span><b>${money(i.amount)}</b><button class="cc-lnk dim" data-cc="pi-void" data-id="${i.id}">Anular</button></div>`).join('')}`:''}
+    ${items.length?`<h4>Registrado</h4>${items.map(i=>`<div class="cc-li"><span>${esc(PAGO_KIND[i.kind])}${i.bank_deposit_id?` · ${esc(depLabel(depOf(i.bank_deposit_id)))}`:''}${i.employee_id?` · ${esc(nameOf(i.employee_id))}`:''}${i.operational_date?` · jornada ${dmy(i.operational_date)}`:''}${i.note?` · ${esc(i.note)}`:''}</span><b>${money(i.amount)}</b><button class="cc-lnk dim" data-cc="pi-void" data-id="${i.id}">Anular</button></div>`).join('')}`:''}
     <h4>Posibles causas</h4>${sug||'<div class="cc-mini">No hay sugerencias para ese día.</div>'}
     <p class="cc-mini">Las sugerencias salen de la conciliación y de la custodia; revisa el respaldo antes de usarlas.</p>
     <h4>Registrar una explicación</h4>
-    <div class="cc-fg"><label class="cc-f">Causa<select id="ccPiKind" class="cc-in">${Object.entries(PAGO_KIND).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
+    <div class="cc-fg"><label class="cc-f">Causa<select id="ccPiKind" class="cc-in">${Object.entries(PAGO_KIND).filter(([k])=>k!=='banco'||S.data.bank?.pagoOk).map(([k,l])=>`<option value="${k}" ${k===(deps.length?'banco':'faltante')?'selected':''}>${l}</option>`).join('')}</select></label>
       <label class="cc-f" id="ccPiEmpW">Trabajadora<select id="ccEmp" class="cc-in">${empOptions('')}</select></label>
-      <label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${day}"></label>
-      <label class="cc-f">Monto<input id="ccAmt" class="cc-in" inputmode="numeric" value="${left||''}"></label></div>
+      <label class="cc-f" id="ccPiDateW">Jornada<input id="ccDate" type="date" class="cc-in" value="${day}"></label>
+      <label class="cc-f" id="ccPiAmtW">Monto<input id="ccAmt" class="cc-in" inputmode="numeric" value="${left||''}"></label></div>
+    <div id="ccPiDepsW">${depPicker(deps,left)}</div>
     <label class="cc-f">Nota (obligatoria en «Otro»)<input id="ccNotes" class="cc-in" maxlength="500"></label>
     <input type="hidden" id="ccId" value="${day}">${foot('pi-ok','Registrar')}`,'wide');
   piToggle();
 }
-function piToggle(){const w=$('ccPiEmpW');if(w)w.style.display=val('ccPiKind')==='faltante'?'':'none'}
+// Lista para marcar los depósitos con que se pagó; vienen marcados los que llevan sobres de la jornada, hasta cubrir lo
+// que falta explicar.
+function depPicker(deps,left){
+  if(!deps.length)return '<div class="cc-mini">No hay depósitos de isla en el banco con saldo para respaldar un Pago iTam. Regístralos en la pestaña Banco marcando sus sobres de isla.</div>';
+  let rest=left;
+  return `<div class="cc-pks" id="ccPiDeps">${deps.map(x=>{const on=x.match&&rest>0,amt=on?Math.min(x.forPago,rest):x.forPago;if(on)rest-=amt;
+    return `<label class="cc-pk" data-id="${x.d.id}" data-left="${x.forPago}"><input type="checkbox" ${on?'checked':''}>
+      <span><b>Depósito del ${dmy(x.d.deposited_on)}${x.d.reference?` · ${esc(x.d.reference)}`:''}</b><small>${x.noEnv?'sin sobres':`isla ${money(x.isla)}${x.match?' · sobres de esta jornada':''}`} · disponible ${money(x.forPago)}</small></span>
+      <input class="cc-in sm" inputmode="numeric" value="${amt}" aria-label="Monto del depósito del ${dmy(x.d.deposited_on)}"></label>`}).join('')}</div>
+    <div id="ccPiDepSum" class="cc-note" data-left="${left}"></div>`;
+}
+function piDepPicked(){
+  return [...document.querySelectorAll('#ccPiDeps .cc-pk')].filter(r=>r.querySelector('input[type=checkbox]').checked)
+    .map(r=>({bank_deposit_id:r.dataset.id,left:+r.dataset.left,amount:Number(String(r.querySelector('input[inputmode]').value).replace(/[.$\s]/g,''))}));
+}
+function piDepSum(){
+  const box=$('ccPiDepSum');if(!box)return;
+  const p=piDepPicked(),s=p.reduce((a,x)=>a+(x.amount||0),0),left=+box.dataset.left;
+  err('');box.className=`cc-note ${p.length&&s===left?'good':p.length?'warn':''}`;
+  box.textContent=!p.length?'Marca los depósitos con que se hizo el pago.':`${p.length} depósito(s) por ${money(s)}.${s===left?' ✓ Cubre lo que falta explicar.':s<left?` Faltan ${money(left-s)} por explicar.`:` Pasa en ${money(s-left)} lo que falta explicar.`}`;
+}
+function piToggle(){
+  const k=val('ccPiKind'),show=(id,on)=>{const w=$(id);if(w)w.style.display=on?'':'none'};
+  show('ccPiEmpW',k==='faltante');show('ccPiDepsW',k==='banco');show('ccPiAmtW',k!=='banco');show('ccPiDateW',k!=='banco');
+  if(k==='banco')piDepSum();
+}
 function piUse(el){
   $('ccPiKind').value=el.dataset.kind;piToggle();
+  if(el.dataset.kind==='banco'){$('ccPiDeps')?.scrollIntoView({block:'nearest'});return}
   if(el.dataset.emp)$('ccEmp').value=el.dataset.emp;
   $('ccAmt').value=el.dataset.amt;$('ccAmt').focus();
 }
 async function savePago(){
   const day=val('ccId'),kind=val('ccPiKind'),amt=num('ccAmt');
+  if(kind==='banco')return savePagoBanco(day);
   if(!(amt>0))return err('El monto debe ser mayor que cero.');
   if(kind==='faltante'&&!val('ccEmp'))return err('Elige a la trabajadora del faltante.');
   if(kind==='otro'&&val('ccNotes').length<5)return err('Escribe qué explica este monto.');
@@ -200,9 +240,21 @@ async function savePago(){
   catch(e){err(e.message)}
   finally{S.busy=false}
 }
+async function savePagoBanco(day){
+  const p=piDepPicked();
+  if(!p.length)return err('Marca al menos un depósito.');
+  if(p.some(x=>!(x.amount>0)))return err('Cada depósito marcado necesita un monto mayor que cero.');
+  const over=p.find(x=>x.amount>x.left);
+  if(over)return err(`Al ${depLabel(depOf(over.bank_deposit_id))} le quedan ${money(over.left)}.`);
+  if(S.busy)return;S.busy=true;err('');
+  try{const r=await rpc('cash_pago_itam_explain',{p_company_id:companyId(),p_item:{aramco_day:day,kind:'banco',note:val('ccNotes')||null,deposits:p.map(x=>({bank_deposit_id:x.bank_deposit_id,amount:x.amount}))}});
+    toast(`Pago iTam respaldado con ${p.length} depósito(s) por ${money(r?.amount||0)}.`);await load();openPago(day)}
+  catch(e){err(e.message)}
+  finally{S.busy=false}
+}
 function voidPago(id){
   const it=(S.data.pago?.items||[]).find(i=>i.id===id);if(!it)return;
-  openReason('Anular explicación del Pago iTam',`${esc(PAGO_KIND[it.kind]||it.kind)} · ${money(it.amount)}. La explicación deja de contar y queda registrada con el motivo.`,'pi-void-ok',id,'Anular',()=>openPago(it.aramco_day));
+  openReason('Anular explicación del Pago iTam',`${esc(PAGO_KIND[it.kind]||it.kind)}${it.bank_deposit_id?` · ${esc(depLabel(depOf(it.bank_deposit_id)))}`:''} · ${money(it.amount)}. La explicación deja de contar y queda registrada con el motivo.`,'pi-void-ok',id,'Anular',()=>openPago(it.aramco_day));
 }
 function saveVoidPago(){
   if(val('ccNotes').length<5)return err('Escribe el motivo (al menos 5 letras).');
@@ -210,6 +262,7 @@ function saveVoidPago(){
 }
 
 return {loadAramco,aramcoRows,aramcoView,loadPago,isCardMethod,isAppMethod,itamByDay,weekTable,CROSS,crossCard,
-  PAGO_KIND,pagoItems,pagoCard,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago};
+  PAGO_KIND,depOf,depLabel,pagoDeposits,pagoItems,pagoCard,openPago,depPicker,piDepPicked,piDepSum,piToggle,piUse,savePago,
+  savePagoBanco,voidPago,saveVoidPago};
 };
 })();

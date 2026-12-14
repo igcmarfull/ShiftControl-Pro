@@ -32,7 +32,7 @@ const S={area:(()=>{try{const v=localStorage.getItem('cc.area');return ['isla','
 
 /* Secciones en archivos propios (cash-control-aramco.js, -banco.js, -hoy.js e -importar.js, que se cargan antes que
    este): sus funciones se asignan al final, en «partes». */
-let loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
+let piDepSum,loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
   bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
   morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify;
 
@@ -187,18 +187,35 @@ function dayRows(m=monthRange()){
   }
   return out;
 }
-/* Custodia: isla sale por transferencias a Brink's; tienda, por depósitos en el banco (lo que salió de los sobres
-   enlazados a cada depósito; si el depósito no calza con sus sobres, esa diferencia se muestra aparte). */
+/* Custodia: isla sale por transferencias a Brink's y por depósitos en el banco; tienda, por depósitos en el banco. De
+   cada depósito cuenta lo que salió de los sobres del área mirada (un mismo depósito puede llevar sobres de isla y de
+   tienda); si el depósito no calza con sus sobres, esa diferencia se muestra aparte. */
 function custodyCalc(){
-  const d=S.data,isla=S.area!=='tienda',tienda=S.area!=='isla';
-  const bank=tienda&&d.bank?.ok?d.bank:{deposits:[],links:[]};
-  const bankOut=bank.deposits.filter(x=>!x.voided_at).map(x=>({txId:'bank:'+x.id,date:x.deposited_on,amount:bank.links.filter(l=>l.deposit_id===x.id).reduce((s,l)=>s+ +l.amount,0)})).filter(t=>t.amount>0);
+  const d=S.data,isla=S.area!=='tienda';
+  const bank=d.bank?.ok?d.bank:{deposits:[],links:[]};
+  const envs=d.envelopes.filter(e=>inArea(e.employee_id)),envIn=new Set(envs.map(e=>e.id));
+  const bLinks=bank.links.filter(l=>envIn.has(l.envelope_id));
+  const bankOut=bank.deposits.filter(x=>!x.voided_at).map(x=>({txId:'bank:'+x.id,date:x.deposited_on,amount:bLinks.filter(l=>l.deposit_id===x.id).reduce((s,l)=>s+ +l.amount,0)})).filter(t=>t.amount>0);
   return C().custody({
     moves:(isla?d.moves:[]).map(m=>({id:m.id,date:m.moved_on,type:m.kind,amount:+m.amount})),
-    envelopes:d.envelopes.filter(e=>inArea(e.employee_id)).map(e=>({id:e.id,date:e.operational_date,receivedDate:e.received_on,declared:+e.declared,counted:e.counted==null?null:+e.counted,status:e.status})),
+    envelopes:envs.map(e=>({id:e.id,date:e.operational_date,receivedDate:e.received_on,declared:+e.declared,counted:e.counted==null?null:+e.counted,status:e.status})),
     transfers:(isla?d.custodyTx:[]).map(t=>({txId:t.id,date:t.operational_date,amount:+t.amount})).concat(bankOut),
     links:(isla?d.links:[]).map(l=>({txId:l.brinks_tx,envelopeId:l.envelope_id,amount:+l.amount}))
-      .concat(bank.links.map(l=>({txId:'bank:'+l.deposit_id,envelopeId:l.envelope_id,amount:+l.amount})))
+      .concat(bLinks.map(l=>({txId:'bank:'+l.deposit_id,envelopeId:l.envelope_id,amount:+l.amount})))
+  });
+}
+/* Cada depósito vigente en el banco, separado por área según la persona de cada sobre: isla, tienda y lo que no viene
+   de sobres. Lo de isla se paga después a iTam desde el banco: forPago es lo que todavía puede respaldar un Pago iTam
+   (la parte de isla, o todo el depósito si no lleva sobres) menos lo ya usado. */
+function bankSplit(){
+  const B=S.data?.bank;if(!B?.ok)return [];
+  const envArea=new Map(S.data.envelopes.map(e=>[e.id,areaOf(e.employee_id)]));
+  const used=new Map();(B.pago||[]).forEach(i=>used.set(i.bank_deposit_id,(used.get(i.bank_deposit_id)||0)+ +i.amount));
+  return B.deposits.filter(d=>!d.voided_at).map(d=>{
+    let isla=0,tienda=0;
+    B.links.filter(l=>l.deposit_id===d.id).forEach(l=>{if(envArea.get(l.envelope_id)==='tienda')tienda+= +l.amount;else isla+= +l.amount});
+    const loose=+d.amount-isla-tienda,u=used.get(d.id)||0,base=isla||tienda?isla:+d.amount;
+    return {d,isla,tienda,loose,used:u,forPago:Math.max(0,base-u),noEnv:!isla&&!tienda};
   });
 }
 function compute(){
@@ -426,7 +443,7 @@ function txTable(x){
     ${rows.length>25?`<button class="cc-more" data-cc="moretx">${S.showTx?'Ver menos':`Ver las ${rows.length} transacciones`}</button>`:''}`;
 }
 const brinksOf=envId=>S.data.links.filter(l=>l.envelope_id===envId).reduce((s,l)=>s+ +l.amount,0);
-// Lo que ya salió de un sobre: a Brink's (isla) o al banco (tienda).
+// Lo que ya salió de un sobre: a Brink's o al banco.
 function linkedOf(envId){return brinksOf(envId)+bankedOf(envId)}
 function envTable(x){
   const all=S.data.envelopes.filter(e=>e.operational_date>=x.r.from&&e.operational_date<=x.r.to&&inArea(e.employee_id)&&(!S.shift||e.shift===S.shift));
@@ -466,7 +483,7 @@ function custodyCard(x){
   const c=x.cust;
   const inCustody=S.data.envelopes.filter(e=>e.status!=='anulado'&&inArea(e.employee_id)).map(e=>({e,left:(e.counted==null?+e.declared:+e.counted)-linkedOf(e.id)})).filter(o=>o.left>0);
   return `<div class="cc-cus"><div><small>Saldo esperado hoy</small><b>${money(c.balance)}</b></div>
-    <div class="cc-cuf"><span>Inicial <b>${money(c.totals.initial)}</b></span><span>+ Sobres <b>${money(c.totals.envelopes)}</b></span><span>− ${S.area==='tienda'?'Depositado en el banco':S.area==='todo'?'Brink\'s y banco':'Transferencias'} <b>${money(c.totals.transfers)}</b></span><span>− Otras salidas <b>${money(c.totals.outflows)}</b></span></div></div>
+    <div class="cc-cuf"><span>Inicial <b>${money(c.totals.initial)}</b></span><span>+ Sobres <b>${money(c.totals.envelopes)}</b></span><span>− ${S.area==='tienda'?'Depositado en el banco':'Brink\'s y banco'} <b>${money(c.totals.transfers)}</b></span><span>− Otras salidas <b>${money(c.totals.outflows)}</b></span></div></div>
     ${G().custody(c.series,{from:x.r.from<monthRange().from?x.r.from:monthRange().from,to:x.r.to})}
     ${S.area==='tienda'?'':'<div class="cc-row"><button class="cc-btn" data-cc="move" data-kind="inicial">Saldo inicial</button><button class="cc-btn" data-cc="move" data-kind="salida">Otra salida autorizada</button></div>'}
     ${inCustody.length?`<p class="cc-sub">Sobres con dinero en custodia: ${inCustody.slice(0,6).map(o=>`${esc(o.e.folio)} (${money(o.left)})`).join(', ')}${inCustody.length>6?'…':''}</p>`:''}
@@ -485,9 +502,9 @@ function render(){
   const m=monthRange(),monthName=MONTHS[+m.from.slice(5,7)-1];
   const inR=d=>d>=x.r.from&&d<=x.r.to;
   const nTx=S.data.txs.filter(t=>inR(t.operational_date)).length,nEnv=S.data.envelopes.filter(e=>inR(e.operational_date)&&inArea(e.employee_id)).length;
-  const hideTab=k=>(S.area==='tienda'&&(k==='depositos'||k==='aramco'))||(S.area==='isla'&&k==='banco');
+  const hideTab=k=>S.area==='tienda'&&(k==='depositos'||k==='aramco');
   if(hideTab(S.tab))S.tab='resumen';
-  const tabs=[['resumen','Resumen'],['analisis','Análisis'],['trabajadoras','Trabajadoras',x.res.rows.length],['depositos','Depósitos Brink\'s',nTx],['sobres','Sobres y custodia',nEnv],['banco','Banco y Klap'],['aramco','Aramco'],['historial','Historial']]
+  const tabs=[['resumen','Resumen'],['analisis','Análisis'],['trabajadoras','Trabajadoras',x.res.rows.length],['depositos','Depósitos Brink\'s',nTx],['sobres','Sobres y custodia',nEnv],['banco',S.area==='isla'?'Banco':'Banco y Klap'],['aramco','Aramco'],['historial','Historial']]
     .filter(([k])=>!hideTab(k));
   const tabBar=`<div class="cc-tabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" data-cc="tab" data-tab="${k}">${l}${n?`<span>${n}</span>`:''}</button>`).join('')}</div>`;
   const t=x.res.totals,pend=x.res.status!=='cuadrada';
@@ -508,7 +525,7 @@ function render(){
   else if(S.tab==='depositos')body=card('Depósitos Brink\'s','El turno A se registra en la fecha en que termina. La fecha de abono es la que informa Brink\'s.',txTable(x),'',
     `<span class="cc-fl">${pendingTransfers().length?'<button class="cc-btn sm" data-cc="links">Enlazar sobres</button>':''}<select class="cc-in sm" data-cc="shift" aria-label="Turno"><option value="">Todos los turnos</option>${['A','B','C'].map(s=>`<option value="${s}" ${S.shift===s?'selected':''}>Turno ${s}</option>`).join('')}</select></span>`);
   else if(S.tab==='sobres')body=`${S.area==='tienda'?card('Sobres de tienda por depositar','Sobres de tienda recibidos en el buzón que aún no se depositan en tu banco.',custodyCard(x))
-      :card('Custodia de administración','Saldo inicial + sobres recibidos − transferencias a Brink\'s − otras salidas autorizadas.',custodyCard(x))}
+      :card('Custodia de administración','Saldo inicial + sobres recibidos − transferencias a Brink\'s − depósitos en el banco − otras salidas autorizadas.',custodyCard(x))}
     ${card('Sobres del buzón','',envTable(x),'','<button class="cc-btn sm pri" data-cc="envelope">＋ Sobre</button>')}`;
   else if(S.tab==='aramco')body=aramcoView();
   else if(S.tab==='banco')body=bankView();
@@ -846,6 +863,7 @@ function onChange(ev){
   if(el.id==='ccPiKind')return piToggle();
   if(el.id==='ccReceipt'){const n=$('ccReceiptName');if(n)n.textContent=el.files?.[0]?.name||'';return}
   if($('ccBankEnvs')){if(el.id==='ccDate')return bankEnvs();if(el.closest('.cc-pk')||el.id==='ccAmt')return bankSum()}
+  if(el.closest?.('#ccPiDeps'))return piDepSum();
   if(el.dataset?.cc==='lk-env')return linkRowChange(el);
   if(el.id==='ccImpDate'&&S.imp){S.imp.date=el.value;renderImport();return}
   if(['ccEmp','ccDate','ccShift'].includes(el.id)&&$('ccFolio'))envHint();
@@ -890,7 +908,7 @@ function init(){
   ['switchFinanceTab','renderFinance'].forEach(fn=>{const prev=window[fn];if(typeof prev==='function')window[fn]=function(){const r=prev.apply(this,arguments);setTimeout(onTab,0);return r}});
   document.addEventListener('click',ev=>{if(ev.target.closest('#cashRoot,#ccLayer'))onClick(ev);if(ev.target.id==='ccLayer')closeLayer()});
   document.addEventListener('change',ev=>{if(ev.target.closest('#cashRoot,#ccLayer'))onChange(ev)});
-  document.addEventListener('input',ev=>{if($('ccBankEnvs')&&(ev.target.id==='ccAmt'||ev.target.closest('.cc-pk')))bankSum();if(ev.target.id==='ccFolio')ev.target.dataset.auto=ev.target.value?'0':'1';if(ev.target.closest('#ccLayer')&&['ccDecl','ccCount'].includes(ev.target.id)&&$('ccFolio'))envHint()});
+  document.addEventListener('input',ev=>{if($('ccBankEnvs')&&(ev.target.id==='ccAmt'||ev.target.closest('.cc-pk')))bankSum();if(ev.target.closest?.('#ccPiDeps'))piDepSum();if(ev.target.id==='ccFolio')ev.target.dataset.auto=ev.target.value?'0':'1';if(ev.target.closest('#ccLayer')&&['ccDecl','ccCount'].includes(ev.target.id)&&$('ccFolio'))envHint()});
   document.addEventListener('keydown',ev=>{
     if(ev.key==='Escape'&&$('ccLayer'))closeLayer();
     if(ev.key==='Enter'&&ev.target.matches?.('#cashRoot tr[data-cc="worker"]'))openWorker(ev.target.dataset.id);
@@ -909,7 +927,7 @@ const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MO
   AREA_LABEL,withArea,planned,depositTimes,aliases,load,calcInput,storedDay,dayRows,custodyCalc,compute,delta,
   kpi,stateChip,head,alerts,kpis,finalDay,signOf,cumulative,cumulativeHead,narrowView,trendCard,analysis,card,
   sortRows,th,workersTable,txTable,brinksOf,linkedOf,envTable,importsTable,KIND_FILE,AUDIT,auditList,custodyCard,
-  render,NOT_YET,layer,closeLayer,err,foot,empOptions,run,val,num,initialsOf,suggestFolio,openEnvelope,envHint,
+  render,bankSplit,NOT_YET,layer,closeLayer,err,foot,empOptions,run,val,num,initialsOf,suggestFolio,openEnvelope,envHint,
   saveEnvelope,openCount,saveCount,openReason,runBack,misassigned,openRefix,openAttr,attrToggle,saveAttr,link,
   unlink,pendingTransfers,envelopesInCustody,suggestions,openLinks,linkRowChange,saveLinks,openMove,saveMove,
   openWorker,saveAdj,decideAdj,saveRejectAdj,openClose,saveClose,dayAction,exportCsv,onClick,onChange,onOver,
@@ -917,7 +935,7 @@ const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MO
 let partsError=null;
 try{
   for(const k of ['aramco','banco','hoy','importar']){const f=window.CashControlParts?.[k];if(typeof f!=='function')throw new Error(k);Object.assign(X,f(X))}
-  ({loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
+  ({piDepSum,loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
     bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
     morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify}=X);
 }catch(e){partsError=e;console.error('Control de efectivo: falta la sección',e.message)}

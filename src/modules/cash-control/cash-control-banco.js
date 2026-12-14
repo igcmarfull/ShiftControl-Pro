@@ -5,19 +5,21 @@
    Sección de cash-control.js en su propio archivo (se carga antes que él): recibe en X las utilidades y el estado
    comunes, y devuelve sus funciones. */
 (window.CashControlParts=window.CashControlParts||{}).banco=function(X){
-const {$,C,MONTHS,NOT_YET,S,card,client,companyId,dmy,envelopesInCustody,err,esc,foot,itamByDay,kpi,layer,money,
-  monthRange,nameOf,nowLocal,num,pages,q,rpc,run,toast,todayOp,val,weekTable}=X;
+const {$,AREA_LABEL,C,MONTHS,NOT_YET,S,areaOf,bankSplit,card,client,companyId,dmy,envelopesInCustody,err,esc,foot,itamByDay,
+  kpi,layer,money,monthRange,nameOf,nowLocal,num,pages,q,rpc,run,toast,todayOp,val,weekTable}=X;
 
-/* Depósitos en el banco (todos: la custodia de tienda los necesita) y liquidación Klap del mes, sumada por día en el
-   servidor (por código MC, la fila del archivo vigente más reciente). */
+/* Depósitos en el banco (todos: la custodia los necesita), con sus sobres y lo que cada uno ya respalda de un Pago
+   iTam; y liquidación Klap del mes, sumada por día en el servidor (por código MC, la fila del archivo vigente más
+   reciente). */
 async function loadBank(){
   const db=client(),company=companyId();
   try{
-    const [deposits,links]=await Promise.all([
+    const [deposits,links,pago]=await Promise.all([
       pages(o=>db.from('cash_bank_deposits').select('*',o).eq('company_id',company).order('deposited_on',{ascending:false}).order('id')),
-      pages(o=>db.from('cash_bank_links').select('*',o).eq('company_id',company).is('voided_at',null).order('id'))]);
-    return {ok:true,deposits,links};
-  }catch(e){return {ok:false,deposits:[],links:[],message:e.code==='unavailable'?NOT_YET:e.message}}
+      pages(o=>db.from('cash_bank_links').select('*',o).eq('company_id',company).is('voided_at',null).order('id')),
+      pages(o=>db.from('cash_pago_itam_items').select('id, bank_deposit_id, amount, aramco_day',o).eq('company_id',company).eq('kind','banco').is('voided_at',null).order('id')).catch(()=>null)]);
+    return {ok:true,deposits,links,pago:pago||[],pagoOk:!!pago};
+  }catch(e){return {ok:false,deposits:[],links:[],pago:[],message:e.code==='unavailable'?NOT_YET:e.message}}
 }
 async function loadKlap(m){
   const db=client(),company=companyId();
@@ -29,48 +31,68 @@ async function loadKlap(m){
     return {ok:true,imps,days:days||[],last:imps.map(i=>i.period_to).filter(Boolean).sort().pop()||null};
   }catch(e){return {ok:false,imps:[],days:[],message:e.code==='unavailable'?NOT_YET:e.message}}
 }
-/* ------------------------------------------------------------------ banco (tienda) */
+/* ------------------------------------------------------------------ banco (isla y tienda) */
+/* Al banco de la estación va plata de tienda y de isla (la de isla se paga después a iTam desde el banco). Un depósito
+   lleva los sobres que fueron en él; el área de cada sobre (la de su persona) dice cuánto es de isla y cuánto de
+   tienda. */
 const RECEIPT_BUCKET='shiftcontrol-cash-receipts';
 const bankLinksOf=depId=>(S.data.bank?.links||[]).filter(l=>l.deposit_id===depId);
 const bankedOf=envId=>(S.data.bank?.links||[]).filter(l=>l.envelope_id===envId).reduce((s,l)=>s+ +l.amount,0);
+const OLD_DAYS=3;
+const ageOf=iso=>C().dayNum(todayOp())-C().dayNum(iso);
+// Plata de isla en el banco que todavía no respalda un Pago iTam (solo depósitos con sobres de isla).
+function islaUnpaid(){
+  const l=bankSplit().filter(x=>x.isla>0&&x.forPago>0).sort((a,b)=>a.d.deposited_on<b.d.deposited_on?-1:1);
+  return {list:l,total:l.reduce((s,x)=>s+x.forPago,0),oldest:l[0]?.d.deposited_on||null};
+}
 function bankView(){
-  const B=S.data.bank,m=monthRange(),mes=`${MONTHS[+m.from.slice(5,7)-1]} ${m.from.slice(0,4)}`;
+  const B=S.data.bank,m=monthRange(),mes=`${MONTHS[+m.from.slice(5,7)-1]} ${m.from.slice(0,4)}`,a=S.area;
   if(!B?.ok)return card('Depósitos en el banco','',`<div class="cc-empty">${esc(B?.message||NOT_YET)}</div>`);
   const inM=d=>d.deposited_on>=m.from&&d.deposited_on<=m.to;
-  const deps=B.deposits.filter(inM),live=deps.filter(d=>!d.voided_at);
-  const envSum=d=>bankLinksOf(d.id).reduce((s,l)=>s+ +l.amount,0);
-  const odd=live.filter(d=>envSum(d)!==+d.amount);
-  const inCust=envelopesInCustody('tienda'),custT=inCust.reduce((s,e)=>s+e.remaining,0);
-  const OLD=3,old=inCust.filter(e=>C().dayNum(todayOp())-C().dayNum(e.receivedDate||e.date)>OLD);
+  const split=new Map(bankSplit().map(x=>[x.d.id,x]));
+  const part=x=>a==='todo'?+x.d.amount:a==='isla'?x.isla:x.tienda;
+  // en isla o tienda se ven los depósitos con plata de esa área y los que no llevan sobres (sin área)
+  const mine=d=>{const x=split.get(d.id);return a==='todo'||!x||x.noEnv||part(x)>0};
+  const deps=B.deposits.filter(d=>inM(d)&&mine(d)),live=deps.filter(d=>!d.voided_at).map(d=>split.get(d.id)).filter(Boolean);
+  const odd=live.filter(x=>x.loose!==0);
+  const noEnv=live.filter(x=>x.noEnv).length;
+  const inCust=envelopesInCustody(a),custT=inCust.reduce((s,e)=>s+e.remaining,0);
+  const old=inCust.filter(e=>ageOf(e.receivedDate||e.date)>OLD_DAYS);
+  const un=islaUnpaid(),unOld=un.oldest&&ageOf(un.oldest)>OLD_DAYS;
+  const custLabel=a==='isla'?'Sobres de isla en custodia':a==='tienda'?'Sobres de tienda por depositar':'Sobres por depositar';
   const kp=`<div class="cc-kp">
-    ${kpi('Depositado en el banco',money(live.reduce((s,d)=>s+ +d.amount,0)),`<span class="cc-dl">${live.length} depósito(s) en ${mes}</span>`)}
-    ${kpi('Sobres de tienda por depositar',money(custT),old.length?`<span class="cc-dl warn">! ${old.length} con más de ${OLD} días</span>`:`<span class="cc-dl">${inCust.length} sobre(s) en el buzón</span>`,'',old.length?'warn':'')}
+    ${kpi(a==='todo'?'Depositado en el banco':`Depositado de ${AREA_LABEL[a].toLowerCase()} en el banco`,money(live.reduce((s,x)=>s+(x.noEnv&&a!=='todo'?0:part(x)),0)),
+      `<span class="cc-dl">${live.length} depósito(s) en ${mes}${noEnv&&a!=='todo'?` · ${noEnv} sin sobres (no suman)`:''}</span>`)}
+    ${kpi(custLabel,money(custT),old.length?`<span class="cc-dl warn">! ${old.length} con más de ${OLD_DAYS} días</span>`:`<span class="cc-dl">${inCust.length} sobre(s) en el buzón${a==='isla'?' · van a Brink\'s o al banco':''}</span>`,'',old.length?'warn':'')}
+    ${a==='tienda'?'':kpi('Isla en el banco sin Pago iTam',money(un.total),un.total?`<span class="cc-dl${unOld?' warn':''}">${un.list.length} depósito(s) · el más antiguo del ${dmy(un.oldest)}</span>`:'<span class="cc-dl up">✓ Todo respaldado en un Pago iTam</span>','',unOld?'warn':'')}
     ${kpi('Depósitos que no calzan',`${odd.length}`,odd.length?'<span class="cc-dl warn">El monto no es la suma de sus sobres</span>':'<span class="cc-dl up">✓ Cada depósito calza con sus sobres</span>','',odd.length?'warn':'')}
   </div>`;
-  const rows=deps.map(d=>{const ls=bankLinksOf(d.id),s=envSum(d),diff=+d.amount-s;
+  const rows=deps.map(d=>{const ls=bankLinksOf(d.id),x=split.get(d.id),s=ls.reduce((t,l)=>t+ +l.amount,0),diff=+d.amount-s;
     const folios=ls.map(l=>S.data.envelopes.find(e=>e.id===l.envelope_id)?.folio).filter(Boolean);
     const chip=d.voided_at?`<small>Anulado: ${esc(d.void_reason||'')}</small>`:!ls.length?'<span class="cc-st warn">Sin sobres</span>':diff===0?'<span class="cc-st good">✓ Calza</span>':`<span class="cc-st warn">${diff>0?'Depósito':'Sobres'} +${money(Math.abs(diff))}</span>`;
+    const det=x?[x.isla&&`isla ${money(x.isla)}`,x.tienda&&`tienda ${money(x.tienda)}`,(x.isla||x.noEnv)&&B.pagoOk&&(x.used?`Pago iTam ${money(x.used)}`:'sin Pago iTam')].filter(Boolean).join(' · '):'';
     return `<tr class="${d.voided_at?'void':''}"><td>${dmy(d.deposited_on)}<small>${esc([d.bank,d.reference].filter(Boolean).join(' · '))}</small></td><td class="n"><b>${money(d.amount)}</b></td>
-      <td>${folios.length?esc(folios.slice(0,3).join(', '))+(folios.length>3?` y ${folios.length-3} más`:''):'—'}<small>${ls.length?money(s):''}</small></td><td>${chip}</td>
+      <td>${folios.length?esc(folios.slice(0,3).join(', '))+(folios.length>3?` y ${folios.length-3} más`:''):'—'}<small>${esc(det)}</small></td><td>${chip}</td>
       <td class="r">${d.photo_path?`<button class="cc-lnk" data-cc="receipt" data-id="${d.id}">Comprobante</button> `:''}${d.voided_at?'':`<button class="cc-lnk dim" data-cc="voidbank" data-id="${d.id}">Anular</button>`}</td></tr>`}).join('');
-  const list=card(`Depósitos en el banco · ${mes}`,'Cada depósito lleva los sobres de tienda que fueron en él y su comprobante. Si el monto no es la suma de los sobres, se marca para revisar.',
+  const list=card(`Depósitos en el banco · ${mes}`,`Cada depósito lleva los sobres que fueron en él (de isla, de tienda o de ambas) y su comprobante. Si el monto no es la suma de los sobres, se marca para revisar.${a==='tienda'?'':' La plata de isla se paga después a iTam desde el banco: márcalo en «¿Qué cubrió el Pago iTam?» de la pestaña Aramco.'}`,
     deps.length?`<div class="cc-tw"><table class="cc-t"><thead><tr><th>Fecha</th><th class="n">Monto</th><th>Sobres</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="cc-empty">Sin depósitos en el banco en ${mes}.</div>`,
     '','<button class="cc-btn sm pri" data-cc="bank">＋ Depósito en el banco</button>');
-  const pend=inCust.length?card('Sobres de tienda en el buzón','Lo que falta depositar, del más antiguo al más nuevo.',
-    `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Folio</th><th>Recibido</th><th class="n">Queda</th></tr></thead><tbody>${inCust.slice().sort((a,b)=>(a.receivedDate||a.date)<(b.receivedDate||b.date)?-1:1).map(e=>{const age=C().dayNum(todayOp())-C().dayNum(e.receivedDate||e.date);
-      return `<tr><td><b>${esc(e.folio)}</b><small>${esc(nameOf(e.employeeId))}</small></td><td>${dmy(e.receivedDate||e.date)}${age>OLD?` <span class="cc-st warn">${age} días</span>`:''}</td><td class="n">${money(e.remaining)}</td></tr>`}).join('')}</tbody></table></div>`):'';
-  return `${kp}${list}${pend?`<div class="cc-g2">${pend}${klapCard()}</div>`:klapCard()}`;
+  const pend=inCust.length?card(a==='isla'?'Sobres de isla en el buzón':a==='tienda'?'Sobres de tienda en el buzón':'Sobres en el buzón',`Lo que falta depositar, del más antiguo al más nuevo.${a==='tienda'?'':' Los de isla pueden ir a Brink\'s o al banco.'}`,
+    `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Folio</th><th>Recibido</th><th class="n">Queda</th></tr></thead><tbody>${inCust.slice().sort((p,q)=>(p.receivedDate||p.date)<(q.receivedDate||q.date)?-1:1).map(e=>{const age=ageOf(e.receivedDate||e.date);
+      return `<tr><td><b>${esc(e.folio)}</b><small>${esc(nameOf(e.employeeId))}${a==='todo'?` · ${AREA_LABEL[areaOf(e.employeeId)].toLowerCase()}`:''}</small></td><td>${dmy(e.receivedDate||e.date)}${age>OLD_DAYS?` <span class="cc-st warn">${age} días</span>`:''}</td><td class="n">${money(e.remaining)}</td></tr>`}).join('')}</tbody></table></div>`):'';
+  const klap=a==='isla'?'':klapCard();
+  return `${kp}${list}${pend&&klap?`<div class="cc-g2">${pend}${klap}</div>`:pend+klap}`;
 }
 function openBank(){
   const B=S.data.bank;if(!B?.ok){toast(B?.message||NOT_YET);return}
   const lastBank=B.deposits.find(d=>d.bank)?.bank||'';
-  layer(`<h3>Depósito en el banco</h3><p>Registra el depósito de la plata de los sobres de tienda, con su comprobante. Marca los sobres que fueron en él: así salen de la custodia y no se pueden usar dos veces.</p>
+  layer(`<h3>Depósito en el banco</h3><p>Registra el depósito con su comprobante y marca los sobres que fueron en él, de isla o de tienda: así salen de la custodia de su área y no se pueden usar dos veces. La parte de isla queda lista para respaldar el Pago iTam.</p>
     <div class="cc-fg"><label class="cc-f">Fecha del depósito<input id="ccDate" type="date" class="cc-in" value="${todayOp()}"></label>
       <label class="cc-f">Monto depositado<input id="ccAmt" class="cc-in" inputmode="numeric" autocomplete="off"></label>
       <label class="cc-f">Banco<input id="ccBank" class="cc-in" maxlength="60" value="${esc(lastBank)}"></label>
       <label class="cc-f">N° de comprobante<input id="ccRef" class="cc-in" maxlength="60" autocomplete="off"></label></div>
     <label class="cc-drop sm"><input type="file" id="ccReceipt" accept="image/*,application/pdf"><b>Foto o PDF del comprobante</b><span id="ccReceiptName">Opcional, pero recomendado. Las fotos se achican antes de subirlas.</span></label>
-    <h4>Sobres de tienda en este depósito</h4><div id="ccBankEnvs"></div>
+    <h4>Sobres en este depósito</h4><div id="ccBankEnvs"></div>
     <div id="ccBankSum" class="cc-note"></div>
     <label class="cc-f">Observaciones<input id="ccNotes" class="cc-in" maxlength="500"></label>
     ${foot('bank-ok','Registrar depósito')}`,'wide');
@@ -79,16 +101,19 @@ function openBank(){
 function bankEnvs(){
   const box=$('ccBankEnvs');if(!box)return;
   const date=val('ccDate')||todayOp(),keep=new Map([...box.querySelectorAll('.cc-pk')].map(r=>[r.dataset.id,{on:r.querySelector('input[type=checkbox]').checked,amt:r.querySelector('input[inputmode]').value}]));
-  const envs=envelopesInCustody('tienda').filter(e=>e.date<=date).sort((a,b)=>(a.receivedDate||a.date)<(b.receivedDate||b.date)?-1:1);
-  box.innerHTML=envs.length?`<div class="cc-pks">${envs.map(e=>{const k=keep.get(e.id);return `<label class="cc-pk" data-id="${e.id}" data-left="${e.remaining}"><input type="checkbox" ${k?.on?'checked':''}>
+  const envs=envelopesInCustody('todo').filter(e=>e.date<=date).sort((a,b)=>(a.receivedDate||a.date)<(b.receivedDate||b.date)?-1:1);
+  // primero el área que se está mirando
+  const order=S.area==='tienda'?['tienda','isla']:['isla','tienda'];
+  const groups=order.map(k=>[k,envs.filter(e=>areaOf(e.employeeId)===k)]).filter(([,l])=>l.length);
+  box.innerHTML=groups.length?groups.map(([k,l])=>`<p class="cc-pkh">Sobres de ${AREA_LABEL[k].toLowerCase()}</p><div class="cc-pks">${l.map(e=>{const c=keep.get(e.id);return `<label class="cc-pk" data-id="${e.id}" data-left="${e.remaining}" data-area="${k}"><input type="checkbox" ${c?.on?'checked':''}>
       <span><b>${esc(e.folio)}</b><small>${esc(nameOf(e.employeeId))} · jornada ${dmy(e.date)}</small></span>
-      <input class="cc-in sm" inputmode="numeric" value="${k?k.amt:e.remaining}" aria-label="Monto del sobre ${esc(e.folio)}"></label>`}).join('')}</div>`
-    :'<div class="cc-mini">No hay sobres de tienda en custodia de jornadas hasta esa fecha. Puedes registrar el depósito igual y anotar de qué es.</div>';
+      <input class="cc-in sm" inputmode="numeric" value="${c?c.amt:e.remaining}" aria-label="Monto del sobre ${esc(e.folio)}"></label>`}).join('')}</div>`).join('')
+    :'<div class="cc-mini">No hay sobres en custodia de jornadas hasta esa fecha. Puedes registrar el depósito igual y anotar de qué es.</div>';
   bankSum();
 }
 function bankPicked(){
   return [...document.querySelectorAll('#ccBankEnvs .cc-pk')].filter(r=>r.querySelector('input[type=checkbox]').checked)
-    .map(r=>({envelope_id:r.dataset.id,left:+r.dataset.left,amount:Number(String(r.querySelector('input[inputmode]').value).replace(/[.$\s]/g,''))}));
+    .map(r=>({envelope_id:r.dataset.id,area:r.dataset.area,left:+r.dataset.left,amount:Number(String(r.querySelector('input[inputmode]').value).replace(/[.$\s]/g,''))}));
 }
 function bankSum(){
   const box=$('ccBankSum');if(!box)return;
@@ -96,7 +121,8 @@ function bankSum(){
   if(!p.length){box.className='cc-note';box.textContent=amt?'Sin sobres marcados: el depósito quedará «sin sobres» para revisar.':'Marca los sobres que fueron en el depósito.';return}
   const d=amt==null?null:amt-s;
   box.className=`cc-note ${d===0?'good':'warn'}`;
-  box.textContent=`${p.length} sobre(s) por ${money(s)}.${d==null?'':d===0?' ✓ Calza con el monto depositado.':` No calza: el depósito tiene ${money(Math.abs(d))} ${d>0?'más':'menos'} que los sobres.`}`;
+  const by=k=>p.filter(x=>x.area===k).reduce((a,x)=>a+(x.amount||0),0),si=by('isla'),st=by('tienda');
+  box.textContent=`${p.length} sobre(s) por ${money(s)}${si&&st?` (isla ${money(si)} · tienda ${money(st)})`:si?' de isla':' de tienda'}.${d==null?'':d===0?' ✓ Calza con el monto depositado.':` No calza: el depósito tiene ${money(Math.abs(d))} ${d>0?'más':'menos'} que los sobres.`}`;
 }
 // Achica una foto a 1600 px por lado como máximo (JPEG); un PDF se sube tal cual.
 async function receiptBlob(file){
@@ -163,7 +189,7 @@ function klapCard(){
     ${weekTable(rows,{aLabel:'Klap',bLabel:'iTam tienda',empty:''})}`,'',btn());
 }
 
-return {loadBank,loadKlap,RECEIPT_BUCKET,bankLinksOf,bankedOf,bankView,openBank,bankEnvs,bankPicked,bankSum,
+return {loadBank,loadKlap,RECEIPT_BUCKET,bankLinksOf,bankedOf,OLD_DAYS,ageOf,islaUnpaid,bankView,openBank,bankEnvs,bankPicked,bankSum,
   receiptBlob,saveBank,openReceipt,klapCard};
 };
 })();

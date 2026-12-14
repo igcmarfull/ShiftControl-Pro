@@ -451,6 +451,7 @@ body.cc-tab-on .finance-topbar .finance-actions,body.cc-tab-on #finance .finance
 .cc-wt td small{display:block;font-weight:500}
 /* Depósito en el banco: sobres a marcar */
 .cc-drop.sm{padding:10px;flex-direction:row;flex-wrap:wrap;justify-content:center}
+.cc-pkh{margin:10px 0 6px;font-size:12px;font-weight:600;color:var(--muted)}
 .cc-pks{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto}
 .cc-pk{display:grid;grid-template-columns:auto minmax(0,1fr) 120px;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
 .cc-pk span{display:flex;flex-direction:column;min-width:0}
