@@ -519,5 +519,33 @@ begin
     not has_function_privilege('authenticated', 'public.cash_envelope_used(uuid)', 'execute'));
 end $$;
 
+-- Klap sumado por día (20261215120000_cash_klap_dias)
+do $$
+declare
+  r jsonb;
+  v_sql text := format($q$select coalesce(jsonb_agg(to_jsonb(d)), '[]'::jsonb) from public.cash_klap_days(%L, %L, %L) d$q$,
+                       pg_temp.g('A'), pg_temp.g('d1'), pg_temp.g('d1'));
+begin
+  -- vigentes: MC2 y MC3 (klap2) y MC1 (klap4); klap1 está anulado
+  r := pg_temp.call('adm', v_sql);
+  perform pg_temp.ok('Klap por día suma una vez cada código de los archivos vigentes',
+    jsonb_array_length(r) = 1 and (r->0->>'n')::int = 3 and (r->0->>'total')::bigint = 40000 and (r->0->>'commission')::bigint = 400
+    and (r->0->>'paid')::bigint = 39600, r::text);
+  perform pg_temp.call('adm', format($q$select public.cash_import_klap(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'klap5.csv', 'file_hash', pg_temp.hash('klap5')),
+    jsonb_build_array(pg_temp.kt('MC3', 5000), pg_temp.kt('MC4', 7000))::text));
+  r := pg_temp.call('adm', v_sql);
+  perform pg_temp.ok('Un código que está en dos archivos vigentes se cuenta una vez',
+    (r->0->>'n')::int = 4 and (r->0->>'total')::bigint = 47000, r::text);
+  r := pg_temp.call('adm', format($q$select coalesce(jsonb_agg(to_jsonb(d)), '[]'::jsonb) from public.cash_klap_days(%L, %L, %L) d$q$,
+                                  pg_temp.g('A'), (pg_temp.g('d1')::date + 1)::text, (pg_temp.g('d1')::date + 5)::text));
+  perform pg_temp.ok('Fuera del rango de fechas no trae nada', jsonb_array_length(r) = 0, r::text);
+  perform pg_temp.ok('Ni la jefa de isla ni otra empresa ven Klap por día',
+    jsonb_array_length(pg_temp.call('ji', v_sql)) = 0 and jsonb_array_length(pg_temp.call('admB', v_sql)) = 0);
+  perform pg_temp.ok('Klap por día no se ejecuta sin sesión',
+    not has_function_privilege('anon', 'public.cash_klap_days(uuid,date,date)', 'execute') and
+    has_function_privilege('authenticated', 'public.cash_klap_days(uuid,date,date)', 'execute'));
+end $$;
+
 do $$ begin raise notice 'EFECTIVO: TODAS LAS PRUEBAS PASARON'; end $$;
 rollback;

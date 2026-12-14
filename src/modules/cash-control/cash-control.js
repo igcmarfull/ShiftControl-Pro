@@ -30,6 +30,12 @@ const todayOp=()=>C().operationalDateOf(nowLocal());
 
 const S={area:(()=>{try{const v=localStorage.getItem('cc.area');return ['isla','tienda','todo'].includes(v)?v:'isla'}catch(e){return 'isla'}})(),tab:'resumen',trendDays:30,showAlerts:false,status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false,cross:'efectivo',morning:null};
 
+/* Secciones en archivos propios (cash-control-aramco.js, -banco.js, -hoy.js e -importar.js, que se cargan antes que
+   este): sus funciones se asignan al final, en «partes». */
+let loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
+  bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
+  morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify;
+
 /* ------------------------------------------------------------------ servidor */
 function toError(error){
   const raw=String(error?.message||'');
@@ -44,6 +50,26 @@ async function rpc(name,args){
   return r.data;
 }
 async function q(builder){const r=await builder;if(r.error)throw toError(r.error);return r.data||[]}
+/* El servidor entrega como máximo 1.000 filas por consulta y corta el resto sin avisar. Lo que puede pasar de eso se
+   pide por tramos: primero cuenta cuántas filas hay y después pide hasta tenerlas todas. make(opts) arma la consulta
+   con un orden estable (termina en id) y pasa opts a select(). Si no logra leerlas todas, falla con un mensaje en
+   vez de mostrar un total incompleto. */
+const PAGE=1000,MAX_ROWS=200000;
+async function pages(make){
+  const first=await make({count:'exact'}).range(0,PAGE-1);
+  if(first.error)throw toError(first.error);
+  let out=first.data||[];
+  const total=Number.isFinite(first.count)?first.count:out.length;
+  if(total>MAX_ROWS){const e=new Error('Hay demasiados registros para mostrarlos. Elige un período más corto.');e.code='too_many';throw e}
+  while(out.length<total){
+    const r=await make().range(out.length,out.length+PAGE-1);
+    if(r.error)throw toError(r.error);
+    if(!r.data||!r.data.length)break;
+    out=out.concat(r.data);
+  }
+  if(out.length<total){const e=new Error('No se alcanzaron a leer todos los registros. Recarga la página.');e.code='partial';throw e}
+  return out;
+}
 
 /* ------------------------------------------------------------------ período */
 function range(mode=S.mode,date=S.date){
@@ -100,56 +126,42 @@ function aliases(){return (S.data?.aliases||[]).filter(a=>a.active).map(a=>({sou
 /* ------------------------------------------------------------------ carga */
 async function load(){
   const company=companyId();
-  if(!company||!client()||!window.CashCalc){S.status='idle';render();return}
+  if(!company||!client()||!window.CashCalc||partsError){S.status='idle';render();return}
+  // Si se cambia de período antes de que termine una carga, gana la última: la anterior se descarta al llegar.
+  const seq=S.seq=(S.seq||0)+1,stale=()=>seq!==S.seq;
   S.loading=true;S.message='';render();
   const r=range(),p=prevRange(r),m=monthRange();
   const from=[p.from,m.from,trendRange(TREND_MAX).from].sort()[0],to=[r.to,m.to].sort().pop();
-  const db=client(),eq=t=>db.from(t).select('*').eq('company_id',company);
+  const db=client(),eq=(t,o,cols='*')=>db.from(t).select(cols,o).eq('company_id',company);
+  // Aramco, banco, Klap, Pago iTam y «Para hoy» no dependen de lo demás: se piden a la vez (cada uno maneja sus errores).
+  const extra=Promise.all([loadAramco(m),loadBank(),loadKlap(m),loadPago(m),loadMorningSafe()]);
   try{
+    // Sobres, custodia y enlaces se cargan completos (la custodia es un saldo que arrastra todo lo anterior).
     const [itamImps,txs,custodyTx,envelopes,moves,links,adjustments,days,aliasRows,recent,audit]=await Promise.all([
-      q(db.from('cash_imports').select('id, operational_date, closure').eq('company_id',company).eq('kind','itam').is('voided_at',null).gte('operational_date',from).lte('operational_date',to)),
-      q(eq('cash_brinks_tx').is('voided_at',null).gte('operational_date',from).lte('operational_date',to).order('started_at').limit(5000)),
-      q(db.from('cash_brinks_tx').select('id, tx_id, amount, operational_date, started_at, user_name').eq('company_id',company).eq('kind','custodia').is('voided_at',null).limit(5000)),
-      q(eq('cash_envelopes').order('operational_date').limit(5000)),
-      q(eq('cash_custody_moves').is('voided_at',null).order('moved_on')),
-      q(eq('cash_custody_links').is('voided_at',null)),
-      q(eq('cash_adjustments').gte('operational_date',from).lte('operational_date',to).order('requested_at')),
-      q(eq('cash_days').gte('operational_date',from).lte('operational_date',to)),
-      q(eq('cash_aliases')),
+      pages(o=>eq('cash_imports',o,'id, operational_date, closure').eq('kind','itam').is('voided_at',null).gte('operational_date',from).lte('operational_date',to).order('id')),
+      pages(o=>eq('cash_brinks_tx',o).is('voided_at',null).gte('operational_date',from).lte('operational_date',to).order('started_at').order('id')),
+      pages(o=>eq('cash_brinks_tx',o,'id, tx_id, amount, operational_date, started_at, user_name').eq('kind','custodia').is('voided_at',null).order('id')),
+      pages(o=>eq('cash_envelopes',o).order('operational_date').order('id')),
+      pages(o=>eq('cash_custody_moves',o).is('voided_at',null).order('moved_on').order('id')),
+      pages(o=>eq('cash_custody_links',o).is('voided_at',null).order('id')),
+      pages(o=>eq('cash_adjustments',o).gte('operational_date',from).lte('operational_date',to).order('requested_at').order('id')),
+      pages(o=>eq('cash_days',o).gte('operational_date',from).lte('operational_date',to).order('id')),
+      pages(o=>eq('cash_aliases',o).order('id')),
       q(eq('cash_imports').order('created_at',{ascending:false}).limit(30)),
       q(db.from('inv_audit').select('at, user_name, action, details').eq('company_id',company).like('action','cash.%').order('at',{ascending:false}).limit(40))
     ]);
     const ids=itamImps.map(i=>i.id);
-    let lines=[];
-    for(let i=0;i<ids.length;i+=100)lines=lines.concat(await q(eq('cash_itam_lines').in('import_id',ids.slice(i,i+100)).limit(5000)));
-    const [aramco,bank,klap,pago,morningData]=await Promise.all([loadAramco(m),loadBank(),loadKlap(m),loadPago(m),loadMorning().catch(()=>null)]);
+    const parts=[];for(let i=0;i<ids.length;i+=100)parts.push(ids.slice(i,i+100));
+    const lines=(await Promise.all(parts.map(part=>pages(o=>eq('cash_itam_lines',o).in('import_id',part).order('id'))))).flat();
+    const [aramco,bank,klap,pago,morningData]=await extra;
+    if(stale())return;
     S.data={itamImps,lines,txs,custodyTx,envelopes,moves,links,adjustments,days,aliases:aliasRows,recent,audit,from,to,aramco,bank,klap,pago};
     S.morning=morningData;
     S.status='ready';
-  }catch(e){S.status=e.code==='unavailable'?'unavailable':'error';S.message=e.message}
-  finally{S.loading=false;render()}
+  }catch(e){if(stale())return;S.status=e.code==='unavailable'?'unavailable':'error';S.message=e.message}
+  finally{if(!stale()){S.loading=false;render()}}
+  if(stale())return;
   if(S.linksAfterImport&&S.status==='ready'){S.linksAfterImport=false;if(pendingTransfers().length)openLinks(true)}
-}
-
-/* Aramco del mes: resumen de estación (la importación vigente más reciente de cada día) y lo certificado por Brink's
-   por día calendario de inicio del depósito, que es como cuenta Aramco. Si el servidor todavía no tiene la tabla de
-   Aramco, la pestaña lo dice y el resto del control de efectivo sigue funcionando. */
-async function loadAramco(m){
-  const db=client(),company=companyId();
-  try{
-    const imps=await q(db.from('cash_imports').select('id, created_at, file_name, created_by_name, period_from, period_to').eq('company_id',company).eq('kind','aramco')
-      .is('voided_at',null).lte('period_from',m.to).gte('period_to',m.from).order('created_at',{ascending:false}).limit(100));
-    const rank=Object.fromEntries(imps.map((i,k)=>[i.id,k]));
-    let rows=[];
-    if(imps.length)rows=await q(db.from('cash_aramco_days').select('*').eq('company_id',company).in('import_id',imps.map(i=>i.id)).gte('day',m.from).lte('day',m.to).limit(5000));
-    const byDay={};
-    rows.forEach(r=>{const cur=byDay[r.day];if(!cur||rank[r.import_id]<rank[cur.import_id])byDay[r.day]=r});
-    const brinks=await q(db.from('cash_brinks_tx').select('started_at, amount').eq('company_id',company).is('voided_at',null)
-      .gte('started_at',`${m.from}T00:00:00`).lte('started_at',`${m.to}T23:59:59`).limit(10000));
-    const bk={};brinks.forEach(t=>{const d=String(t.started_at).slice(0,10);bk[d]=(bk[d]||0)+ +t.amount});
-    return {ok:true,from:m.from,to:m.to,imps,days:Object.values(byDay).sort((a,b)=>a.day<b.day?-1:1),brinks:bk,
-      firstBrinks:Object.keys(bk).sort()[0]||null,lastBrinks:Object.keys(bk).sort().pop()||null};
-  }catch(e){return {ok:false,message:e.code==='unavailable'?'La conciliación con Aramco todavía no está habilitada en el servidor.':e.message}}
 }
 
 /* ------------------------------------------------------------------ cálculo */
@@ -464,7 +476,7 @@ function render(){
   const root=$('cashRoot');if(!root)return;
   if(!isAdmin()){root.innerHTML='';return}
   if(!S.date)S.date=todayOp();
-  if(!window.CashCalc||!window.CashCharts){root.innerHTML='<div class="cc-card"><p class="cc-err">No se cargó el módulo de control de efectivo.</p></div>';return}
+  if(!window.CashCalc||!window.CashCharts||partsError){root.innerHTML='<div class="cc-card"><p class="cc-err">No se cargó el módulo de control de efectivo. Recarga la página.</p></div>';return}
   if(S.status==='unavailable'||S.status==='error'||S.status==='idle'||!S.data){
     root.innerHTML=`<div class="cc-root">${head(null)}<div class="cc-card">${S.loading||S.status==='idle'?'<div class="cc-empty">Cargando…</div>':`<p class="cc-err">${esc(S.message)}</p>${S.status==='error'?'<button class="cc-btn" data-cc="reload">Reintentar</button>':''}`}</div></div>`;
     return;
@@ -508,414 +520,8 @@ function render(){
   if(bar&&on&&bar.scrollWidth>bar.clientWidth){const l=on.offsetLeft-bar.offsetLeft;if(l<bar.scrollLeft||l+on.offsetWidth>bar.scrollLeft+bar.clientWidth)bar.scrollLeft=Math.max(0,l-24)}
 }
 
-/* ------------------------------------------------------------------ Aramco */
-/* Pestaña Aramco (isla): lo que dice el resumen de estación de Aramco del mes y si su «efectivo depositado» calza
-   con lo que certificó Brink's en los archivos importados aquí. Aramco cuenta por día calendario, no por jornada;
-   por eso no se mezcla con la conciliación por trabajadora. Un día sin venta consignada aún no está cerrado por
-   Aramco y no se cuenta. */
-function aramcoRows(A){
-  // Día sin cerrar: si el archivo traía la venta en efectivo de la estación (resumen con detalle por medio de pago),
-  // su deuda es preliminar; si no (resumen simple), no hay cómo calcularla.
-  return A.days.map(r=>{const open=+r.venta_consignada===0,pre=open&&+r.venta_efectivo>0,dep=+r.efectivo_depositado,bk=A.brinks[r.day]||0;
-    const check=!A.lastBrinks||r.day>A.lastBrinks||r.day<A.firstBrinks?'sin_brinks':bk===dep?'calza':'no_calza';
-    return {day:r.day,open,pre,venta:pre||!open?+r.venta_efectivo:0,dep,pago:+r.pago_itam,manual:+r.ingresos_manuales,deuda:pre||!open?+r.deuda_efectivo:0,bk,check,local:r.local}});
-}
-function aramcoView(){
-  const A=S.data.aramco,m=monthRange(),mes=`${MONTHS[+m.from.slice(5,7)-1]} ${m.from.slice(0,4)}`;
-  const btn=(cls='')=>`<button class="cc-btn sm ${cls}" data-cc="import" data-kind="aramco">↥ Importar resumen de estación</button>`;
-  if(!A||!A.ok)return card('Aramco',A?.message?`<span class="cc-err">${esc(A.message)}</span>`:'','');
-  const rows=aramcoRows(A);
-  if(!rows.length)return card(`Aramco · ${mes}`,'',`<div class="cc-empty">Sin resumen de estación de Aramco para ${mes}.<br>Descárgalo de iTam («Resumen de estación», .xlsx) e impórtalo: se compara con lo que certificó Brink's.</div>`,'',btn('pri'));
-  const closed=rows.filter(r=>!r.open),open=rows.filter(r=>r.open);
-  const owe=closed.filter(r=>r.deuda>0),fav=closed.filter(r=>r.deuda<0);
-  const sum=(l,k)=>l.reduce((a,r)=>a+r[k],0);
-  const oweT=sum(owe,'deuda'),favT=-sum(fav,'deuda'),net=oweT-favT,pago=sum(rows,'pago');
-  const pre=rows.filter(r=>r.pre),preT=sum(pre,'deuda');
-  const cmp=rows.filter(r=>r.check!=='sin_brinks'),bad=cmp.filter(r=>r.check==='no_calza');
-  const dd=iso=>dmy(iso).slice(0,5);
-  const kp=`<div class="cc-kp">
-    ${kpi('Deuda con Aramco',money(oweT),`${owe.length?`<span class="cc-dl warn">▲ ${owe.length} día(s) sin cubrir: ${owe.slice(0,3).map(r=>dd(r.day)).join(', ')}${owe.length>3?'…':''}</span>`:'<span class="cc-dl up">✓ Ningún día cerrado con deuda</span>'}${pre.length?`<span class="cc-dl">◷ Preliminar ${preT>=0?'+':'−'}${money(Math.abs(preT))} en ${pre.length} día(s) sin cerrar</span>`:''}`,'',oweT?'crit':'')}
-    ${kpi('Depositado de más',money(favT),`<span class="cc-dl">${fav.length} día(s) · neto con Aramco ${net>0?'debes':net<0?'a favor':''} ${money(Math.abs(net))}</span>`)}
-    ${kpi('Pago iTam',money(pago),'<span class="cc-dl">Lo que pagaste para cubrir lo que faltó</span>')}
-    ${kpi('Brink\'s vs Aramco',cmp.length?`${cmp.length-bad.length}/${cmp.length} días`:'—',!cmp.length?'<span class="cc-dl">Importa Brink\'s para comparar</span>':bad.length?`<span class="cc-dl warn">▲ ${bad.length} día(s) no calzan</span>`:'<span class="cc-dl up">✓ Lo depositado calza al peso</span>','',bad.length?'warn':'')}
-  </div>`;
-  const last=A.imps[0];
-  const chart=card(`Lo que dice Aramco · ${mes}`,`Resumen de estación de iTam. Aramco cuenta por día calendario (00:00 a 23:59), no por jornada.${last?` Último archivo: ${esc(last.file_name)}, importado el ${new Date(last.created_at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}).replace(/\.$/,'')}.`:''}`,
-    G().aramco(rows),'',btn());
-  const ck=rows.map(r=>{const d=r.bk-r.dep;
-    const st=r.check==='calza'?'<span class="cc-st good">✓ Calza</span>':r.check==='no_calza'?`<span class="cc-st warn" data-tip="${d>0?'Brink\'s':'Aramco'} tiene ${money(Math.abs(d))} más">! ${d>0?'Brink\'s':'Aramco'} +${money(Math.abs(d))}</span>`:'<span class="cc-st none">Sin Brink\'s</span>';
-    return `<tr><td>${dd(r.day)}</td><td class="n">${money(r.dep)}</td><td class="n">${r.check==='sin_brinks'?'—':money(r.bk)}</td><td>${st}</td></tr>`}).join('');
-  const notes=[
-    pre.length?`◷ ${pre.map(r=>dd(r.day)).join(', ')}: Aramco todavía no carga la venta consignada. La deuda de ${pre.length===1?'ese día':'esos días'} es preliminar (según la venta en efectivo de la estación) y no se suma hasta que cierre${pre.length===1?'':'n'}; importa el resumen del día siguiente para actualizarla.`:'',
-    open.length>pre.length?`◷ ${open.filter(r=>!r.pre).map(r=>dd(r.day)).join(', ')}: Aramco todavía no carga la venta consignada y este resumen no trae la venta del día: no se cuenta en la deuda. El resumen con detalle por medio de pago sí la trae.`:'',
-    bad.length?'! Un día que no calza puede ser un depósito que Brink\'s informó después, una transacción anulada aquí o un archivo de Brink\'s que falta. Revísalo en la pestaña Depósitos Brink\'s.':'',
-    cmp.length<rows.length?'«Sin Brink\'s»: no hay depósitos Brink\'s importados de ese día. Importa el historial de Brink\'s que lo cubra para compararlo.':'',
-    rows.some(r=>r.manual)?`Ingresos manuales en el mes: ${money(sum(rows,'manual'))}.`:''
-  ].filter(Boolean);
-  const check=card('¿Calza con Brink\'s?','«Efectivo depositado» de Aramco contra lo que certificó Brink\'s ese día calendario (archivos importados aquí).',
-    `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Día</th><th class="n">Aramco</th><th class="n">Brink's</th><th></th></tr></thead><tbody>${ck}</tbody></table></div>${notes.length?`<div class="cc-note">${notes.join('<br>')}</div>`:''}`);
-  return `${kp}${chart}${check}${crossCard(A)}${pagoCard(A)}`;
-}
-
-/* ------------------------------------------------------------------ banco, Klap y Pago iTam: carga */
-/* Depósitos en el banco (todos: la custodia de tienda los necesita), liquidación Klap del mes (por código MC, la fila
-   del archivo vigente más reciente) y explicaciones del Pago iTam del mes. Si el servidor todavía no tiene estas
-   tablas, cada bloque lo dice y el resto sigue funcionando. */
+// Aviso de las secciones cuya tabla todavía no existe en el servidor: ese bloque lo dice y el resto sigue funcionando.
 const NOT_YET='Esta parte todavía no está habilitada en el servidor.';
-async function loadBank(){
-  const db=client(),company=companyId();
-  try{
-    const [deposits,links]=await Promise.all([
-      q(db.from('cash_bank_deposits').select('*').eq('company_id',company).order('deposited_on',{ascending:false}).limit(2000)),
-      q(db.from('cash_bank_links').select('*').eq('company_id',company).is('voided_at',null).limit(10000))]);
-    return {ok:true,deposits,links};
-  }catch(e){return {ok:false,deposits:[],links:[],message:e.code==='unavailable'?NOT_YET:e.message}}
-}
-async function loadKlap(m){
-  const db=client(),company=companyId();
-  try{
-    const imps=await q(db.from('cash_imports').select('id, created_at, file_name, period_from, period_to').eq('company_id',company).eq('kind','klap')
-      .is('voided_at',null).order('created_at',{ascending:false}).limit(200));
-    const rank=Object.fromEntries(imps.map((i,k)=>[i.id,k])),ids=imps.filter(i=>i.period_from<=m.to&&i.period_to>=m.from).map(i=>i.id);
-    let rows=[];
-    for(let i=0;i<ids.length;i+=50)rows=rows.concat(await q(db.from('cash_klap_tx').select('code, import_id, sale_date, payment_date, liquidation_date, tx_type, brand, total, commission, paid')
-      .eq('company_id',company).in('import_id',ids.slice(i,i+50)).gte('sale_date',m.from).lte('sale_date',m.to).limit(20000)));
-    const byCode={};
-    rows.forEach(r=>{const cur=byCode[r.code];if(!cur||rank[r.import_id]<rank[cur.import_id])byCode[r.code]=r});
-    return {ok:true,imps,txs:Object.values(byCode),last:imps.map(i=>i.period_to).filter(Boolean).sort().pop()||null};
-  }catch(e){return {ok:false,imps:[],txs:[],message:e.code==='unavailable'?NOT_YET:e.message}}
-}
-async function loadPago(m){
-  try{return {ok:true,items:await q(client().from('cash_pago_itam_items').select('*').eq('company_id',companyId()).gte('aramco_day',m.from).lte('aramco_day',m.to).order('created_at'))}}
-  catch(e){return {ok:false,items:[],message:e.code==='unavailable'?NOT_YET:e.message}}
-}
-
-/* ------------------------------------------------------------------ medios de pago de iTam */
-// iTam trae una línea por trabajadora y medio de pago. Tarjetas: todo lo que pasa por el POS de tarjetas (Klap).
-const isCardMethod=m=>/klap|visa|maestro|master|electron|d[eé]bito|cr[eé]dito|redcompra|amex|american|diners|magna|prepago|tarjeta/i.test(String(m||''));
-const isAppMethod=m=>/aramco\s*app|app\s*aramco/i.test(String(m||''));
-// Suma por jornada de un área: efectivo, tarjetas y APP Aramco. Sin persona identificada cuenta como isla.
-function itamByDay(area){
-  const out={},days=new Set(S.data.itamImps.map(i=>i.operational_date));
-  S.data.lines.forEach(l=>{
-    if(areaOf(l.employee_id)!==area)return;
-    const o=out[l.operational_date]||(out[l.operational_date]={cash:0,card:0,app:0});
-    o.cash+=+l.cash||0;
-    if(isCardMethod(l.method))o.card+=+l.sales||0;
-    else if(isAppMethod(l.method))o.app+=+l.sales||0;
-  });
-  return {has:d=>days.has(d),get:d=>out[d]||{cash:0,card:0,app:0}};
-}
-/* Filas por día con subtotal por semana (lunes a domingo) y total del mes. Solo suma los días que tienen los dos
-   lados (a y b): un día sin uno de los dos no es diferencia. rows: [{day, a, b, ok}] */
-function weekTable(rows,{aLabel,bLabel,empty}){
-  if(!rows.length)return `<div class="cc-empty">${empty}</div>`;
-  const dd=iso=>dmy(iso).slice(0,5),monday=iso=>{const n=C().dayNum(iso);return C().isoOf(n-(new Date(n*864e5).getUTCDay()+6)%7)};
-  const chip=(a,b)=>{const d=b-a;return d===0?'<span class="cc-st good">✓ Igual</span>':`<span class="cc-st ${Math.abs(d)>Math.max(1000,Math.abs(a)*0.005)?'warn':'none'}">${d>0?'+':'−'}${money(Math.abs(d))}</span>`};
-  const tot=l=>{const k=l.filter(r=>r.ok);return {n:k.length,a:k.reduce((s,r)=>s+r.a,0),b:k.reduce((s,r)=>s+r.b,0)}};
-  let html='',week=null,acc=[];
-  const flush=()=>{if(!acc.length)return;const t=tot(acc);
-    html+=`<tr class="cc-wkr"><td>Semana ${dd(week)}${t.n<acc.length?`<small>${t.n} de ${acc.length} día(s) comparados</small>`:''}</td><td class="n">${t.n?money(t.a):'—'}</td><td class="n">${t.n?money(t.b):'—'}</td><td>${t.n?chip(t.a,t.b):''}</td></tr>`;acc=[]};
-  rows.forEach(r=>{const w=monday(r.day);if(week&&w!==week)flush();week=w;acc.push(r);
-    html+=`<tr><td>${dd(r.day)}</td><td class="n">${r.aMissing?'—':money(r.a)}</td><td class="n">${r.bMissing?'—':money(r.b)}</td><td>${r.ok?chip(r.a,r.b):`<span class="cc-st none">${esc(r.why)}</span>`}</td></tr>`});
-  flush();
-  const t=tot(rows);
-  html+=`<tr class="cc-mtr"><td>Mes${t.n<rows.length?`<small>${t.n} de ${rows.length} día(s) comparados</small>`:''}</td><td class="n">${money(t.a)}</td><td class="n">${money(t.b)}</td><td>${t.n?chip(t.a,t.b):''}</td></tr>`;
-  return `<div class="cc-tw"><table class="cc-t cc-ark cc-wt"><thead><tr><th>Día</th><th class="n">${aLabel}</th><th class="n">${bLabel}</th><th>Diferencia</th></tr></thead><tbody>${html}</tbody></table></div>`;
-}
-
-/* ------------------------------------------------------------------ cruce Aramco ↔ iTam (isla) */
-const CROSS={efectivo:['Efectivo','venta en efectivo'],tarjetas:['Tarjetas (Klap)','venta con tarjeta (Klap)'],app:['APP Aramco','venta con APP Aramco']};
-function crossCard(A){
-  const det=A.days.filter(r=>r.venta_efectivo_pos!=null);
-  const body=()=>{
-    if(!det.length)return '<div class="cc-empty">El cruce necesita el resumen de estación con detalle por medio de pago (el que se actualiza a diario). El resumen simple no trae la venta de la estación por medio de pago.</div>';
-    const it=itamByDay('isla'),k=S.cross;
-    const rows=det.map(r=>{
-      const md=r.medios||{},a=k==='efectivo'?+r.venta_efectivo_pos:k==='tarjetas'?+(md.klap?.venta||0):+(md['app-aramco']?.venta||0);
-      const has=it.has(r.day),v=it.get(r.day),b=k==='efectivo'?v.cash:k==='tarjetas'?v.card:v.app;
-      return {day:r.day,a,b,ok:has,bMissing:!has,why:'Falta iTam'}});
-    return weekTable(rows,{aLabel:'Aramco',bLabel:'iTam isla',empty:''});
-  };
-  const seg=`<div class="cc-seg sm" role="group" aria-label="Medio de pago">${Object.entries(CROSS).map(([k,[l]])=>`<button type="button" class="${S.cross===k?'on':''}" aria-pressed="${S.cross===k}" data-cc="cross" data-k="${k}">${l}</button>`).join('')}</div>`;
-  return card('Aramco contra iTam (isla)',`Lo que Aramco registró como ${CROSS[S.cross][1]} contra lo que dice el reporte iTam de la isla, por día, con la suma de cada semana y del mes. Aramco cuenta por día calendario y la estación por jornada (el turno A se registra en la fecha en que termina): una diferencia que se compensa con el día vecino no es plata perdida; mira la suma de la semana.`,
-    body()+'<p class="cc-mini">iTam isla: líneas de personas que no son de tienda (sin identificar cuenta como isla). «Falta iTam»: no hay reporte iTam importado de esa jornada.</p>','',seg);
-}
-
-/* ------------------------------------------------------------------ Pago iTam: qué lo explica */
-const PAGO_KIND={faltante:'Faltante de una trabajadora',custodia:'Sobre en custodia (aún sin depositar)',aramco:'Diferencia de Aramco',otro:'Otro'};
-const pagoItems=day=>(S.data.pago?.items||[]).filter(i=>i.aramco_day===day&&!i.voided_at);
-function pagoCard(A){
-  if(!S.data.pago?.ok)return card('¿Qué cubrió el Pago iTam?','',`<div class="cc-empty">${esc(S.data.pago?.message||NOT_YET)}</div>`);
-  const rows=A.days.filter(r=>+r.pago_itam>0);
-  if(!rows.length)return card('¿Qué cubrió el Pago iTam?','','<div class="cc-empty">Sin Pago iTam en el mes.</div>');
-  const dd=iso=>dmy(iso).slice(0,5);
-  let tp=0,te=0;
-  const tr=rows.map(r=>{const p=+r.pago_itam,e=pagoItems(r.day).reduce((s,i)=>s+ +i.amount,0),left=p-e;tp+=p;te+=Math.min(e,p);
-    return `<tr><td>${dd(r.day)}</td><td class="n">${money(p)}</td><td class="n">${e?money(e):'—'}</td><td>${left>0?`<span class="cc-st warn">Sin explicar ${money(left)}</span>`:left<0?`<span class="cc-st warn">Explicado de más ${money(-left)}</span>`:'<span class="cc-st good">✓ Explicado</span>'}</td>
-      <td class="r"><button class="cc-lnk" data-cc="pago" data-day="${r.day}">${e?'Ver':'Explicar'}</button></td></tr>`}).join('');
-  return card('¿Qué cubrió el Pago iTam?','Cada pago se explica con su respaldo: el faltante de una trabajadora según la conciliación, un sobre que seguía en custodia, una diferencia de Aramco u otra causa escrita. Lo que no tiene respaldo queda «sin explicar»: no se le carga a nadie.',
-    `<div class="cc-wk"><div><small>Pago iTam del mes</small><b>${money(tp)}</b></div><div><small>Explicado</small><b>${money(te)}</b></div><div><small>Sin explicar</small><b>${money(tp-te)}</b></div></div>
-    <div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Día</th><th class="n">Pago iTam</th><th class="n">Explicado</th><th></th><th></th></tr></thead><tbody>${tr}</tbody></table></div>`);
-}
-function openPago(day){
-  const A=S.data.aramco,r=A?.days?.find(x=>x.day===day);if(!r)return;
-  const items=pagoItems(day),p=+r.pago_itam,e=items.reduce((s,i)=>s+ +i.amount,0),left=Math.max(0,p-e);
-  // sugerencias: solo para elegir; cada una se confirma a mano
-  const res=withArea('isla',()=>C().reconcile(calcInput({from:day,to:day})));
-  const st=C().dayState(storedDay(day),res.status),final=st==='cerrada'||st==='cuadrada';
-  const falt=res.rows.filter(x=>x.difference>0).sort((a,b)=>b.difference-a.difference);
-  const hasItam=S.data.itamImps.some(i=>i.operational_date===day);
-  const cust=envelopesInCustody('isla').filter(x=>(x.receivedDate||x.date)<=day),custT=cust.reduce((s,x)=>s+x.remaining,0);
-  const dif=+(r.diferencia_consignada||0);
-  const use=(kind,amt,emp='',label)=>`<button class="cc-lnk" data-cc="pi-use" data-kind="${kind}" data-amt="${Math.min(amt,left||amt)}" data-emp="${esc(emp)}">${label||'Usar'}</button>`;
-  const sug=[
-    !hasItam?`<div class="cc-li"><span>Faltantes de la jornada ${dmy(day)}</span><em>Sin reporte iTam de esa jornada: no hay conciliación para sugerir.</em></div>`
-      :falt.length?falt.map(x=>`<div class="cc-li"><span>Faltante de ${esc(nameOf(x.employeeId))} · jornada ${dmy(day)}${final?'':' (preliminar: la jornada no está cerrada)'}</span><b>${money(x.difference)}</b>${x.employeeId?use('faltante',x.difference,x.employeeId):''}</div>`).join('')
-      :`<div class="cc-li"><span>Faltantes de la jornada ${dmy(day)}</span><em>La conciliación no muestra faltantes${final?'':' (jornada sin cerrar)'}.</em></div>`,
-    custT?`<div class="cc-li"><span>Sobres de isla en custodia recibidos hasta ese día (${cust.length})</span><b>${money(custT)}</b>${use('custodia',custT)}</div>`:'',
-    dif>0?`<div class="cc-li"><span>Diferencia consignada de Aramco ese día</span><b>${money(dif)}</b>${use('aramco',dif)}</div>`:''
-  ].filter(Boolean).join('');
-  layer(`<h3>Pago iTam del ${dmy(day)} · ${money(p)}</h3>
-    <p>Explicado ${money(e)}${p-e>0?` · <b>sin explicar ${money(p-e)}</b>`:''}. Registrar aquí no descuenta nada a nadie ni crea ajustes: solo documenta qué cubrió el pago.</p>
-    ${items.length?`<h4>Registrado</h4>${items.map(i=>`<div class="cc-li"><span>${esc(PAGO_KIND[i.kind])}${i.employee_id?` · ${esc(nameOf(i.employee_id))}`:''}${i.operational_date?` · jornada ${dmy(i.operational_date)}`:''}${i.note?` · ${esc(i.note)}`:''}</span><b>${money(i.amount)}</b><button class="cc-lnk dim" data-cc="pi-void" data-id="${i.id}">Anular</button></div>`).join('')}`:''}
-    <h4>Posibles causas</h4>${sug||'<div class="cc-mini">No hay sugerencias para ese día.</div>'}
-    <p class="cc-mini">Las sugerencias salen de la conciliación y de la custodia; revisa el respaldo antes de usarlas.</p>
-    <h4>Registrar una explicación</h4>
-    <div class="cc-fg"><label class="cc-f">Causa<select id="ccPiKind" class="cc-in">${Object.entries(PAGO_KIND).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>
-      <label class="cc-f" id="ccPiEmpW">Trabajadora<select id="ccEmp" class="cc-in">${empOptions('')}</select></label>
-      <label class="cc-f">Jornada<input id="ccDate" type="date" class="cc-in" value="${day}"></label>
-      <label class="cc-f">Monto<input id="ccAmt" class="cc-in" inputmode="numeric" value="${left||''}"></label></div>
-    <label class="cc-f">Nota (obligatoria en «Otro»)<input id="ccNotes" class="cc-in" maxlength="500"></label>
-    <input type="hidden" id="ccId" value="${day}">${foot('pi-ok','Registrar')}`,'wide');
-  piToggle();
-}
-function piToggle(){const w=$('ccPiEmpW');if(w)w.style.display=val('ccPiKind')==='faltante'?'':'none'}
-function piUse(el){
-  $('ccPiKind').value=el.dataset.kind;piToggle();
-  if(el.dataset.emp)$('ccEmp').value=el.dataset.emp;
-  $('ccAmt').value=el.dataset.amt;$('ccAmt').focus();
-}
-async function savePago(){
-  const day=val('ccId'),kind=val('ccPiKind'),amt=num('ccAmt');
-  if(!(amt>0))return err('El monto debe ser mayor que cero.');
-  if(kind==='faltante'&&!val('ccEmp'))return err('Elige a la trabajadora del faltante.');
-  if(kind==='otro'&&val('ccNotes').length<5)return err('Escribe qué explica este monto.');
-  if(S.busy)return;S.busy=true;err('');
-  try{await rpc('cash_pago_itam_explain',{p_company_id:companyId(),p_item:{aramco_day:day,kind,employee_id:kind==='faltante'?val('ccEmp'):null,operational_date:val('ccDate')||null,amount:amt,note:val('ccNotes')||null}});
-    toast('Explicación registrada.');await load();openPago(day)}
-  catch(e){err(e.message)}
-  finally{S.busy=false}
-}
-async function voidPago(id){
-  const it=(S.data.pago?.items||[]).find(i=>i.id===id);if(!it)return;
-  const reason=window.prompt('¿Por qué se anula esta explicación?')||'';
-  if(reason.trim().length<5){err('Escribe el motivo (al menos 5 letras).');return}
-  try{await rpc('cash_pago_itam_explain_void',{p_company_id:companyId(),p_id:id,p_reason:reason.trim()});await load();openPago(it.aramco_day)}
-  catch(e){err(e.message)}
-}
-
-/* ------------------------------------------------------------------ banco (tienda) */
-const RECEIPT_BUCKET='shiftcontrol-cash-receipts';
-const bankLinksOf=depId=>(S.data.bank?.links||[]).filter(l=>l.deposit_id===depId);
-const bankedOf=envId=>(S.data.bank?.links||[]).filter(l=>l.envelope_id===envId).reduce((s,l)=>s+ +l.amount,0);
-function bankView(){
-  const B=S.data.bank,m=monthRange(),mes=`${MONTHS[+m.from.slice(5,7)-1]} ${m.from.slice(0,4)}`;
-  if(!B?.ok)return card('Depósitos en el banco','',`<div class="cc-empty">${esc(B?.message||NOT_YET)}</div>`);
-  const inM=d=>d.deposited_on>=m.from&&d.deposited_on<=m.to;
-  const deps=B.deposits.filter(inM),live=deps.filter(d=>!d.voided_at);
-  const envSum=d=>bankLinksOf(d.id).reduce((s,l)=>s+ +l.amount,0);
-  const odd=live.filter(d=>envSum(d)!==+d.amount);
-  const inCust=envelopesInCustody('tienda'),custT=inCust.reduce((s,e)=>s+e.remaining,0);
-  const OLD=3,old=inCust.filter(e=>C().dayNum(todayOp())-C().dayNum(e.receivedDate||e.date)>OLD);
-  const kp=`<div class="cc-kp">
-    ${kpi('Depositado en el banco',money(live.reduce((s,d)=>s+ +d.amount,0)),`<span class="cc-dl">${live.length} depósito(s) en ${mes}</span>`)}
-    ${kpi('Sobres de tienda por depositar',money(custT),old.length?`<span class="cc-dl warn">! ${old.length} con más de ${OLD} días</span>`:`<span class="cc-dl">${inCust.length} sobre(s) en el buzón</span>`,'',old.length?'warn':'')}
-    ${kpi('Depósitos que no calzan',`${odd.length}`,odd.length?'<span class="cc-dl warn">El monto no es la suma de sus sobres</span>':'<span class="cc-dl up">✓ Cada depósito calza con sus sobres</span>','',odd.length?'warn':'')}
-  </div>`;
-  const rows=deps.map(d=>{const ls=bankLinksOf(d.id),s=envSum(d),diff=+d.amount-s;
-    const folios=ls.map(l=>S.data.envelopes.find(e=>e.id===l.envelope_id)?.folio).filter(Boolean);
-    const chip=d.voided_at?`<small>Anulado: ${esc(d.void_reason||'')}</small>`:!ls.length?'<span class="cc-st warn">Sin sobres</span>':diff===0?'<span class="cc-st good">✓ Calza</span>':`<span class="cc-st warn">${diff>0?'Depósito':'Sobres'} +${money(Math.abs(diff))}</span>`;
-    return `<tr class="${d.voided_at?'void':''}"><td>${dmy(d.deposited_on)}<small>${esc([d.bank,d.reference].filter(Boolean).join(' · '))}</small></td><td class="n"><b>${money(d.amount)}</b></td>
-      <td>${folios.length?esc(folios.slice(0,3).join(', '))+(folios.length>3?` y ${folios.length-3} más`:''):'—'}<small>${ls.length?money(s):''}</small></td><td>${chip}</td>
-      <td class="r">${d.photo_path?`<button class="cc-lnk" data-cc="receipt" data-id="${d.id}">Comprobante</button> `:''}${d.voided_at?'':`<button class="cc-lnk dim" data-cc="voidbank" data-id="${d.id}">Anular</button>`}</td></tr>`}).join('');
-  const list=card(`Depósitos en el banco · ${mes}`,'Cada depósito lleva los sobres de tienda que fueron en él y su comprobante. Si el monto no es la suma de los sobres, se marca para revisar.',
-    deps.length?`<div class="cc-tw"><table class="cc-t"><thead><tr><th>Fecha</th><th class="n">Monto</th><th>Sobres</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="cc-empty">Sin depósitos en el banco en ${mes}.</div>`,
-    '','<button class="cc-btn sm pri" data-cc="bank">＋ Depósito en el banco</button>');
-  const pend=inCust.length?card('Sobres de tienda en el buzón','Lo que falta depositar, del más antiguo al más nuevo.',
-    `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Folio</th><th>Recibido</th><th class="n">Queda</th></tr></thead><tbody>${inCust.slice().sort((a,b)=>(a.receivedDate||a.date)<(b.receivedDate||b.date)?-1:1).map(e=>{const age=C().dayNum(todayOp())-C().dayNum(e.receivedDate||e.date);
-      return `<tr><td><b>${esc(e.folio)}</b><small>${esc(nameOf(e.employeeId))}</small></td><td>${dmy(e.receivedDate||e.date)}${age>OLD?` <span class="cc-st warn">${age} días</span>`:''}</td><td class="n">${money(e.remaining)}</td></tr>`}).join('')}</tbody></table></div>`):'';
-  return `${kp}${list}${pend?`<div class="cc-g2">${pend}${klapCard()}</div>`:klapCard()}`;
-}
-function openBank(){
-  const B=S.data.bank;if(!B?.ok){toast(B?.message||NOT_YET);return}
-  const lastBank=B.deposits.find(d=>d.bank)?.bank||'';
-  layer(`<h3>Depósito en el banco</h3><p>Registra el depósito de la plata de los sobres de tienda, con su comprobante. Marca los sobres que fueron en él: así salen de la custodia y no se pueden usar dos veces.</p>
-    <div class="cc-fg"><label class="cc-f">Fecha del depósito<input id="ccDate" type="date" class="cc-in" value="${todayOp()}"></label>
-      <label class="cc-f">Monto depositado<input id="ccAmt" class="cc-in" inputmode="numeric" autocomplete="off"></label>
-      <label class="cc-f">Banco<input id="ccBank" class="cc-in" maxlength="60" value="${esc(lastBank)}"></label>
-      <label class="cc-f">N° de comprobante<input id="ccRef" class="cc-in" maxlength="60" autocomplete="off"></label></div>
-    <label class="cc-drop sm"><input type="file" id="ccReceipt" accept="image/*,application/pdf"><b>Foto o PDF del comprobante</b><span id="ccReceiptName">Opcional, pero recomendado. Las fotos se achican antes de subirlas.</span></label>
-    <h4>Sobres de tienda en este depósito</h4><div id="ccBankEnvs"></div>
-    <div id="ccBankSum" class="cc-note"></div>
-    <label class="cc-f">Observaciones<input id="ccNotes" class="cc-in" maxlength="500"></label>
-    ${foot('bank-ok','Registrar depósito')}`,'wide');
-  bankEnvs();
-}
-function bankEnvs(){
-  const box=$('ccBankEnvs');if(!box)return;
-  const date=val('ccDate')||todayOp(),keep=new Map([...box.querySelectorAll('.cc-pk')].map(r=>[r.dataset.id,{on:r.querySelector('input[type=checkbox]').checked,amt:r.querySelector('input[inputmode]').value}]));
-  const envs=envelopesInCustody('tienda').filter(e=>e.date<=date).sort((a,b)=>(a.receivedDate||a.date)<(b.receivedDate||b.date)?-1:1);
-  box.innerHTML=envs.length?`<div class="cc-pks">${envs.map(e=>{const k=keep.get(e.id);return `<label class="cc-pk" data-id="${e.id}" data-left="${e.remaining}"><input type="checkbox" ${k?.on?'checked':''}>
-      <span><b>${esc(e.folio)}</b><small>${esc(nameOf(e.employeeId))} · jornada ${dmy(e.date)}</small></span>
-      <input class="cc-in sm" inputmode="numeric" value="${k?k.amt:e.remaining}" aria-label="Monto del sobre ${esc(e.folio)}"></label>`}).join('')}</div>`
-    :'<div class="cc-mini">No hay sobres de tienda en custodia de jornadas hasta esa fecha. Puedes registrar el depósito igual y anotar de qué es.</div>';
-  bankSum();
-}
-function bankPicked(){
-  return [...document.querySelectorAll('#ccBankEnvs .cc-pk')].filter(r=>r.querySelector('input[type=checkbox]').checked)
-    .map(r=>({envelope_id:r.dataset.id,left:+r.dataset.left,amount:Number(String(r.querySelector('input[inputmode]').value).replace(/[.$\s]/g,''))}));
-}
-function bankSum(){
-  const box=$('ccBankSum');if(!box)return;
-  const p=bankPicked(),s=p.reduce((a,x)=>a+(x.amount||0),0),amt=num('ccAmt');
-  if(!p.length){box.className='cc-note';box.textContent=amt?'Sin sobres marcados: el depósito quedará «sin sobres» para revisar.':'Marca los sobres que fueron en el depósito.';return}
-  const d=amt==null?null:amt-s;
-  box.className=`cc-note ${d===0?'good':'warn'}`;
-  box.textContent=`${p.length} sobre(s) por ${money(s)}.${d==null?'':d===0?' ✓ Calza con el monto depositado.':` No calza: el depósito tiene ${money(Math.abs(d))} ${d>0?'más':'menos'} que los sobres.`}`;
-}
-// Achica una foto a 1600 px por lado como máximo (JPEG); un PDF se sube tal cual.
-async function receiptBlob(file){
-  if(file.type==='application/pdf'){if(file.size>5*1024*1024)throw new Error('El PDF pesa más de 5 MB.');return file}
-  if(!/^image\//.test(file.type))throw new Error('El comprobante debe ser una foto o un PDF.');
-  const url=URL.createObjectURL(file);
-  try{
-    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('No se pudo leer la foto.'));i.src=url});
-    const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');
-    c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    let blob=await new Promise(res=>c.toBlob(res,'image/jpeg',0.82));
-    if(blob&&blob.size>5*1024*1024)blob=await new Promise(res=>c.toBlob(res,'image/jpeg',0.6));
-    if(!blob)throw new Error('No se pudo preparar la foto.');
-    return blob;
-  }finally{URL.revokeObjectURL(url)}
-}
-function saveBank(){
-  const date=val('ccDate'),amt=num('ccAmt'),picked=bankPicked(),file=$('ccReceipt')?.files?.[0]||null;
-  if(!date)return err('Falta la fecha del depósito.');
-  if(!(amt>0))return err('Ingresa el monto depositado.');
-  if(picked.some(x=>!(x.amount>0)))return err('Cada sobre marcado necesita un monto mayor que cero.');
-  const over=picked.find(x=>x.amount>x.left);
-  if(over)return err(`Al sobre ${S.data.envelopes.find(e=>e.id===over.envelope_id)?.folio||''} le quedan ${money(over.left)}.`);
-  run(async()=>{
-    let photo=null;
-    if(file){
-      const blob=await receiptBlob(file),ext=blob.type==='application/pdf'?'pdf':'jpg';
-      const id=typeof window.safeRandomUUID==='function'?window.safeRandomUUID():(crypto.randomUUID?.()||String(Date.now()));
-      photo=`${companyId()}/${date.slice(0,7)}/${id}.${ext}`;
-      const {error}=await client().storage.from(RECEIPT_BUCKET).upload(photo,blob,{contentType:blob.type,cacheControl:'31536000',upsert:false});
-      if(error)throw new Error('No se pudo subir el comprobante. Revisa tu conexión e inténtalo de nuevo.');
-    }
-    const r=await rpc('cash_bank_deposit_create',{p_company_id:companyId(),p_dep:{deposited_on:date,amount:amt,bank:val('ccBank')||null,reference:val('ccRef')||null,
-      photo_path:photo,note:val('ccNotes')||null,links:picked.map(x=>({envelope_id:x.envelope_id,amount:x.amount}))}});
-    if(r.difference)toast(`Depósito registrado. No calza con sus sobres por ${money(Math.abs(r.difference))}.`);
-  },'Depósito registrado.');
-}
-async function openReceipt(id){
-  const d=(S.data.bank?.deposits||[]).find(x=>x.id===id);if(!d?.photo_path)return;
-  try{
-    const r=await client().storage.from(RECEIPT_BUCKET).createSignedUrls([d.photo_path],300);
-    const url=r?.data?.[0]?.signedUrl;if(!url)throw new Error();
-    window.open(url,'_blank','noopener');
-  }catch(_){toast('No se pudo abrir el comprobante.')}
-}
-
-/* ------------------------------------------------------------------ Klap (tienda) */
-// Liquidación Klap de la tienda contra las ventas con tarjeta del reporte iTam de la tienda. Referencial: Klap
-// cuenta por fecha de venta y la tienda por jornada.
-function klapCard(){
-  const K=S.data.klap,m=monthRange(),mes=`${MONTHS[+m.from.slice(5,7)-1]} ${m.from.slice(0,4)}`;
-  const btn=(cls='')=>`<button class="cc-btn sm ${cls}" data-cc="import" data-kind="klap">↥ Importar liquidación Klap</button>`;
-  if(!K?.ok)return card('Klap de la tienda','',`<div class="cc-empty">${esc(K?.message||NOT_YET)}</div>`);
-  if(!K.txs.length)return card(`Klap de la tienda · ${mes}`,'',`<div class="cc-empty">Sin liquidación Klap de la tienda para ${mes}.<br>Descárgala del portal de Klap (.csv) e impórtala: se compara con las ventas con tarjeta de iTam.</div>`,'',btn('pri'));
-  const today=nowLocal().slice(0,10),sum=(l,k)=>l.reduce((s,t)=>s+ +t[k],0);
-  const tot=sum(K.txs,'total'),com=sum(K.txs,'commission'),paid=sum(K.txs,'paid');
-  const later=K.txs.filter(t=>!t.payment_date||t.payment_date>today),laterT=sum(later,'paid');
-  const byDay={};K.txs.forEach(t=>{byDay[t.sale_date]=(byDay[t.sale_date]||0)+ +t.total});
-  const it=itamByDay('tienda');
-  const rows=Object.keys(byDay).sort().map(d=>({day:d,a:byDay[d],b:it.get(d).card,ok:it.has(d),bMissing:!it.has(d),why:'Falta iTam'}));
-  return card(`Klap de la tienda · ${mes}`,`Ventas con tarjeta liquidadas por Klap (por fecha de venta) contra las ventas con tarjeta del reporte iTam de la tienda (por jornada). Lo abonado es lo que Klap informa que paga a la cuenta: confírmalo en la cartola.${K.last?` Liquidación importada hasta el ${dmy(K.last)}.`:''}`,
-    `<div class="cc-wk"><div><small>Ventas Klap</small><b>${money(tot)}</b></div><div><small>Comisión</small><b>${money(com)}</b><small>${tot?`${(com/tot*100).toLocaleString('es-CL',{maximumFractionDigits:2})} %`:''}</small></div><div><small>Abonado</small><b>${money(paid-laterT)}</b></div><div><small>Por abonar</small><b>${money(laterT)}</b><small>${later.length} transacción(es)</small></div></div>
-    ${weekTable(rows,{aLabel:'Klap',bLabel:'iTam tienda',empty:''})}`,'',btn());
-}
-
-/* ------------------------------------------------------------------ resumen de la mañana */
-/* «Para hoy»: lo que conviene mirar al empezar el día, para toda la estación. Se arma al abrir el Control de efectivo
-   (no se envía por correo). «Listo por hoy» lo oculta hasta mañana en este equipo. */
-async function loadMorning(){
-  const db=client(),company=companyId(),today=nowLocal().slice(0,10),ago=n=>C().addDays(today,-n),safe=p=>p.then(v=>v,()=>null);
-  const [itam,brinks,unattr,aramcoImps,klapImps,days,pago]=await Promise.all([
-    safe(q(db.from('cash_imports').select('operational_date').eq('company_id',company).eq('kind','itam').is('voided_at',null).gte('operational_date',ago(10)).order('operational_date',{ascending:false}).limit(30))),
-    safe(q(db.from('cash_brinks_tx').select('started_at').eq('company_id',company).is('voided_at',null).order('started_at',{ascending:false}).limit(1))),
-    safe(q(db.from('cash_brinks_tx').select('amount').eq('company_id',company).eq('kind','sin_atribuir').is('voided_at',null).limit(5000))),
-    safe(q(db.from('cash_imports').select('id, created_at').eq('company_id',company).eq('kind','aramco').is('voided_at',null).order('created_at',{ascending:false}).limit(40))),
-    safe(q(db.from('cash_imports').select('id, period_to').eq('company_id',company).eq('kind','klap').is('voided_at',null).order('created_at',{ascending:false}).limit(40))),
-    safe(q(db.from('cash_days').select('operational_date, status').eq('company_id',company).gte('operational_date',ago(10)))),
-    safe(q(db.from('cash_pago_itam_items').select('aramco_day, amount').eq('company_id',company).is('voided_at',null).gte('aramco_day',ago(31))))]);
-  let ar=null,kl=null;
-  if(aramcoImps?.length){
-    const rank=Object.fromEntries(aramcoImps.map((i,k)=>[i.id,k]));
-    const rows=await safe(q(db.from('cash_aramco_days').select('import_id, day, venta_consignada, venta_efectivo, deuda_efectivo, pago_itam').eq('company_id',company)
-      .in('import_id',aramcoImps.map(i=>i.id)).gte('day',ago(31)).limit(2000)))||[];
-    const by={};rows.forEach(r=>{const c=by[r.day];if(!c||rank[r.import_id]<rank[c.import_id])by[r.day]=r});
-    ar={last:aramcoImps[0].created_at,days:by};
-  }
-  if(klapImps?.length){
-    const pend=await safe(q(db.from('cash_klap_tx').select('code, paid').eq('company_id',company).in('import_id',klapImps.map(i=>i.id)).gt('payment_date',today).limit(5000)));
-    const codes=new Map();(pend||[]).forEach(t=>codes.set(t.code,+t.paid));
-    kl={last:klapImps.map(i=>i.period_to).filter(Boolean).sort().pop()||null,pend:[...codes.values()].reduce((s,v)=>s+v,0),n:codes.size};
-  }
-  return {today,itam,brinks,unattr,ar,kl,days,pago};
-}
-function morning(){
-  const M=S.morning;if(!M)return '';
-  let hidden=false;try{hidden=localStorage.getItem('cc.morning')===M.today}catch(_){}
-  if(hidden)return '';
-  const today=M.today,yest=C().addDays(today,-1),dd=iso=>dmy(iso).slice(0,5),list=[];
-  const go=(label,attrs)=>` <button class="cc-lnk" ${attrs}>${label}</button>`;
-  // Aramco de ayer (día calendario)
-  if(M.ar){
-    const y=M.ar.days[yest];
-    if(y&&+y.venta_consignada===0&&+y.venta_efectivo>0){const d=+y.deuda_efectivo;
-      list.push([d>0?'warn':'info',`Aramco ${dd(yest)}: deuda preliminar ${d>0?`de ${money(d)}`:d<0?`a favor ${money(-d)}`:'en cero'} (el día aún no cierra en Aramco).${go('Ver Aramco','data-cc="tab" data-tab="aramco"')}`])}
-    else if(y&&+y.venta_consignada>0&&+y.deuda_efectivo>0)list.push(['warn',`Aramco ${dd(yest)}: quedó con deuda de ${money(+y.deuda_efectivo)}.${go('Ver Aramco','data-cc="tab" data-tab="aramco"')}`]);
-    if(String(M.ar.last).slice(0,10)<today)list.push(['info',`El último resumen de Aramco se importó el ${dd(String(M.ar.last).slice(0,10))}.${go('Importar el de hoy','data-cc="import" data-kind="aramco"')}`]);
-    const owed=Object.values(M.ar.days).filter(r=>+r.pago_itam>0).map(r=>{const e=(M.pago||[]).filter(i=>i.aramco_day===r.day).reduce((s,i)=>s+ +i.amount,0);return Math.max(0,+r.pago_itam-e)}).reduce((s,v)=>s+v,0);
-    if(owed&&M.pago)list.push(['info',`Pago iTam sin explicar en los últimos 30 días: ${money(owed)}.${go('Explicar','data-cc="tab" data-tab="aramco"')}`]);
-  }else list.push(['info',`Aún no hay resumen de Aramco importado.${go('Importar','data-cc="import" data-kind="aramco"')}`]);
-  // archivos que faltan
-  const lastItam=M.itam?.[0]?.operational_date||null,opY=C().addDays(todayOp(),-1);
-  if(M.itam&&(!lastItam||lastItam<opY))list.push(['warn',`Falta el reporte iTam de la jornada ${dd(opY)}${lastItam?` (el último es del ${dd(lastItam)})`:''}.${go('Importar iTam','data-cc="import" data-kind="itam"')}`]);
-  const lastBk=M.brinks?.[0]?String(M.brinks[0].started_at).slice(0,10):null;
-  if(M.brinks&&(!lastBk||lastBk<yest))list.push(['info',`Brink's está importado hasta el ${lastBk?dd(lastBk):'—'}.${go('Importar Brink\'s','data-cc="import" data-kind="brinks"')}`]);
-  if(M.kl&&M.kl.last&&M.kl.last<C().addDays(today,-2))list.push(['info',`La liquidación Klap de la tienda llega hasta el ${dd(M.kl.last)}.${go('Importar Klap','data-cc="import" data-kind="klap"')}`]);
-  if(M.kl?.pend)list.push(['info',`Klap tiene ${money(M.kl.pend)} por abonar a la cuenta (${M.kl.n} transacción(es)).`]);
-  // pendientes de toda la estación
-  const ua=M.unattr||[];if(ua.length)list.push(['warn',`${ua.length} depósito(s) Brink's sin atribuir por ${money(ua.reduce((s,t)=>s+ +t.amount,0))}.${go('Revisar','data-cc="tab" data-tab="depositos"')}`]);
-  const unc=S.data.envelopes.filter(e=>e.status==='recibido');
-  if(unc.length)list.push(['warn',`${unc.length} sobre(s) sin contar por ${money(unc.reduce((s,e)=>s+ +e.declared,0))}.${go('Ver sobres','data-cc="tab" data-tab="sobres"')}`]);
-  ['isla','tienda'].forEach(a=>{const old=envelopesInCustody(a).filter(e=>C().dayNum(todayOp())-C().dayNum(e.receivedDate||e.date)>3);
-    if(old.length)list.push(['warn',`${old.length} sobre(s) de ${a} con más de 3 días sin depositar por ${money(old.reduce((s,e)=>s+e.remaining,0))}.`])});
-  const pt=pendingTransfers();if(pt.length)list.push(['warn',`${pt.length} depósito(s) de custodia sin sobres enlazados.${go('Enlazar','data-cc="links"')}`]);
-  if(M.itam&&M.days){const closed=new Set(M.days.filter(d=>d.status==='cerrada').map(d=>d.operational_date));
-    const open=[...new Set(M.itam.map(i=>i.operational_date))].filter(d=>d<todayOp()&&d>=C().addDays(todayOp(),-7)&&!closed.has(d)).sort();
-    if(open.length)list.push(['info',`Jornadas con iTam sin cerrar: ${open.map(dd).join(', ')}.`])}
-  const icon={warn:'!',crit:'▲',info:'i'};
-  list.sort((a,b)=>(a[0]==='warn'?0:1)-(b[0]==='warn'?0:1));
-  const date=new Date(today+'T12:00:00Z').toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
-  return `<section class="cc-morn" aria-label="Para hoy"><div class="cc-mh"><b>Para hoy</b><span>${esc(date)} · toda la estación</span><button class="cc-lnk" data-cc="morning-done">Listo por hoy</button></div>
-    ${list.length?list.map(([t,m])=>`<div class="cc-al ${t}"><span>${icon[t]}</span><p>${m}</p></div>`).join(''):'<div class="cc-al info"><span>✓</span><p>Nada pendiente: archivos al día y sin depósitos ni sobres por revisar.</p></div>'}</section>`;
-}
 
 /* ------------------------------------------------------------------ capas (modales) */
 function layer(html,cls=''){
@@ -925,14 +531,14 @@ function layer(html,cls=''){
   document.body.appendChild(el);
   setTimeout(()=>el.querySelector('input:not([type=hidden]):not([type=file]),select,textarea,button.pri')?.focus(),30);
 }
-function closeLayer(){$('ccLayer')?.remove();S.imp=null;S.layer=null}
+function closeLayer(){$('ccLayer')?.remove();S.imp=null;S.layer=null;S.back=null}
 const err=t=>{const e=$('ccErr');if(e)e.textContent=t||''};
 const foot=(ok,label='Guardar',extra='')=>`<div class="cc-err" id="ccErr"></div><div class="cc-mf">${extra}<button class="cc-btn" data-cc="cancel">Cancelar</button><button class="cc-btn pri" data-cc="${ok}" id="ccOk">${label}</button></div>`;
 const empOptions=(sel,{blank='— Elegir —'}={})=>`<option value="">${blank}</option>${activeEmployees().map(e=>`<option value="${esc(e.id)}" ${sel===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}`;
 async function run(fn,okText){
   if(S.busy)return;S.busy=true;const b=$('ccOk');if(b)b.disabled=true;err('');
-  try{await fn();closeLayer();if(okText)toast(okText);await load()}
-  catch(e){err(e.message)}
+  try{await fn();closeLayer();if(okText)toast(okText);await load();return true}
+  catch(e){err(e.message);return false}
   finally{S.busy=false;const b2=$('ccOk');if(b2)b2.disabled=false}
 }
 const val=id=>($(id)?.value??'').trim();
@@ -998,9 +604,13 @@ function saveCount(){
   const c=num('ccCount');if(c==null||!(c>=0))return err('Ingresa el monto contado.');
   run(()=>rpc('cash_envelope_verify',{p_company_id:companyId(),p_id:val('ccId'),p_counted:c,p_note:val('ccNotes')||null}),'Conteo guardado.');
 }
-function openReason(title,text,action,id,label='Anular'){
+/* back: ventana a la que se vuelve al cancelar o después de guardar (por ejemplo, la del Pago iTam). */
+function openReason(title,text,action,id,label='Anular',back=null){
   layer(`<h3>${title}</h3><p>${text}</p><label class="cc-f">Motivo<textarea id="ccNotes" class="cc-in" rows="2" maxlength="300"></textarea></label><input type="hidden" id="ccId" value="${esc(id)}">${foot(action,label)}`);
+  S.back=back;
 }
+// Guarda con motivo y, si salió bien, vuelve a la ventana anterior.
+function runBack(fn,okText){const back=S.back;return run(fn,okText).then(ok=>{if(ok&&back)back()})}
 
 /* atribución y enlaces de custodia */
 // Depósitos guardados en una jornada/turno que empieza después de su hora (asignaciones antiguas a corregir).
@@ -1152,10 +762,13 @@ async function saveAdj(){
   catch(e){err(e.message)}
 }
 async function decideAdj(adjId,emp,status){
-  let note=null;
-  if(status==='rechazado'){note=window.prompt('¿Por qué se rechaza el ajuste?')||'';if(note.trim().length<5){err('Escribe por qué se rechaza.');return}}
-  try{await rpc('cash_adjustment_decide',{p_company_id:companyId(),p_id:adjId,p_status:status,p_note:note});await load();openWorker(emp)}
+  if(status==='rechazado')return openReason('Rechazar ajuste','El ajuste no cuenta y queda registrado con el motivo del rechazo.','adj-reject-ok',adjId,'Rechazar',()=>openWorker(emp));
+  try{await rpc('cash_adjustment_decide',{p_company_id:companyId(),p_id:adjId,p_status:status,p_note:null});await load();openWorker(emp)}
   catch(e){err(e.message)}
+}
+function saveRejectAdj(){
+  if(val('ccNotes').length<5)return err('Escribe por qué se rechaza.');
+  runBack(()=>rpc('cash_adjustment_decide',{p_company_id:companyId(),p_id:val('ccId'),p_status:'rechazado',p_note:val('ccNotes')}),'Ajuste rechazado.');
 }
 
 /* jornadas */
@@ -1182,209 +795,6 @@ async function dayAction(action){
   catch(e){toast(e.message)}
 }
 
-/* ------------------------------------------------------------------ importación */
-let libPromise=null;
-function loadLib(){
-  if(window.XLSX)return Promise.resolve(window.XLSX);
-  if(!libPromise)libPromise=new Promise((res,rej)=>{const s=document.createElement('script');s.src=SHEETJS_URL;s.onload=()=>res(window.XLSX);
-    s.onerror=()=>{libPromise=null;rej(new Error('No se pudo cargar el lector de Excel. Revisa tu conexión.'))};document.head.appendChild(s)});
-  return libPromise;
-}
-async function sha256(buf){const h=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')}
-async function rowsOf(buf){
-  try{return await I().readXlsxRows(buf)}
-  catch(_){const X=await loadLib();const wb=X.read(new Uint8Array(buf),{type:'array'});return X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null})}
-}
-const IMPORT_TEXT={
-  itam:['reporte de conciliaciones iTam','El archivo .xls «Reporte de conciliaciones» del cierre. No trae fecha: confirma la jornada antes de importar.'],
-  brinks:['historial de depósitos Brink\'s','El archivo .xlsx del historial de depósitos. Las transacciones que ya estén cargadas no se repiten.'],
-  klap:['liquidación Klap de la tienda','El archivo .csv de liquidación de ventas que descargas del portal de Klap. Solo se guardan fechas, montos, comisión, marca y emisor de cada transacción: no se guardan RUT, titular, cuenta, correo, número de tarjeta ni código de autorización. Las transacciones que ya estén cargadas no se repiten.'],
-  aramco:['resumen de estación de Aramco','El archivo .xlsx «Resumen de estación» que descargas de iTam (simple o con detalle por medio de pago, que se actualiza a diario). Puedes importarlo cada día: para cada día se usa el archivo más reciente.']};
-function openImport(kind){
-  layer(`<h3>Importar ${IMPORT_TEXT[kind][0]}</h3>
-    <p>${IMPORT_TEXT[kind][1]}</p>
-    <label class="cc-drop"><input type="file" id="ccFile" accept="${kind==='itam'?'.xls,.xlsx':kind==='klap'?'.csv,.txt,.xlsx':'.xlsx,.xls'}"><b>Elegir archivo</b><span>Se lee en este equipo; nada se guarda hasta confirmar.</span></label>
-    <div id="ccImp"></div>${foot('import-ok','Importar')}`,'wide');
-  S.imp={kind};$('ccOk').disabled=true;
-}
-async function readImport(file){
-  const imp=S.imp;if(!imp)return;
-  err('');$('ccOk').disabled=true;$('ccImp').innerHTML='<div class="cc-empty">Leyendo…</div>';
-  try{
-    if(file.size>MAX_BYTES)throw new Error('El archivo pesa más de 8 MB.');
-    const buf=await file.arrayBuffer();
-    imp.file=file.name;imp.hash=await sha256(buf);
-    let rows;
-    if(imp.kind==='itam'){const X=await loadLib();const wb=X.read(new Uint8Array(buf),{type:'array'});rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:null})}
-    else if(imp.kind==='klap'&&!/\.xlsx$/i.test(file.name)){let text=new TextDecoder('utf-8').decode(buf);if(text.includes('\uFFFD'))text=new TextDecoder('windows-1252').decode(buf);rows=I().parseCsv(text)}
-    else rows=await rowsOf(buf);
-    const parsed=imp.kind==='itam'?I().parseItam(rows):imp.kind==='aramco'?I().parseAramco(rows):imp.kind==='klap'?I().parseKlap(rows):I().parseBrinks(rows);
-    if(!parsed.ok)throw new Error(parsed.error);
-    imp.parsed=parsed;imp.choices={};
-    const db=client(),company=companyId();
-    const dupFile=await q(db.from('cash_imports').select('created_at').eq('company_id',company).eq('kind',imp.kind).eq('file_hash',imp.hash).is('voided_at',null));
-    imp.dupFile=dupFile[0]||null;
-    if(imp.kind==='aramco'){renderImport();return}
-    if(imp.kind==='klap'){
-      const live=new Set((await q(db.from('cash_imports').select('id').eq('company_id',company).eq('kind','klap').is('voided_at',null))).map(i=>i.id));
-      const codes=parsed.txs.map(t=>t.code);let have=[];
-      for(let i=0;i<codes.length&&live.size;i+=150)have=have.concat(await q(db.from('cash_klap_tx').select('code, import_id').eq('company_id',company).in('code',codes.slice(i,i+150))));
-      imp.existing=new Set(have.filter(h=>live.has(h.import_id)).map(h=>h.code));
-      renderImport();return;
-    }
-    if(imp.kind==='brinks'){
-      const ids=parsed.txs.map(t=>t.txId);let have=[];
-      for(let i=0;i<ids.length;i+=150)have=have.concat(await q(db.from('cash_brinks_tx').select('tx_id, voided_at').eq('company_id',company).in('tx_id',ids.slice(i,i+150))));
-      imp.existing=new Set(have.filter(h=>!h.voided_at).map(h=>h.tx_id));
-      imp.groups=groupsOf(parsed.txs.map(t=>({name:t.userName,rut:t.userId,amount:t.amount})),'brinks');
-    }else{
-      imp.closureExists=parsed.closure?(await q(db.from('cash_imports').select('id').eq('company_id',company).eq('kind','itam').eq('closure',parsed.closure).is('voided_at',null))).length>0:false;
-      // Jornada propuesta: el día siguiente al último reporte importado (p. ej. el sábado si el lunes se suben los del
-      // fin de semana); sin reportes previos, ayer. Siempre se confirma a mano.
-      const prevImps=await q(db.from('cash_imports').select('operational_date, closure').eq('company_id',company).eq('kind','itam').is('voided_at',null)
-        .gte('operational_date',C().addDays(todayOp(),-60)).order('operational_date',{ascending:false}).limit(200));
-      imp.itamDays=Object.fromEntries(prevImps.map(i=>[i.operational_date,i.closure]));
-      imp.lastDay=prevImps[0]?.operational_date||null;
-      const next=imp.lastDay?C().addDays(imp.lastDay,1):C().addDays(todayOp(),-1);
-      imp.date=next<=todayOp()?next:todayOp();
-      imp.groups=groupsOf(parsed.workers.map(w=>({name:w.worker,amount:w.cash})),'itam');
-    }
-    renderImport();
-  }catch(e){$('ccImp').innerHTML='';err(e.message)}
-}
-function groupsOf(items,source){
-  const map=new Map();
-  items.forEach(it=>{
-    const key=I().aliasKey(source,it.name,it.rut);
-    if(!map.has(key)){const m=I().matchPerson({source,name:it.name,rut:it.rut},people(),aliases());map.set(key,{key,name:it.name,rut:it.rut,count:0,total:0,m})}
-    const g=map.get(key);g.count++;g.total+=it.amount||0;
-  });
-  return [...map.values()].sort((a,b)=>(a.m.employeeId?1:0)-(b.m.employeeId?1:0)||b.total-a.total);
-}
-const HOW={alias:'equivalencia confirmada',rut:'RUT',nombre:'nombre exacto'};
-function renderAramcoImport(){
-  const imp=S.imp,p=imp.parsed,t=p.totals;
-  const warn=[...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),...p.warnings];
-  $('ccImp').innerHTML=`<div class="cc-wk"><div><small>Formato</small><b>${p.format==='detalle'?'Con detalle por medio de pago':'Simple'}</b></div><div><small>Local</small><b>${esc(p.local||'—')}</b></div><div><small>Días</small><b>${dmy(p.from)} al ${dmy(p.to)}</b></div>
-      <div><small>Cerrados por Aramco</small><b>${t.closed}${t.open?` <small>(${t.open} sin cerrar)</small>`:''}</b></div><div><small>Efectivo depositado</small><b>${money(t.depositado)}</b></div>
-      <div><small>Pago iTam</small><b>${money(t.pago)}</b></div><div><small>Deuda neta (días cerrados)</small><b>${money(t.deuda)}</b></div>${t.preliminar?`<div><small>Preliminar (sin cerrar)</small><b>${money(t.preliminar)}</b></div>`:''}</div>
-    ${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
-    <p class="cc-mini">Se guardan los días tal como vienen en el archivo. No cambia ninguna jornada ni la conciliación por trabajadora.</p>`;
-  $('ccOk').disabled=!!imp.dupFile;
-  $('ccOk').textContent=`Importar ${p.days.length} día(s)`;
-}
-function renderKlapImport(){
-  const imp=S.imp,p=imp.parsed,t=p.totals,news=p.txs.length-imp.existing.size;
-  const warn=[...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),...p.warnings,
-    ...(!imp.dupFile&&!news?['Todas las transacciones de este archivo ya están cargadas.']:[])];
-  $('ccImp').innerHTML=`<div class="cc-wk"><div><small>Transacciones</small><b>${t.n}</b></div><div><small>Ventas</small><b>${dmy(p.from)}${p.to!==p.from?' al '+dmy(p.to):''}</b></div>
-      <div><small>Total</small><b>${money(t.total)}</b></div><div><small>Comisión</small><b>${money(t.commission)}</b></div><div><small>Abonado por Klap</small><b>${money(t.paid)}</b></div>
-      <div><small>Ya cargadas</small><b>${imp.existing.size}</b></div><div><small>Nuevas</small><b>${news}</b></div>${p.terminals.length?`<div><small>Terminal</small><b>${esc(p.terminals.join(', '))}</b></div>`:''}</div>
-    ${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
-    <p class="cc-mini">Se compara con las ventas con tarjeta del reporte iTam de la tienda. No cambia ninguna jornada ni la conciliación por trabajadora.</p>`;
-  $('ccOk').disabled=!!imp.dupFile||!news;
-  $('ccOk').textContent=`Importar ${news} transacción(es)`;
-}
-function renderImport(){
-  const imp=S.imp,p=imp.parsed;
-  if(imp.kind==='aramco')return renderAramcoImport();
-  if(imp.kind==='klap')return renderKlapImport();
-  const pend=imp.groups.filter(g=>!g.m.employeeId);
-  const choice=g=>imp.choices[g.key]||{id:'',remember:true};
-  const opts=g=>{const c=choice(g).id,sug=g.m.suggestions||[];
-    return `<option value="">— ${imp.kind==='brinks'?'Sin atribuir':'Sin identificar'} —</option>${imp.kind==='brinks'?`<option value="@custodia" ${c==='@custodia'?'selected':''}>Administración: transferencia de custodia</option><option value="@otro" ${c==='@otro'?'selected':''}>No es venta de isla</option>`:''}
-      ${sug.length?`<optgroup label="Sugerida (confirma solo si es la misma persona)">${sug.map(id=>`<option value="${esc(id)}" ${c===id?'selected':''}>${esc(nameOf(id))}</option>`).join('')}</optgroup>`:''}
-      <optgroup label="Trabajadoras">${activeEmployees().filter(e=>!sug.includes(e.id)).map(e=>`<option value="${esc(e.id)}" ${c===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</optgroup>`};
-  const head=imp.kind==='brinks'
-    ?`<div class="cc-wk"><div><small>Transacciones</small><b>${p.txs.length}</b></div><div><small>Certificado</small><b>${money(p.total)}</b></div><div><small>Período</small><b>${dmy(p.from)}${p.to!==p.from?' al '+dmy(p.to):''}</b></div><div><small>Ya cargadas</small><b>${imp.existing.size}</b></div><div><small>Nuevas</small><b>${p.txs.length-imp.existing.size}</b></div></div>`
-    :`<div class="cc-wk"><div><small>Cierre</small><b>${esc(p.closure||'—')}</b></div><div><small>Trabajadoras</small><b>${p.workers.length}</b></div><div><small>Efectivo esperado</small><b>${money(p.cashTotal)}</b></div><div><small>Ventas totales</small><b>${money(p.salesTotal)}</b></div></div>
-      <label class="cc-f">Jornada operativa del reporte<input type="date" id="ccImpDate" class="cc-in" value="${imp.date}"><small>iTam no trae la fecha: confírmala.${imp.lastDay?` Último reporte importado: ${dmy(imp.lastDay)}.`:''} El turno A se registra en la fecha en que termina.</small></label>`;
-  const warn=[...(p.warnings||[]),...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),
-    ...(imp.closureExists?[`El cierre ${p.closure} ya está importado con otro archivo. Anula esa importación si quieres reemplazarlo.`]:[]),
-    ...(imp.kind==='itam'&&imp.itamDays?.[imp.date]?[`La jornada del ${dmy(imp.date)} ya tiene un reporte iTam (cierre ${imp.itamDays[imp.date]}). Revisa la fecha: si son dos cierres del mismo día, puedes seguir.`]:[]),
-    ...(imp.kind==='itam'&&imp.date>todayOp()?['La jornada no puede ser futura.']:[])];
-  $('ccImp').innerHTML=`${head}${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
-    <h4>Identificación ${pend.length?`· ${pend.length} por resolver`:'· todas identificadas'}</h4>
-    <p class="cc-mini">Se identifica por equivalencia confirmada, RUT o nombre exacto. Un nombre parecido nunca se une solo: elige a la persona y, si quieres, recuerda la equivalencia.</p>
-    <div class="cc-ids">${imp.groups.map(g=>g.m.employeeId
-      ?`<div class="cc-id ok"><span>${esc(g.name)}${g.rut&&imp.kind==='brinks'?` <small>ID ${esc(g.rut)}</small>`:''}</span><b>${money(g.total)}</b><em>→ ${esc(nameOf(g.m.employeeId))} · por ${HOW[g.m.how]}</em></div>`
-      :`<div class="cc-id"><span>${esc(g.name)}${g.rut&&imp.kind==='brinks'?` <small>ID ${esc(g.rut)}</small>`:''}<small>${g.count} línea(s)</small></span><b>${money(g.total)}</b>
-        <select class="cc-in sm" data-cc="imp-choice" data-key="${esc(g.key)}">${opts(g)}</select>
-        <label class="cc-chk sm"><input type="checkbox" data-cc="imp-remember" data-key="${esc(g.key)}" ${choice(g).remember?'checked':''}> Recordar</label></div>`).join('')}</div>`;
-  $('ccOk').disabled=!!imp.dupFile||!!imp.closureExists||(imp.kind==='brinks'&&imp.existing.size===p.txs.length);
-  $('ccOk').textContent=imp.kind==='brinks'?`Importar ${p.txs.length-imp.existing.size} transacción(es)`:'Importar reporte';
-}
-function resolved(g){const c=S.imp.choices[g.key];return g.m.employeeId||c?.id||''}
-function saveImport(){
-  const imp=S.imp,p=imp.parsed,company=companyId();
-  if(!imp||!p)return;
-  if(imp.kind==='aramco')return run(async()=>{
-    const days=p.days.map(d=>({day:d.day,local:d.local,venta_consignada:d.venta_consignada,venta_electronica:d.venta_electronica,propina_vuelto:d.propina_vuelto,
-      venta_efectivo:d.venta_efectivo,efectivo_depositado:d.efectivo_depositado,ingresos_manuales:d.ingresos_manuales,pago_itam:d.pago_itam,deuda_efectivo:d.deuda_efectivo,
-      ...(d.medios?{venta_total:d.venta_total,venta_efectivo_pos:d.venta_efectivo_pos,diferencia_consignada:d.diferencia_consignada,medios:d.medios}:{})}));
-    const r=await rpc('cash_import_aramco',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash},p_days:days});
-    if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
-    S.tab='aramco';S.mode='month';S.date=r.to||S.date;
-  },'Resumen de Aramco importado.');
-  if(imp.kind==='klap')return run(async()=>{
-    const r=await rpc('cash_import_klap',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash},p_txs:p.txs});
-    if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
-    toast(`${r.inserted} transacción(es) nuevas, ${r.skipped} ya estaban.`);
-    if(S.area==='isla'){S.area='tienda';try{localStorage.setItem('cc.area','tienda')}catch(e){}}
-    S.tab='banco';S.date=r.to||S.date;
-  });
-  run(async()=>{
-    for(const g of imp.groups){const c=imp.choices[g.key];if(!g.m.employeeId&&c?.id&&c.remember)
-      await rpc('cash_alias_save',{p_company_id:company,p_source:imp.kind,p_key:g.key,p_employee_id:c.id,p_active:true})}
-    const byKey=Object.fromEntries(imp.groups.map(g=>[g.key,resolved(g)]));
-    if(imp.kind==='itam'){
-      const date=val('ccImpDate');if(!date)throw new Error('Confirma la jornada del reporte.');
-      if(date>todayOp())throw new Error('La jornada no puede ser futura.');
-      const lines=p.lines.map(l=>({worker:l.worker,method:l.method,sales:l.sales,cash:l.cash,employee_id:byKey[I().aliasKey('itam',l.worker)]||null}));
-      const r=await rpc('cash_import_itam',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash,closure:p.closure,operational_date:date},p_lines:lines});
-      if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
-      S.mode='day';S.date=date;
-    }else{
-      const whoOf=t=>byKey[I().aliasKey('brinks',t.userName,t.userId)]||'';
-      const inFile={};p.txs.forEach(t=>{const w=whoOf(t);if(w&&w[0]!=='@')(inFile[w]=inFile[w]||[]).push(t)});
-      const txs=p.txs.map(t=>{
-        const who=whoOf(t);
-        const kind=who==='@custodia'?'custodia':who==='@otro'?'otro':who?'trabajadora':'sin_atribuir';
-        const emp=kind==='trabajadora'?who:null;
-        const others=emp?[...inFile[emp].filter(o=>o!==t).map(o=>o.startedAt),...depositTimes(emp)]:[];
-        const s=C().assignShift(t.startedAt.slice(0,19),emp?planned(emp):null,{others});
-        return {tx_id:t.txId,machine:t.machine,point:t.point,service:t.service,user_ref:t.userId,user_name:t.userName,amount:t.amount,dc:t.dc||0,
-          started_at:t.startedAt,ended_at:t.endedAt||null,brinks_at:t.brinksAt||null,deposit_date:t.depositDate||null,operational_date:s.date,shift:s.shift,kind,employee_id:emp};
-      });
-      const r=await rpc('cash_import_brinks',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash},p_txs:txs});
-      if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
-      toast(`${r.inserted} transacción(es) nuevas, ${r.skipped} ya estaban.`);
-      S.linksAfterImport=txs.some(t=>t.kind==='custodia');
-      if(r.from){S.date=r.from;S.mode=r.from===r.to?'day':'week'}
-    }
-  },imp.kind==='itam'?'Reporte iTam importado.':null);
-}
-async function openIdentify(importId){
-  const lines=S.data.lines.filter(l=>l.import_id===importId);
-  let rows=lines;
-  if(!rows.length)rows=await q(client().from('cash_itam_lines').select('*').eq('import_id',importId));
-  const workers=[...new Map(rows.map(l=>[l.worker_name,l])).values()];
-  layer(`<h3>Identificar trabajadoras del reporte</h3><p>Elige a la persona solo si es la misma. «Recordar» guarda la equivalencia para los próximos reportes.</p>
-    <div class="cc-ids">${workers.map(l=>`<div class="cc-id${l.employee_id?' ok':''}"><span>${esc(l.worker_name)}</span>
-      <select class="cc-in sm" data-worker="${esc(l.worker_name)}">${empOptions(l.employee_id||'',{blank:'— Sin identificar —'})}</select>
-      <label class="cc-chk sm"><input type="checkbox" data-rem="${esc(l.worker_name)}" checked> Recordar</label></div>`).join('')}</div>
-    <input type="hidden" id="ccId" value="${importId}">${foot('identify-ok')}`,'wide');
-}
-function saveIdentify(){
-  const id=val('ccId'),company=companyId();
-  const rows=[...document.querySelectorAll('#ccLayer select[data-worker]')].map(s=>({worker:s.dataset.worker,emp:s.value,rem:document.querySelector(`#ccLayer input[data-rem="${CSS.escape(s.dataset.worker)}"]`)?.checked}));
-  const before=Object.fromEntries((S.data.lines.filter(l=>l.import_id===id)).map(l=>[l.worker_name,l.employee_id||'']));
-  run(async()=>{for(const r of rows){
-    if((before[r.worker]??'')!==r.emp)await rpc('cash_itam_identify',{p_company_id:company,p_import_id:id,p_worker:r.worker,p_employee_id:r.emp||null});
-    if(r.emp&&r.rem)await rpc('cash_alias_save',{p_company_id:company,p_source:'itam',p_key:I().aliasKey('itam',r.worker),p_employee_id:r.emp,p_active:true});
-  }},'Identificación guardada.');
-}
-
 /* CSV de la conciliación (solo lo que se ve en pantalla) */
 function exportCsv(){
   const x=S.last;if(!x)return;
@@ -1401,7 +811,7 @@ function onClick(ev){
   const a=el.dataset.cc,id=el.dataset.id;
   if(el.tagName==='SELECT'||el.tagName==='INPUT')return;
   const act={
-    reload:load,import:()=>openImport(el.dataset.kind),envelope:openEnvelope,cancel:closeLayer,
+    reload:load,import:()=>openImport(el.dataset.kind),envelope:openEnvelope,cancel:()=>{const back=S.back;closeLayer();if(back)back()},
     mode:()=>{S.mode=el.dataset.mode;load()},prev:()=>shiftPeriod(-1),next:()=>shiftPeriod(1),today:()=>{S.date=todayOp();load()},
     day:()=>{S.mode='day';S.date=el.dataset.date;load()},worker:()=>openWorker(id),
     sort:()=>{const t=el.dataset.t,k=el.dataset.k,cur=S.sort[t];S.sort[t]={k,dir:cur&&cur.k===k?-cur.dir:(k==='n'||k==='f'||k==='u'||k==='h'||k==='j'?1:-1)};render()},
@@ -1416,16 +826,16 @@ function onClick(ev){
     move:()=>openMove(el.dataset.kind),'move-ok':saveMove,
     voidmove:()=>openReason('Anular movimiento de custodia','El movimiento deja de contar y queda registrado con el motivo.','voidmove-ok',id),
     'voidmove-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_custody_move_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Movimiento anulado.')},
-    'adj-ok':saveAdj,'adj-approve':()=>decideAdj(id,el.dataset.emp,'aprobado'),'adj-reject':()=>decideAdj(id,el.dataset.emp,'rechazado'),
+    'adj-ok':saveAdj,'adj-approve':()=>decideAdj(id,el.dataset.emp,'aprobado'),'adj-reject':()=>decideAdj(id,el.dataset.emp,'rechazado'),'adj-reject-ok':saveRejectAdj,
     review:()=>dayAction('revision'),unreview:()=>dayAction('pendiente'),close:openClose,'close-ok':saveClose,
     reopen:()=>openReason(`Reabrir jornada del ${dmy(S.date)}`,'Queda en revisión. Se registra quién la reabrió, cuándo y por qué; la foto del cierre se conserva.','reopen-ok',S.date,'Reabrir'),
     'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
     'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},alertsm:()=>{S.showAlerts=true;render()},area:()=>{S.area=el.dataset.area;try{localStorage.setItem('cc.area',S.area)}catch(e){}render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},links:()=>openLinks(false),'links-ok':saveLinks,
-    cross:()=>{S.cross=el.dataset.k;render()},pago:()=>openPago(el.dataset.day),'pi-use':()=>piUse(el),'pi-ok':savePago,'pi-void':()=>voidPago(id),
+    cross:()=>{S.cross=el.dataset.k;render()},pago:()=>openPago(el.dataset.day),'pi-use':()=>piUse(el),'pi-ok':savePago,'pi-void':()=>voidPago(id),'pi-void-ok':saveVoidPago,
     bank:openBank,'bank-ok':saveBank,receipt:()=>openReceipt(id),
     voidbank:()=>openReason('Anular depósito en el banco','Sus sobres vuelven a quedar por depositar. El depósito y el motivo quedan registrados.','voidbank-ok',id),
     'voidbank-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_bank_deposit_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Depósito anulado.')},
-    'morning-done':()=>{try{localStorage.setItem('cc.morning',S.morning?.today||'')}catch(e){}render()}
+    'morning-done':morningDone,'morning-retry':morningRetry
   }[a];
   if(act){ev.preventDefault();act()}
 }
@@ -1490,6 +900,27 @@ function init(){
   window.addEventListener('scroll',()=>{if(tip)tip.hidden=true},{passive:true});
   onTab();
 }
+/* ------------------------------------------------------------------ partes */
+// Cada sección recibe lo común (y lo de las secciones anteriores) en X y devuelve sus funciones. Si falta un archivo,
+// la pestaña lo dice en vez de fallar a medias.
+const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MONTHS,SHEETJS_URL,MAX_BYTES,KIND_LABEL,
+  ENV_LABEL,MESSAGES,nowLocal,todayOp,S,toError,rpc,q,PAGE,MAX_ROWS,pages,range,prevRange,monthRange,TREND_MAX,
+  trendRange,periodLabel,periodShort,shiftPeriod,employees,activeEmployees,nameOf,people,areaOf,inArea,
+  AREA_LABEL,withArea,planned,depositTimes,aliases,load,calcInput,storedDay,dayRows,custodyCalc,compute,delta,
+  kpi,stateChip,head,alerts,kpis,finalDay,signOf,cumulative,cumulativeHead,narrowView,trendCard,analysis,card,
+  sortRows,th,workersTable,txTable,brinksOf,linkedOf,envTable,importsTable,KIND_FILE,AUDIT,auditList,custodyCard,
+  render,NOT_YET,layer,closeLayer,err,foot,empOptions,run,val,num,initialsOf,suggestFolio,openEnvelope,envHint,
+  saveEnvelope,openCount,saveCount,openReason,runBack,misassigned,openRefix,openAttr,attrToggle,saveAttr,link,
+  unlink,pendingTransfers,envelopesInCustody,suggestions,openLinks,linkRowChange,saveLinks,openMove,saveMove,
+  openWorker,saveAdj,decideAdj,saveRejectAdj,openClose,saveClose,dayAction,exportCsv,onClick,onChange,onOver,
+  mount,onTab,init};
+let partsError=null;
+try{
+  for(const k of ['aramco','banco','hoy','importar']){const f=window.CashControlParts?.[k];if(typeof f!=='function')throw new Error(k);Object.assign(X,f(X))}
+  ({loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
+    bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
+    morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify}=X);
+}catch(e){partsError=e;console.error('Control de efectivo: falta la sección',e.message)}
 window.CashControlUI={init,load,render,state:S};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
