@@ -1,4 +1,4 @@
--- Pruebas de las migraciones 20261210120000_cash_control.sql y 20261211120000_cash_aramco.sql (Centro de Control de Efectivo).
+-- Pruebas de las migraciones 20261210120000_cash_control.sql, 20261211120000_cash_aramco.sql y 20261214120000_cash_tienda_pagos.sql (Centro de Control de Efectivo).
 --
 -- SOLO PARA UNA BASE LOCAL DESECHABLE con todas las migraciones aplicadas. Usa empresas, usuarios, trabajadoras,
 -- RUT y montos ficticios dentro de una transacción que termina en ROLLBACK. No ejecutar contra producción.
@@ -360,6 +360,163 @@ begin
     perform pg_temp.ok('Ni el dueño de la base borra días de Aramco', v_msg = 'inv:immutable', v_msg);
   end;
   perform pg_temp.ok('Cada resumen de Aramco queda en la auditoría', pg_temp.n('adm', $q$select 1 from public.inv_audit where action = 'cash.import.aramco'$q$) = 2);
+end $$;
+
+-- Depósitos en el banco, liquidación Klap y explicación del Pago iTam (migración 20261214120000_cash_tienda_pagos.sql)
+create function pg_temp.kt(p_code text, p_total bigint, p_day text default null) returns jsonb language sql as $$
+  select jsonb_build_object('code', p_code, 'terminal', '9999999', 'branch_code', '1', 'sale_date', coalesce(p_day, pg_temp.g('d1')),
+    'liquidation_date', coalesce(p_day, pg_temp.g('d1')), 'liquidation_number', 'L-1', 'payment_date', coalesce(p_day, pg_temp.g('d1')),
+    'tx_type', 'VENTA', 'installments', 0, 'sale', p_total, 'tip', 0, 'total', p_total, 'commission', p_total / 100,
+    'paid', p_total - p_total / 100, 'brand', 'MARCA', 'issuer', 'EMISOR') $$;
+
+do $$
+declare r jsonb; v_msg text; v_e1 text; v_e2 text; v_dep text; v_imp text; v_tx text; v_item text; v_txs text;
+begin
+  -- Sobres nuevos de tienda
+  r := pg_temp.call('adm', format($q$select public.cash_envelope_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('folio', 'T-001', 'employee_id', 'e01', 'operational_date', pg_temp.g('d2'), 'declared', 200000, 'received_on', pg_temp.g('d2'))));
+  v_e1 := r->>'id';
+  r := pg_temp.call('adm', format($q$select public.cash_envelope_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('folio', 'T-002', 'employee_id', 'e02', 'operational_date', pg_temp.g('d2'), 'declared', 100000, 'received_on', pg_temp.g('d2'))));
+  v_e2 := r->>'id';
+
+  r := pg_temp.call('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 290000, 'bank', 'BANCO DE PRUEBA', 'reference', 'C-1',
+      'photo_path', pg_temp.g('A') || '/x/comprobante.jpg',
+      'links', jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 200000), jsonb_build_object('envelope_id', v_e2, 'amount', 100000)))));
+  v_dep := r->>'id';
+  perform pg_temp.ok('Registra un depósito en el banco con sus sobres y su diferencia',
+    (r->>'envelopes')::int = 2 and (r->>'envelopes_amount')::bigint = 300000 and (r->>'difference')::bigint = -10000 and
+    pg_temp.n('adm', 'select 1 from public.cash_bank_links') = 2, r::text);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 1000, 'links', jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 1)))));
+  perform pg_temp.ok('Un sobre ya depositado completo no se vuelve a usar', v_msg like 'inv:over_envelope%', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 1000, 'photo_path', pg_temp.g('B') || '/x/c.jpg')));
+  perform pg_temp.ok('Un comprobante de otra empresa se rechaza', v_msg = 'inv:invalid_receipt', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d1'), 'amount', 1000, 'links', jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 1)))));
+  perform pg_temp.ok('Un depósito anterior a la jornada del sobre se rechaza', v_msg = 'inv:envelope_later', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', '2099-01-01', 'amount', 1000)));
+  perform pg_temp.ok('Un depósito con fecha futura se rechaza', v_msg = 'inv:invalid_date', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 0)));
+  perform pg_temp.ok('Un depósito sin monto se rechaza', v_msg = 'inv:invalid_amount', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_bank_deposit_void(%L, %L, 'no')$q$, pg_temp.g('A'), v_dep));
+  perform pg_temp.ok('Anular un depósito pide motivo', v_msg = 'inv:reason_required', v_msg);
+  r := pg_temp.call('adm', format($q$select public.cash_bank_deposit_void(%L, %L, 'Depósito mal ingresado')$q$, pg_temp.g('A'), v_dep));
+  perform pg_temp.ok('Anular un depósito libera sus sobres sin borrar nada',
+    (r->>'voided')::boolean and pg_temp.n('adm', 'select 1 from public.cash_bank_links where voided_at is not null') = 2 and
+    public.cash_envelope_used(v_e1::uuid) = 0, r::text);
+  r := pg_temp.call('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 150000, 'links', jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 150000)))));
+  perform pg_temp.ok('Un sobre liberado se puede depositar de nuevo', public.cash_envelope_used(v_e1::uuid) = 150000, r::text);
+  select id::text into v_tx from public.cash_brinks_tx where company_id = pg_temp.g('A')::uuid and kind = 'custodia' limit 1;
+  v_msg := pg_temp.try('adm', format($q$select public.cash_custody_link(%L, %L, %L, 60000)$q$, pg_temp.g('A'), v_tx, v_e1));
+  perform pg_temp.ok('Lo depositado en el banco ya no se puede enlazar a Brink''s', v_msg like 'inv:over%', v_msg);
+  v_msg := pg_temp.try('ji', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 1000)));
+  perform pg_temp.ok('La jefa de isla no registra depósitos', v_msg = 'inv:forbidden', v_msg);
+  perform pg_temp.ok('Otra empresa no ve los depósitos', pg_temp.n('admB', 'select 1 from public.cash_bank_deposits') + pg_temp.n('ji', 'select 1 from public.cash_bank_links') = 0);
+  v_msg := pg_temp.try('adm', $q$delete from public.cash_bank_deposits$q$);
+  perform pg_temp.ok('Nadie borra directo los depósitos', v_msg ilike '%permission denied%', v_msg);
+  begin
+    delete from public.cash_bank_links;
+    perform pg_temp.ok('Ni el dueño de la base borra enlaces al banco', false);
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+    perform pg_temp.ok('Ni el dueño de la base borra enlaces al banco', v_msg = 'inv:immutable', v_msg);
+  end;
+
+  -- Comprobantes
+  perform set_config('request.jwt.claim.sub', pg_temp.g('adm'), true);
+  perform pg_temp.ok('El comprobante de la propia empresa se puede subir', public.cash_can_use_receipt_path(pg_temp.g('A') || '/x/c.jpg'));
+  perform pg_temp.ok('Un comprobante de otra empresa no', not public.cash_can_use_receipt_path(pg_temp.g('B') || '/x/c.jpg'));
+  perform pg_temp.ok('Una ruta sin empresa no', not public.cash_can_use_receipt_path('c.jpg') and not public.cash_can_use_receipt_path('../c.jpg'));
+  perform set_config('request.jwt.claim.sub', pg_temp.g('ji'), true);
+  perform pg_temp.ok('La jefa de isla no ve comprobantes', not public.cash_can_use_receipt_path(pg_temp.g('A') || '/x/c.jpg'));
+
+  -- Liquidación Klap
+  v_txs := jsonb_build_array(pg_temp.kt('MC1', 10000), pg_temp.kt('MC2', 25000))::text;
+  r := pg_temp.call('adm', format($q$select public.cash_import_klap(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'klap.csv', 'file_hash', pg_temp.hash('klap1')), v_txs));
+  v_imp := r->>'import_id';
+  perform pg_temp.ok('Importa la liquidación Klap', (r->>'inserted')::int = 2 and (r->>'total')::bigint = 35000 and
+    pg_temp.n('adm', format($q$select 1 from public.cash_imports where id = %L and kind = 'klap' and rows_count = 2$q$, v_imp)) = 1, r::text);
+  r := pg_temp.call('adm', format($q$select public.cash_import_klap(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'klap.csv', 'file_hash', pg_temp.hash('klap1')), v_txs));
+  perform pg_temp.ok('El mismo archivo Klap dos veces no duplica', (r->>'duplicate')::boolean, r::text);
+  r := pg_temp.call('adm', format($q$select public.cash_import_klap(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'klap2.csv', 'file_hash', pg_temp.hash('klap2')), jsonb_build_array(pg_temp.kt('MC2', 25000), pg_temp.kt('MC3', 5000))::text));
+  perform pg_temp.ok('Un archivo que se traslapa cuenta solo lo nuevo', (r->>'inserted')::int = 1 and (r->>'skipped')::int = 1 and
+    pg_temp.n('adm', 'select distinct t.code from public.cash_klap_tx t join public.cash_imports i on i.id = t.import_id where i.voided_at is null') = 3, r::text);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_import_klap(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'klap3.csv', 'file_hash', pg_temp.hash('klap3')), jsonb_build_array(pg_temp.kt('MC1', 99999))::text));
+  perform pg_temp.ok('Una transacción con otro monto se rechaza sin fusionar', v_msg = 'inv:tx_conflict' and
+    pg_temp.n('adm', $q$select 1 from public.cash_imports where kind = 'klap'$q$) = 2, v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_import_klap(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'klap3.csv', 'file_hash', pg_temp.hash('klap3')), jsonb_build_array(pg_temp.kt('MC9', 1), pg_temp.kt('MC9', 1))::text));
+  perform pg_temp.ok('Una transacción repetida en el archivo se rechaza', v_msg = 'inv:duplicate_line', v_msg);
+  r := pg_temp.call('adm', format($q$select public.cash_import_void(%L, %L, 'Archivo equivocado')$q$, pg_temp.g('A'), v_imp));
+  perform pg_temp.ok('Anular una liquidación no borra nada ni pierde lo que trae otra vigente',
+    pg_temp.n('adm', 'select distinct t.code from public.cash_klap_tx t join public.cash_imports i on i.id = t.import_id where i.voided_at is null') = 2 and pg_temp.n('adm', 'select 1 from public.cash_klap_tx') = 4, r::text);
+  r := pg_temp.call('adm', format($q$select public.cash_import_klap(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'klap4.csv', 'file_hash', pg_temp.hash('klap4')), jsonb_build_array(pg_temp.kt('MC1', 10000))::text));
+  perform pg_temp.ok('Reimportar recupera la transacción del archivo anulado', (r->>'inserted')::int = 1 and
+    pg_temp.n('adm', 'select distinct t.code from public.cash_klap_tx t join public.cash_imports i on i.id = t.import_id where i.voided_at is null') = 3, r::text);
+  perform pg_temp.ok('Ni la jefa de isla ni otra empresa ven la liquidación Klap',
+    pg_temp.n('ji', 'select 1 from public.cash_klap_tx') + pg_temp.n('admB', 'select 1 from public.cash_klap_tx') = 0);
+  v_msg := pg_temp.try('adm', $q$delete from public.cash_klap_tx$q$);
+  perform pg_temp.ok('Nadie borra directo la liquidación Klap', v_msg ilike '%permission denied%', v_msg);
+
+  -- Explicación del Pago iTam
+  v_msg := pg_temp.try('adm', format($q$select public.cash_pago_itam_explain(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('aramco_day', pg_temp.g('d1'), 'kind', 'faltante', 'amount', 5000)));
+  perform pg_temp.ok('Un faltante sin trabajadora se rechaza', v_msg = 'inv:employee_required', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_pago_itam_explain(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('aramco_day', pg_temp.g('d1'), 'kind', 'otro', 'amount', 5000)));
+  perform pg_temp.ok('«Otro» sin nota se rechaza', v_msg = 'inv:note_required', v_msg);
+  v_msg := pg_temp.try('adm', format($q$select public.cash_pago_itam_explain(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('aramco_day', pg_temp.g('d1'), 'kind', 'cualquiera', 'amount', 5000)));
+  perform pg_temp.ok('Una causa desconocida se rechaza', v_msg = 'inv:invalid_kind', v_msg);
+  r := pg_temp.call('adm', format($q$select public.cash_pago_itam_explain(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('aramco_day', pg_temp.g('d1'), 'kind', 'faltante', 'employee_id', 'e01', 'operational_date', pg_temp.g('d1'), 'amount', 5000)));
+  v_item := r->>'id';
+  perform pg_temp.call('adm', format($q$select public.cash_pago_itam_explain(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('aramco_day', pg_temp.g('d1'), 'kind', 'custodia', 'employee_id', 'e01', 'amount', 3000)));
+  perform pg_temp.ok('Guarda las explicaciones; solo el faltante lleva trabajadora',
+    pg_temp.n('adm', $q$select 1 from public.cash_pago_itam_items where employee_id is not null$q$) = 1 and
+    pg_temp.n('adm', 'select 1 from public.cash_pago_itam_items') = 2);
+  r := pg_temp.call('adm', format($q$select public.cash_pago_itam_explain_void(%L, %L, 'Era de otro día')$q$, pg_temp.g('A'), v_item));
+  perform pg_temp.ok('Una explicación se anula con motivo sin borrarse',
+    pg_temp.n('adm', 'select 1 from public.cash_pago_itam_items where voided_at is not null') = 1 and pg_temp.n('adm', 'select 1 from public.cash_pago_itam_items') = 2, r::text);
+  v_msg := pg_temp.try('ji', format($q$select public.cash_pago_itam_explain(%L, '{}'::jsonb)$q$, pg_temp.g('A')));
+  perform pg_temp.ok('La jefa de isla no explica el Pago iTam', v_msg = 'inv:forbidden', v_msg);
+  perform pg_temp.ok('Otra empresa no ve las explicaciones', pg_temp.n('admB', 'select 1 from public.cash_pago_itam_items') = 0);
+  begin
+    delete from public.cash_pago_itam_items;
+    perform pg_temp.ok('Ni el dueño de la base borra explicaciones', false);
+  exception when others then
+    get stacked diagnostics v_msg = message_text;
+    perform pg_temp.ok('Ni el dueño de la base borra explicaciones', v_msg = 'inv:immutable', v_msg);
+  end;
+
+  -- Aramco detallado guarda los medios
+  r := pg_temp.call('adm', format($q$select public.cash_import_aramco(%L, %L::jsonb, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('file_name', 'detalle.xlsx', 'file_hash', pg_temp.hash('aramco-det')),
+    jsonb_build_array(pg_temp.ad(pg_temp.g('d1'), 500000) || jsonb_build_object('venta_total', 1300000, 'venta_efectivo_pos', 500000,
+      'diferencia_consignada', 0, 'medios', jsonb_build_object('klap', jsonb_build_object('venta', 400000, 'pago', 0))))::text));
+  perform pg_temp.ok('El resumen detallado guarda el total y los medios de pago',
+    pg_temp.n('adm', $q$select 1 from public.cash_aramco_days where venta_total = 1300000 and (medios->'klap'->>'venta')::int = 400000$q$) = 1, r::text);
+
+  perform pg_temp.ok('Todo queda en la auditoría',
+    pg_temp.n('adm', $q$select 1 from public.inv_audit where action in ('cash.bank.deposit', 'cash.bank.deposit.void', 'cash.import.klap',
+      'cash.pago_itam.explain', 'cash.pago_itam.explain.void')$q$) = 9);
+  perform pg_temp.ok('Las funciones nuevas no se ejecutan sin sesión',
+    not has_function_privilege('anon', 'public.cash_bank_deposit_create(uuid,jsonb)', 'execute') and
+    not has_function_privilege('anon', 'public.cash_import_klap(uuid,jsonb,jsonb)', 'execute') and
+    not has_function_privilege('authenticated', 'public.cash_envelope_used(uuid)', 'execute'));
 end $$;
 
 do $$ begin raise notice 'EFECTIVO: TODAS LAS PRUEBAS PASARON'; end $$;

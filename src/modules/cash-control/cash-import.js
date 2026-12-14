@@ -303,6 +303,9 @@ function parseAramco(rows){
         if(!day.empty&&total&&total!==e.venta+elec)warnings.push(`${dmy(dt.date)}: la venta total no es la suma de la venta de cada medio de pago.`);
         if(cons&&cons-total!==dif)warnings.push(`${dmy(dt.date)}: la diferencia consignada no es consignada − venta total.`);
         day.preliminar=!cons&&!day.empty;
+        // Para el cruce con iTam: venta total, efectivo de la estación (sin propina ni diferencia) y cada medio de pago.
+        day.venta_total=total;day.venta_efectivo_pos=e.venta;day.diferencia_consignada=dif;
+        day.medios=Object.fromEntries(D.order.map(m=>[m,v[m]]));
       }else{
         for(const k of ARAMCO_MONEY)day[k]=money(col[k],ARAMCO_COLS[k][0]);
         day.empty=ARAMCO_MONEY.every(k=>!day[k]);
@@ -335,6 +338,76 @@ function parseAramco(rows){
       depositado:sum(days,'efectivo_depositado'),closed:closed.length,open:open.length},warnings};
 }
 
+/* ------------------------------------------------------------------ liquidación Klap (CSV) */
+// Texto CSV -> filas. Acepta «;» o «,», comillas dobles y la marca BOM del comienzo.
+function parseCsv(text){
+  const t=String(text??'').replace(/^﻿/,'');
+  const first=t.split(/\r?\n/,1)[0]||'';
+  const sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?';':',';
+  const rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<t.length;i++){
+    const ch=t[i];
+    if(q){
+      if(ch==='"'){if(t[i+1]==='"'){cell+='"';i++}else q=false}
+      else cell+=ch;
+    }else if(ch==='"')q=true;
+    else if(ch===sep){row.push(cell);cell=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}
+    else cell+=ch;
+  }
+  if(cell!==''||row.length){row.push(cell);rows.push(row)}
+  return rows.filter(r=>r.some(c=>String(c).trim()!==''));
+}
+
+/* Liquidación de ventas Klap (portal de comercios). Solo se guarda lo necesario para cuadrar la venta con lo abonado:
+   código MC, terminal, código de sucursal, fechas, número de liquidación, tipo, cuotas, montos, marca y emisor.
+   Se descartan siempre RUT, nombres, cuenta y titular del abono, correo, número de tarjeta y código de autorización. */
+const KLAP_COLS={
+  code:['codigo mc'],terminal:['terminal'],branch_code:['codigo sucursal'],liquidation_date:['fecha liquidacion'],
+  liquidation_number:['numero liquidacion'],sale_date:['fecha venta'],tx_type:['tipo tx','tipo transaccion'],installments:['cuotas'],
+  sale:['monto venta'],tip:['propina'],total:['total'],commission:['comision'],paid:['monto pagado'],payment_date:['fecha pago'],
+  brand:['marca'],issuer:['emisor']
+};
+const KLAP_REQUIRED=['code','sale_date','sale','total','paid'];
+function parseKlap(rows){
+  if(!Array.isArray(rows)||!rows.length)return {ok:false,error:'El archivo está vacío.'};
+  const head=(rows[0]||[]).map(norm);
+  const col={};
+  for(const [k,names] of Object.entries(KLAP_COLS)){const i=head.findIndex(h=>names.includes(h));if(i>=0)col[k]=i}
+  if(col.code==null||col.sale_date==null)return {ok:false,error:'No parece una liquidación de Klap: no encuentro las columnas «codigo mc» y «fecha venta».'};
+  const faltan=KLAP_REQUIRED.filter(k=>col[k]==null);
+  if(faltan.length)return {ok:false,error:`A la liquidación de Klap le faltan columnas: ${faltan.map(k=>KLAP_COLS[k][0]).join(', ')}.`};
+  const txs=[],vistos=new Set(),warnings=[],dmy=iso=>iso.split('-').reverse().join('-');
+  const txt=(r,k,max)=>col[k]==null?null:(String(r[col[k]]??'').replace(/\s+/g,' ').trim().slice(0,max)||null);
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i]||[],fila=i+1;
+    const code=String(r[col.code]??'').trim();
+    if(!code)return {ok:false,error:`Fila ${fila}: falta el código MC.`};
+    if(vistos.has(code))return {ok:false,error:`Fila ${fila}: la transacción ${code} viene dos veces.`};
+    vistos.add(code);
+    const date=k=>{if(col[k]==null)return null;const raw=r[col[k]];if(raw==null||String(raw).trim()==='')return null;const d=toLocalDateTime(raw);if(!d)throw new Error(`Fila ${fila}: la fecha «${String(raw).trim()}» no se puede leer.`);return d.date};
+    const money=k=>{if(col[k]==null)return 0;const v=toMoney(r[col[k]]);if(!Number.isFinite(v))throw new Error(`Fila ${fila}: el monto de «${KLAP_COLS[k][0]}» no se puede leer.`);return v};
+    let tx;
+    try{
+      tx={code:code.slice(0,40),terminal:txt(r,'terminal',30),branch_code:txt(r,'branch_code',30),sale_date:date('sale_date'),
+        liquidation_date:date('liquidation_date'),liquidation_number:txt(r,'liquidation_number',40),payment_date:date('payment_date'),
+        tx_type:txt(r,'tx_type',40),installments:col.installments==null?0:(parseInt(r[col.installments],10)||0),
+        sale:money('sale'),tip:money('tip'),total:money('total'),commission:money('commission'),paid:money('paid'),
+        brand:txt(r,'brand',40),issuer:txt(r,'issuer',60)};
+    }catch(err){return {ok:false,error:err.message}}
+    if(!tx.sale_date)return {ok:false,error:`Fila ${fila}: falta la fecha de venta.`};
+    if(tx.total-tx.commission!==tx.paid)warnings.push(`${code}: lo pagado no es total − comisión.`);
+    txs.push(tx);
+  }
+  if(!txs.length)return {ok:false,error:'La liquidación de Klap no trae transacciones.'};
+  const terms=new Set(txs.map(t=>t.terminal).filter(Boolean));
+  if(terms.size>1)warnings.push(`La liquidación trae ${terms.size} terminales: revisa que sean todos de la tienda.`);
+  if(warnings.length>5)warnings.splice(5,warnings.length-5,`…y ${warnings.length-5} avisos más.`);
+  const days=[...new Set(txs.map(t=>t.sale_date))].sort(),sum=k=>txs.reduce((s,t)=>s+t[k],0);
+  return {ok:true,kind:'klap',txs,from:days[0],to:days[days.length-1],days:days.length,terminals:[...terms],
+    totals:{n:txs.length,sale:sum('sale'),total:sum('total'),commission:sum('commission'),paid:sum('paid')},warnings};
+}
+
 /* ------------------------------------------------------------------ equivalencia de nombres */
 const tokens=name=>norm(name).split(' ').filter(t=>t.length>1);
 // ¿Mismo nombre salvo mayúsculas, tildes y espacios? Es la única equivalencia que se acepta sin confirmar.
@@ -364,7 +437,7 @@ function matchPerson({source,name,rut},people,aliases){
 // Clave de una equivalencia: el usuario de Brink's se identifica por su ID; iTam solo trae el nombre.
 const aliasKey=(source,name,rut)=>source==='brinks'&&normRut(rut)?`id:${normRut(rut)}`:`nombre:${norm(name)}`;
 
-const api={toMoney,toLocalDateTime,readXlsxRows,unzip,parseBrinks,parseItam,parseAramco,norm,normRut,sameName,suggestName,matchPerson,aliasKey};
+const api={toMoney,toLocalDateTime,readXlsxRows,unzip,parseBrinks,parseItam,parseAramco,parseCsv,parseKlap,norm,normRut,sameName,suggestName,matchPerson,aliasKey};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.CashImport=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

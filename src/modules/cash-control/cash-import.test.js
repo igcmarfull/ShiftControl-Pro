@@ -1,4 +1,4 @@
-// Pruebas del lector de iTam, Brink's y Aramco. Sin dependencias: node src/modules/cash-control/cash-import.test.js
+// Pruebas del lector de iTam, Brink's, Aramco y Klap. Sin dependencias: node src/modules/cash-control/cash-import.test.js
 'use strict';
 const assert=require('assert');
 const zlib=require('zlib');
@@ -238,6 +238,45 @@ ok('rechaza otro archivo, columnas faltantes, días repetidos, fechas y montos i
   rows=F.aramcoRows();rows[2][1]='CH0001 - OTRA';assert.match(I.parseAramco(rows).error,/más de un local/);
   assert.match(I.parseAramco([F.aramcoRows()[0],[null,null,1,2,3,4,5,6,7,8]]).error,/no trae días/);
   assert.strictEqual(I.parseAramco([]).ok,false);
+});
+
+ok('el formato con detalle guarda venta total, efectivo de la estación y cada medio de pago',()=>{
+  const r=I.parseAramco(F.aramcoDetailRows()),d=r.days.find(x=>x.day==='2026-12-01');
+  assert.deepStrictEqual(Object.keys(d.medios),['efectivo','app-aramco','klap']);
+  assert.strictEqual(d.medios.klap.venta,11700000);assert.strictEqual(d.medios['app-aramco'].venta,1300000);
+  assert.strictEqual(d.venta_efectivo_pos+d.medios.klap.venta+d.medios['app-aramco'].venta,d.venta_total);
+  assert.strictEqual(d.diferencia_consignada,-500);
+  assert.ok(JSON.stringify(d.medios).length<4000);
+  assert.strictEqual(I.parseAramco(F.aramcoRows()).days[0].medios,undefined);
+});
+
+/* ------------------------------------------------------------------ Klap */
+ok('lee CSV con «;», comillas y BOM',()=>{
+  assert.deepStrictEqual(I.parseCsv('﻿a;b\r\n"x;1";"di ""hola"""\r\n\r\n'),[['a','b'],['x;1','di "hola"']]);
+  assert.deepStrictEqual(I.parseCsv('a,b\n1,2'),[['a','b'],['1','2']]);
+});
+ok('lee la liquidación Klap y descarta los datos sensibles',()=>{
+  const r=I.parseKlap(I.parseCsv(F.klapCsv()));
+  assert.ok(r.ok,r.error);
+  assert.strictEqual(r.txs.length,4);assert.strictEqual(r.from,'2026-12-08');assert.strictEqual(r.to,'2026-12-09');
+  assert.deepStrictEqual(r.totals,{n:4,sale:50700,total:50700,commission:627,paid:50073});
+  assert.deepStrictEqual(r.txs[1],{code:'90000000002',terminal:'9999999',branch_code:'100',sale_date:'2026-12-08',liquidation_date:'2026-12-09',
+    liquidation_number:'5000001',payment_date:'2026-12-09',tx_type:'VENTA CREDITO',installments:0,sale:25500,tip:0,total:25500,
+    commission:408,paid:25092,brand:'MASTERCARD',issuer:'EMISOR DEMO'});
+  const all=JSON.stringify(r);
+  for(const x of ['11111111','TITULAR','555000111','example.invalid','4321','AUT001','BANCO DEMO','COMERCIO DEMO','TIENDA DEMO'])
+    assert.ok(!all.includes(x),x);
+  assert.deepStrictEqual(r.warnings,[]);
+});
+ok('la liquidación Klap avisa o rechaza lo que no cuadra',()=>{
+  const rows=I.parseCsv(F.klapCsv());
+  let x=rows.map(r=>r.slice());x[1][16]='11000';assert.match(I.parseKlap(x).warnings[0],/90000000001: lo pagado no es total − comisión/);
+  x=rows.map(r=>r.slice());x[2][7]=x[1][7];assert.match(I.parseKlap(x).error,/Fila 3: la transacción 90000000001 viene dos veces/);
+  x=rows.map(r=>r.slice());x[1][6]='ayer';assert.match(I.parseKlap(x).error,/Fila 2: la fecha «ayer»/);
+  x=rows.map(r=>r.slice());x[1][14]='mucho';assert.match(I.parseKlap(x).error,/Fila 2: el monto de «total»/);
+  x=rows.map(r=>r.slice());x[0][16]='otra';assert.match(I.parseKlap(x).error,/faltan columnas: monto pagado/);
+  assert.match(I.parseKlap([['a','b']]).error,/No parece una liquidación de Klap/);
+  assert.match(I.parseKlap([rows[0]]).error,/no trae transacciones/);
 });
 
 (async()=>{

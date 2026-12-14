@@ -123,8 +123,31 @@ function aramcoDetailRows(){
   return rows;
 }
 
+// Liquidación Klap de la tienda (ficticia): mismas columnas que el portal, incluidas las sensibles (RUT, titular,
+// cuenta, correo, tarjeta, autorización) rellenas con datos inventados, para probar que el lector las descarta.
+const KLAP_HEAD=['rut','nombre','sucursal','código sucursal','fecha liquidacion','numero liquidacion','fecha venta','codigo mc','terminal',
+  'tipo tx','canal','cuotas','monto venta','propina','total','comision','monto pagado','banco abono','tipo cuenta abono',
+  'rut titular cuenta abono','nombre titular cuenta abono','numero cuenta abono','email cuenta corriente','numero tarjeta','fecha pago',
+  'codigo autorizacion','marca','emisor'];
+const klapTx=[
+  // código, fecha venta, tipo, total, comisión, marca
+  ['90000000001','2026-12-08','VENTA DEBITO',12000,96,'VISA'],
+  ['90000000002','2026-12-08','VENTA CREDITO',25500,408,'MASTERCARD'],
+  ['90000000003','2026-12-09','VENTA DEBITO',8900,71,'VISA'],
+  ['90000000004','2026-12-09','VENTA PREPAGO',4300,52,'MASTERCARD']
+];
+function klapCsv(){
+  const lines=[KLAP_HEAD.join(';')];
+  for(const [code,day,tipo,total,com,marca] of klapTx){
+    const pay=day==='2026-12-08'?'2026-12-09':'2026-12-10';
+    lines.push(['11111111-1','COMERCIO DEMO','TIENDA DEMO','100',pay,'5000001',day,code,'9999999',tipo,'POS','0',total,'0',total,com,total-com,
+      'BANCO DEMO','CUENTA CORRIENTE','11111111-1','TITULAR DEMO','555000111','demo@example.invalid','123456******4321',pay,'AUT001',marca,'EMISOR DEMO'].join(';'));
+  }
+  return '\uFEFF'+lines.join('\r\n')+'\r\n';
+}
+
 const aliases=[{source:'brinks',key:'id:77777777',employeeId:'e02'}];
 const nonStaff=['99000001','98000002','97000003'];   // usuarios Brink's que no son atendedoras (por atribuir)
 
-module.exports={aramcoRows,aramcoDetailRows,people,itamRows,brinksRows,aliases,nonStaff,serial,
+module.exports={aramcoRows,aramcoDetailRows,klapCsv,people,itamRows,brinksRows,aliases,nonStaff,serial,
   totals:{itamCash:7726672,brinks:7873000,identified:5010000,unattributed:2863000,preliminary:2716672}};

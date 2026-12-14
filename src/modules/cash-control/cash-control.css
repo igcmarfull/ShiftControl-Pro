@@ -239,20 +239,20 @@ body.light .hatch{background-image:repeating-linear-gradient(45deg,transparent 0
   background-image:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--cc-s1) 9%,transparent),transparent 55%)}
 .cc-hero.empty{grid-template-columns:1fr auto}
 .cc-hero.empty b{font-size:17px}.cc-hero.empty p{margin:4px 0 0;color:var(--muted);font-size:13px}
-.cc-hmain{display:flex;align-items:flex-end;gap:14px 20px;flex-wrap:wrap}
+.cc-hmain{display:flex;align-items:flex-end;justify-content:space-between;gap:14px 20px;flex-wrap:wrap;padding-right:clamp(0px,4vw,56px)}
 .cc-hn small{display:block;color:var(--muted);font-size:12px;font-weight:650;margin-bottom:2px}
 .cc-hn b{font-size:32px;letter-spacing:-.04em;line-height:1.05;white-space:nowrap}
 .cc-hn.pend b{color:var(--text)}
 .cc-hn.pend small::after{content:' ◷'}
 .cc-hn.ok small::after{content:' ✓';color:var(--cc-good)}
 .cc-har{color:var(--muted);font-size:22px;padding-bottom:4px}
-.cc-hside{display:flex;flex-direction:column;align-items:center;gap:8px}
+.cc-hside{display:flex;flex-direction:column;align-items:center;gap:8px;margin:-10px 0}
 .cc-hbar{grid-column:1/-1;display:flex;gap:2px;height:14px;border-radius:99px;overflow:hidden;background:var(--cc-soft)}
 .cc-hleg{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 22px;font-size:12.5px;color:var(--muted);margin-top:-6px}
 .cc-hleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .cc-hleg b{color:var(--text);margin-left:2px}
 .cc-hnote{grid-column:1/-1;margin:-8px 0 0;font-size:12px;color:var(--muted)}
-.cc-ring{position:relative;width:96px;height:96px}
+.cc-ring{position:relative;width:84px;height:84px}
 .cc-ring svg{width:100%;height:100%}
 .cc-ringbg{fill:none;stroke:var(--cc-soft);stroke-width:8}
 .cc-ringfg{fill:none;stroke:var(--cc-good);stroke-width:8;stroke-linecap:round}
@@ -375,7 +375,7 @@ body.light .cc-root{--cc-dneg:#1f5fbf;--cc-dpos:#d64545;--cc-dmid:#e8edf5}
   .cc-vr{grid-template-columns:minmax(0,1fr) auto}.cc-vb{grid-column:1/-1;grid-row:2}.cc-vd{min-width:0}
   .cc-wh{display:none}.cc-wr,.cc-wr.compact{grid-template-columns:minmax(0,1fr) 44px auto;gap:4px 10px}.cc-wr .x{display:none}.cc-wb{grid-column:1/-1;grid-row:2}
   .cc-cd em{display:none}.cc-lk{grid-template-columns:minmax(0,1fr) 100px}.cc-lk select{grid-column:1/-1}}
-@media (max-width:1100px){.cc-har{display:none}}
+@media (max-width:1100px){.cc-har{display:none}.cc-hmain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-right:0}.cc-hn b{font-size:clamp(22px,2.6vw,30px)}}
 @media (max-width:640px){.cc-hmr{grid-template-columns:84px minmax(220px,1fr) 70px;gap:6px}.cc-sh{grid-template-columns:70px minmax(0,1fr) 80px}}
 @media (max-width:640px){.cc-mts.wide .cc-mt{grid-template-columns:minmax(80px,120px) minmax(0,1fr) 70px}.cc-mts.wide em{display:none}}
 @media (max-width:640px){.cc-sk b{font-size:24px}}
@@ -433,8 +433,27 @@ body.cc-tab-on .finance-topbar .finance-actions,body.cc-tab-on #finance .finance
   .cc-alsum .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cc-alsum b{color:var(--cc-s1);font-size:13px;white-space:nowrap}
   .cc-hero{padding:16px;gap:12px}
-  .cc-hmain{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+  .cc-hmain{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding-right:0}
   .cc-hmain>.cc-hn:first-child{grid-column:1/-1}
   .cc-hn b{font-size:24px}.cc-hmain>.cc-hn:first-child b{font-size:30px}
   .cc-hside{display:none}
 }
+
+/* Para hoy (resumen de la mañana) */
+.cc-morn{background:var(--panel);border:1px solid color-mix(in srgb,var(--cc-s1) 40%,var(--line));border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.cc-mh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.cc-mh b{font-size:14px}
+.cc-mh span{font-size:12px;color:var(--muted);flex:1;min-width:0}
+.cc-morn .cc-al p .cc-lnk{padding:0 2px}
+/* Tablas con subtotal semanal */
+.cc-wt tr.cc-wkr td{background:var(--cc-soft);font-weight:700}
+.cc-wt tr.cc-mtr td{border-top:2px solid var(--line);font-weight:800}
+.cc-wt td small{display:block;font-weight:500}
+/* Depósito en el banco: sobres a marcar */
+.cc-drop.sm{padding:10px;flex-direction:row;flex-wrap:wrap;justify-content:center}
+.cc-pks{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto}
+.cc-pk{display:grid;grid-template-columns:auto minmax(0,1fr) 120px;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.cc-pk span{display:flex;flex-direction:column;min-width:0}
+.cc-pk small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-pk:has(input:checked){border-color:color-mix(in srgb,var(--cc-s1) 60%,var(--line));background:color-mix(in srgb,var(--cc-s1) 7%,transparent)}
+@media (max-width:640px){.cc-pk{grid-template-columns:auto minmax(0,1fr) 96px}.cc-mh span{flex-basis:100%;order:3}}
