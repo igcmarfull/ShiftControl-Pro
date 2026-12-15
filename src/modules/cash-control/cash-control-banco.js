@@ -5,7 +5,7 @@
    Sección de cash-control.js en su propio archivo (se carga antes que él): recibe en X las utilidades y el estado
    comunes, y devuelve sus funciones. */
 (window.CashControlParts=window.CashControlParts||{}).banco=function(X){
-const {$,AREA_LABEL,C,MONTHS,NOT_YET,S,areaOf,bankSplit,card,client,companyId,dmy,envelopesInCustody,err,esc,foot,itamByDay,
+const {$,AREA_LABEL,C,MONTHS,NOT_YET,S,areaOf,bankSplit,card,client,companyId,custodyParts,custodyStatus,dmy,envelopesInCustody,err,esc,foot,itamByDay,
   kpi,layer,money,monthRange,nameOf,nowLocal,num,pages,q,rpc,run,toast,todayOp,val,weekTable}=X;
 
 /* Depósitos en el banco (todos: la custodia los necesita), con sus sobres y lo que cada uno ya respalda de un Pago
@@ -56,17 +56,23 @@ function bankView(){
   const deps=B.deposits.filter(d=>inM(d)&&mine(d)),live=deps.filter(d=>!d.voided_at).map(d=>split.get(d.id)).filter(Boolean);
   const odd=live.filter(x=>x.loose!==0);
   const noEnv=live.filter(x=>x.noEnv).length;
-  const inCust=envelopesInCustody(a),custT=inCust.reduce((s,e)=>s+e.remaining,0);
-  const old=inCust.filter(e=>ageOf(e.receivedDate||e.date)>OLD_DAYS);
+  const cs=custodyStatus(a),inCust=cs.envs;
+  const old=inCust.filter(e=>ageOf(e.receivedDate||e.date)>OLD_DAYS),oldT=old.reduce((s,e)=>s+e.remaining,0);
   const un=islaUnpaid(),unOld=un.oldest&&ageOf(un.oldest)>OLD_DAYS;
-  const custLabel=a==='isla'?'Sobres de isla en custodia':a==='tienda'?'Sobres de tienda por depositar':'Sobres por depositar';
-  const kp=`<div class="cc-kp">
-    ${kpi(a==='todo'?'Depositado en el banco':`Depositado de ${AREA_LABEL[a].toLowerCase()} en el banco`,money(live.reduce((s,x)=>s+(x.noEnv&&a!=='todo'?0:part(x)),0)),
-      `<span class="cc-dl">${live.length} depósito(s) en ${mes}${noEnv&&a!=='todo'?` · ${noEnv} sin sobres (no suman)`:''}</span>`)}
-    ${kpi(custLabel,money(custT),old.length?`<span class="cc-dl warn">! ${old.length} con más de ${OLD_DAYS} días</span>`:`<span class="cc-dl">${inCust.length} sobre(s) en el buzón${a==='isla'?' · van a Brink\'s o al banco':''}</span>`,'',old.length?'warn':'')}
-    ${a==='tienda'?'':kpi('Isla en el banco sin Pago iTam',money(un.total),un.total?`<span class="cc-dl${unOld?' warn':''}">${un.list.length} depósito(s) · el más antiguo del ${dmy(un.oldest)}</span>`:'<span class="cc-dl up">✓ Todo respaldado en un Pago iTam</span>','',unOld?'warn':'')}
-    ${kpi('Depósitos que no calzan',`${odd.length}`,odd.length?'<span class="cc-dl warn">El monto no es la suma de sus sobres</span>':'<span class="cc-dl up">✓ Cada depósito calza con sus sobres</span>','',odd.length?'warn':'')}
-  </div>`;
+  const depT=live.reduce((s,x)=>s+(x.noEnv&&a!=='todo'?0:part(x)),0);
+  const depSub=`${live.length} depósito(s) en ${mes}${noEnv&&a!=='todo'?` · ${noEnv} sin sobres (no suman)`:''}`;
+  // Saldo de custodia: la barra es lo que sigue en los sobres; la parte rayada ya salió a Brink's sin decir de qué sobres.
+  const bar=cs.loose&&cs.inEnv>0?`<span class="cc-cbar" aria-hidden="true"><i style="width:${Math.max(0,cs.inEnv-cs.loose)/cs.inEnv*100}%"></i><i class="out" style="width:${Math.min(cs.loose,cs.inEnv)/cs.inEnv*100}%"></i></span>`:'';
+  const oddK=odd.length?kpi('Depósitos que no calzan',`${odd.length}`,'<span class="cc-dl warn">El monto no es la suma de sus sobres</span>','','warn'):'';
+  const cards=a==='tienda'?[
+      kpi('Sobres de tienda por depositar',money(cs.inEnv),old.length?`<span class="cc-dl warn">! ${old.length} con más de ${OLD_DAYS} días</span>`:`<span class="cc-dl">${inCust.length} sobre(s) en el buzón</span>`,'',old.length?'warn':''),
+      kpi('Depositado de tienda en el banco',money(depT),`<span class="cc-dl">${depSub}</span>`),
+      kpi('Depósitos que no calzan',`${odd.length}`,odd.length?'<span class="cc-dl warn">El monto no es la suma de sus sobres</span>':'<span class="cc-dl up">✓ Cada depósito calza con sus sobres</span>','',odd.length?'warn':'')]
+    :[kpi('En custodia (saldo)',money(cs.balance),`<span class="cc-dl">${esc(custodyParts(cs))}</span>`,bar,cs.balance<0?'crit':''),
+      kpi('Brink\'s sin sobres enlazados',money(cs.loose),cs.loose?`<span class="cc-dl warn">${cs.pend.length} transferencia(s) de custodia no dicen qué sobres llevaron</span><button class="cc-btn sm pri cc-kb" data-cc="links">Enlazar sobres</button>`:'<span class="cc-dl up">✓ Cada transferencia a Brink\'s tiene sus sobres</span>','',cs.loose?'warn':'good'),
+      kpi(a==='todo'?'Depositado en el banco':'Isla en el banco',money(depT),un.total?`<span class="cc-dl${unOld?' warn':''}">${money(un.total)} sin Pago iTam · el más antiguo del ${dmy(un.oldest)}</span>`:`<span class="cc-dl up">✓ Nada esperando Pago iTam · ${depSub}</span>`,'',unOld?'warn':un.total?'':'good'),oddK];
+  const shownCards=cards.filter(Boolean);
+  const kp=`<div class="cc-kp${shownCards.length===3?' three':''}">${shownCards.join('')}</div>`;
   const rows=deps.map(d=>{const ls=bankLinksOf(d.id),x=split.get(d.id),s=ls.reduce((t,l)=>t+ +l.amount,0),diff=+d.amount-s;
     const folios=ls.map(l=>S.data.envelopes.find(e=>e.id===l.envelope_id)?.folio).filter(Boolean);
     const chip=d.voided_at?`<small>Anulado: ${esc(d.void_reason||'')}</small>`:!ls.length?'<span class="cc-st warn">Sin sobres</span>':diff===0?'<span class="cc-st good">✓ Calza</span>':`<span class="cc-st warn">${diff>0?'Depósito':'Sobres'} +${money(Math.abs(diff))}</span>`;
@@ -74,12 +80,14 @@ function bankView(){
     return `<tr class="${d.voided_at?'void':''}"><td>${dmy(d.deposited_on)}<small>${esc([d.bank,d.reference].filter(Boolean).join(' · '))}</small></td><td class="n"><b>${money(d.amount)}</b></td>
       <td>${folios.length?esc(folios.slice(0,3).join(', '))+(folios.length>3?` y ${folios.length-3} más`:''):'—'}<small>${esc(det)}</small></td><td>${chip}</td>
       <td class="r">${d.photo_path?`<button class="cc-lnk" data-cc="receipt" data-id="${d.id}">Comprobante</button> `:''}${d.voided_at?'':`<button class="cc-lnk dim" data-cc="voidbank" data-id="${d.id}">Anular</button>`}</td></tr>`}).join('');
-  const list=card(`Depósitos en el banco · ${mes}`,`Cada depósito lleva los sobres que fueron en él (de isla, de tienda o de ambas) y su comprobante. Si el monto no es la suma de los sobres, se marca para revisar.${a==='tienda'?'':' La plata de isla se paga después a iTam desde el banco: márcalo en «¿Qué cubrió el Pago iTam?» de la pestaña Aramco.'}`,
-    deps.length?`<div class="cc-tw"><table class="cc-t"><thead><tr><th>Fecha</th><th class="n">Monto</th><th>Sobres</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="cc-empty">Sin depósitos en el banco en ${mes}.</div>`,
-    '','<button class="cc-btn sm pri" data-cc="bank">＋ Depósito en el banco</button>');
-  const pend=inCust.length?card(a==='isla'?'Sobres de isla en el buzón':a==='tienda'?'Sobres de tienda en el buzón':'Sobres en el buzón',`Lo que falta depositar, del más antiguo al más nuevo.${a==='tienda'?'':' Los de isla pueden ir a Brink\'s o al banco.'}`,
-    `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Folio</th><th>Recibido</th><th class="n">Queda</th></tr></thead><tbody>${inCust.slice().sort((p,q)=>(p.receivedDate||p.date)<(q.receivedDate||q.date)?-1:1).map(e=>{const age=ageOf(e.receivedDate||e.date);
-      return `<tr><td><b>${esc(e.folio)}</b><small>${esc(nameOf(e.employeeId))}${a==='todo'?` · ${AREA_LABEL[areaOf(e.employeeId)].toLowerCase()}`:''}</small></td><td>${dmy(e.receivedDate||e.date)}${age>OLD_DAYS?` <span class="cc-st warn">${age} días</span>`:''}</td><td class="n">${money(e.remaining)}</td></tr>`}).join('')}</tbody></table></div>`):'';
+  const list=deps.length?card(`Depósitos en el banco · ${mes}`,`Cada depósito lleva los sobres que fueron en él (de isla, de tienda o de ambas) y su comprobante.${a==='tienda'?'':' La plata de isla se paga después a iTam desde el banco: márcalo en «¿Qué cubrió el Pago iTam?» de la pestaña Aramco.'}`,
+      `<div class="cc-tw"><table class="cc-t"><thead><tr><th>Fecha</th><th class="n">Monto</th><th>Sobres</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`,
+      '','<button class="cc-btn sm pri" data-cc="bank">＋ Depósito en el banco</button>')
+    :`<div class="cc-emp1"><span>Sin depósitos en el banco en ${mes}.</span><button class="cc-btn sm pri" data-cc="bank">＋ Depósito en el banco</button></div>`;
+  const pend=inCust.length?card(a==='isla'?'Sobres de isla en el buzón':a==='tienda'?'Sobres de tienda en el buzón':'Sobres en el buzón',
+    `${old.length?`${old.length} con más de ${OLD_DAYS} días · ${money(oldT)}. `:''}Del más antiguo al más nuevo.${a==='tienda'?'':' Los de isla pueden ir a Brink\'s o al banco.'}`,
+    `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Folio</th><th>Persona · jornada</th><th>En el buzón</th><th class="n">Queda</th></tr></thead><tbody>${inCust.slice().sort((p,q)=>(p.receivedDate||p.date)<(q.receivedDate||q.date)?-1:1).map(e=>{const age=ageOf(e.receivedDate||e.date);
+      return `<tr><td><b>${esc(e.folio)}</b></td><td>${esc(nameOf(e.employeeId))}<small>${dmy(e.date)}${a==='todo'?` · ${AREA_LABEL[areaOf(e.employeeId)].toLowerCase()}`:''}</small></td><td><span class="cc-st ${age>OLD_DAYS?'warn':'none'}">${age} día${age===1?'':'s'}</span></td><td class="n"><b>${money(e.remaining)}</b></td></tr>`}).join('')}</tbody></table></div>`):'';
   const klap=a==='isla'?'':klapCard();
   return `${kp}${list}${pend&&klap?`<div class="cc-g2">${pend}${klap}</div>`:pend+klap}`;
 }

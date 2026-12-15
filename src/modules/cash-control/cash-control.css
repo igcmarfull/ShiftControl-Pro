@@ -458,3 +458,77 @@ body.cc-tab-on .finance-topbar .finance-actions,body.cc-tab-on #finance .finance
 .cc-pk small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cc-pk:has(input:checked){border-color:color-mix(in srgb,var(--cc-s1) 60%,var(--line));background:color-mix(in srgb,var(--cc-s1) 7%,transparent)}
 @media (max-width:640px){.cc-pk{grid-template-columns:auto minmax(0,1fr) 96px}.cc-mh span{flex-basis:100%;order:3}}
+
+/* Banco: saldo de custodia, KPI con botón y estado vacío en una línea */
+.cc-kp.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.cc-cbar{display:flex;gap:2px;height:7px;margin:2px 0 6px;border-radius:99px;overflow:hidden;background:var(--cc-soft)}
+.cc-cbar i{display:block;height:100%;background:var(--cc-s3)}
+.cc-cbar i.out{background:repeating-linear-gradient(135deg,var(--cc-warn) 0 3px,transparent 3px 6px)}
+.cc-kb{margin-top:8px}
+.cc-emp1{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px dashed var(--line);border-radius:16px;padding:12px 16px;font-size:13.5px;color:var(--muted)}
+
+/* Trabajadoras: barra de lo rendido sobre lo esperado y fila que se abre */
+.cc-cb{display:flex;gap:2px;width:100%;min-width:90px;height:10px;border-radius:4px;overflow:hidden;background:var(--cc-soft)}
+.cc-cb i{display:block;height:100%;flex:none}
+.cc-wrow{cursor:pointer}
+.cc-wrow:hover td,.cc-wrow.on td{background:var(--cc-soft)}
+.cc-wrow td:first-child b{white-space:nowrap}
+.cc-wrow td:last-child small{display:block;white-space:normal;max-width:260px;margin-left:auto;color:var(--muted);font-size:11.5px}
+.cc-ark td:first-child b,.cc-et td:first-child b,.cc-env b{white-space:nowrap}
+.cc-wx td{background:var(--cc-soft);padding-top:4px!important}
+.cc-wxg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:16px;align-items:start;padding:4px 0 8px}
+.cc-wxg small{display:block;color:var(--muted);font-weight:650;font-size:12px;margin-bottom:6px}
+.cc-wxa{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.cc-chs{display:flex;flex-wrap:wrap;gap:6px}
+.cc-ch1{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--panel);border:1px solid var(--line);white-space:nowrap}
+
+/* Brink's: grupos por turno con subtotal */
+.cc-tt tr.cc-grp td{background:var(--cc-soft);font-weight:750;font-size:12.5px;padding-top:7px;padding-bottom:7px}
+.cc-tt tr.cc-grp span{color:var(--muted);font-weight:600}
+.cc-tt td small{display:block;color:var(--muted);font-size:11.5px;font-weight:500}
+.cc-t tr.cc-hl td{background:color-mix(in srgb,var(--cc-warn) 9%,transparent)}
+.cc-t small.cc-neg{color:inherit;font-weight:650}
+
+/* Sobres y custodia: saldo de hoy con su curva y el tablero buzón → Brink's → banco */
+.cc-csh{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,340px);gap:18px;align-items:center}
+.cc-cs2{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-end}
+.cc-cs2 small{display:block;color:var(--muted);font-weight:650;font-size:12.5px}
+.cc-cs2 b{display:block;font-size:30px;letter-spacing:-.035em;line-height:1.1;margin-top:3px}
+.cc-cs2>div+div b{font-size:20px;color:var(--muted)}
+.cc-cs2 b.neg{color:var(--cc-crit)}
+.cc-csh .cc-sub{margin:8px 0 0}
+.cc-spw small{display:block;color:var(--muted);font-size:11.5px;text-align:right;margin-top:2px}
+.cc-spk{display:block;width:100%;height:auto;overflow:visible}
+.cc-spk path{fill:none;stroke:var(--cc-s1);stroke-width:2;stroke-linejoin:round}
+.cc-spk line.z{stroke:var(--cc-axis);stroke-width:1;stroke-dasharray:3 3}
+.cc-spk circle{fill:var(--cc-s1);stroke:var(--panel);stroke-width:2}
+.cc-kan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.cc-kan.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cc-kcol{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:7px;min-width:0;box-shadow:var(--shadow)}
+.cc-kcol.warn{border-color:color-mix(in srgb,var(--cc-warn) 55%,var(--line))}
+.cc-kcol h4{margin:0;font-size:12.5px;color:var(--muted);font-weight:700}
+.cc-kcol>small{color:var(--muted);font-size:12px;margin:-4px 0 4px}
+.cc-kt{font-size:22px;letter-spacing:-.03em;line-height:1.1}
+.cc-kcol .cc-more{padding:6px}
+.cc-kcol>.cc-btn{align-self:flex-start}
+.cc-env{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px}
+.cc-env>span{display:flex;flex-direction:column;min-width:0}
+.cc-env>span small{color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cc-env>span.r{align-items:flex-end;flex:none;gap:3px}
+.cc-env.dash{border-style:dashed}
+.cc-env .cc-st{font-size:11px;padding:1px 7px}
+@media (max-width:1180px){.cc-kp.three{grid-template-columns:repeat(2,minmax(0,1fr))}.cc-kan{grid-template-columns:minmax(0,1fr)}.cc-kan.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){
+  .cc-csh{grid-template-columns:minmax(0,1fr)}.cc-cs2 b{font-size:25px}
+  .cc-kan.two{grid-template-columns:minmax(0,1fr)}
+  .cc-wxg{grid-template-columns:minmax(0,1fr)}.cc-wxa{align-items:flex-start}
+  .cc-cb{min-width:40px}
+  /* en el teléfono la fila muestra nombre, barra y resultado; el detalle trae los montos */
+  .cc-wt th:nth-child(3),.cc-wt th:nth-child(4),.cc-wrow td:nth-child(3),.cc-wrow td:nth-child(4){display:none}
+  .cc-wrow td:first-child b{white-space:normal}
+  .cc-t.cc-wt{min-width:0}
+  .cc-wrow td:nth-child(2){width:22%}
+  .cc-wt th,.cc-wt td{padding-left:5px;padding-right:5px}.cc-wrow .cc-st{padding:3px 7px;font-size:11.5px}
+  .cc-wrow td:last-child small{max-width:120px}
+  .cc-emp1 .cc-btn{flex:1}
+}
