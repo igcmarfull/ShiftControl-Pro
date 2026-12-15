@@ -5,7 +5,7 @@
    Sección de cash-control.js en su propio archivo (se carga antes que él): recibe en X las utilidades y el estado
    comunes, y devuelve sus funciones. */
 (window.CashControlParts=window.CashControlParts||{}).banco=function(X){
-const {$,AREA_LABEL,C,MONTHS,NOT_YET,S,areaOf,bankSplit,card,client,companyId,custodyParts,custodyStatus,dmy,envelopesInCustody,err,esc,foot,itamByDay,
+const {$,AREA_LABEL,C,G,MONTHS,NOT_YET,S,areaOf,bankSplit,card,moneyFlow,periodShort,side,client,companyId,custodyParts,custodyStatus,dmy,envelopesInCustody,err,esc,foot,itamByDay,
   kpi,layer,money,monthRange,nameOf,nowLocal,num,pages,q,rpc,run,toast,todayOp,val,weekTable}=X;
 
 /* Depósitos en el banco (todos: la custodia los necesita), con sus sobres y lo que cada uno ya respalda de un Pago
@@ -89,7 +89,12 @@ function bankView(){
     `<div class="cc-tw"><table class="cc-t cc-ark"><thead><tr><th>Folio</th><th>Persona · jornada</th><th>En el buzón</th><th class="n">Queda</th></tr></thead><tbody>${inCust.slice().sort((p,q)=>(p.receivedDate||p.date)<(q.receivedDate||q.date)?-1:1).map(e=>{const age=ageOf(e.receivedDate||e.date);
       return `<tr><td><b>${esc(e.folio)}</b></td><td>${esc(nameOf(e.employeeId))}<small>${dmy(e.date)}${a==='todo'?` · ${AREA_LABEL[areaOf(e.employeeId)].toLowerCase()}`:''}</small></td><td><span class="cc-st ${age>OLD_DAYS?'warn':'none'}">${age} día${age===1?'':'s'}</span></td><td class="n"><b>${money(e.remaining)}</b></td></tr>`}).join('')}</tbody></table></div>`):'';
   const klap=a==='isla'?'':klapCard();
-  return `${kp}${list}${pend&&klap?`<div class="cc-g2">${pend}${klap}</div>`:pend+klap}`;
+  const x=S.last,f=x?moneyFlow(x):null,rest=f?Math.max(0,f.expected-f.brinks-f.env-f.adj):0;
+  const flow=f&&(f.expected||f.env)?card('Dónde terminó la plata',`Del efectivo esperado en iTam (${esc(periodShort())}) a Brink's, sobres y ajustes; los sobres contados, al banco, a Brink's o en custodia.`,
+    side(G().sankey(f),`${esc(periodShort())} · ${AREA_LABEL[a].toLowerCase()}`,[['Esperado iTam',money(f.expected)],...(f.brinks?[['→ Brink\'s',money(f.brinks)]]:[]),['→ Sobres',money(f.env)],
+      ...(f.envBank?[['<span class="cc-ind">de esos, al banco</span>',money(f.envBank)]]:[]),...(f.envBrinks?[['<span class="cc-ind">de esos, a Brink\'s</span>',money(f.envBrinks)]]:[]),...(f.envLeft?[['<span class="cc-ind">de esos, en custodia</span>',money(f.envLeft)]]:[]),
+      ...(f.adj?[['→ Ajustes',money(f.adj)]]:[]),'-',[rest?'Por resolver':'✓ Todo rendido',money(rest),rest?'crit':'']])):'';
+  return `${kp}${flow}${list}${pend&&klap?`<div class="cc-g2">${pend}${klap}</div>`:pend+klap}`;
 }
 function openBank(){
   const B=S.data.bank;if(!B?.ok){toast(B?.message||NOT_YET);return}

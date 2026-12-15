@@ -28,7 +28,7 @@ const MESSAGES={forbidden:'Solo el administrador puede hacer esto.',day_closed:'
 function nowLocal(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`}
 const todayOp=()=>C().operationalDateOf(nowLocal());
 
-const S={area:(()=>{try{const v=localStorage.getItem('cc.area');return ['isla','tienda','todo'].includes(v)?v:'isla'}catch(e){return 'isla'}})(),tab:'resumen',trendDays:30,showAlerts:false,status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false,showEnv:false,openWorker:null,cross:'efectivo',morning:null};
+const S={area:(()=>{try{const v=localStorage.getItem('cc.area');return ['isla','tienda','todo'].includes(v)?v:'isla'}catch(e){return 'isla'}})(),tab:'resumen',trendDays:30,showAlerts:false,status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false,showEnv:false,openWorker:null,cross:'efectivo',morning:null,audf:'todo'};
 
 /* Secciones en archivos propios (cash-control-aramco.js, -banco.js, -hoy.js e -importar.js, que se cargan antes que
    este): sus funciones se asignan al final, en «partes». */
@@ -250,16 +250,11 @@ function head(x){
   const stored=day?storedDay(r.from):null;
   const dayActs=!day?'':stored==='cerrada'
     ?`<button class="cc-btn" data-cc="reopen">Reabrir jornada</button>`
-    :`${stored==='en_revision'?'<button class="cc-btn" data-cc="unreview">Quitar «En revisión»</button>':'<button class="cc-btn" data-cc="review">Marcar en revisión</button>'}<button class="cc-btn" data-cc="close">Cerrar jornada</button>`;
-  return `<div class="cc-top">
-    <div><span class="cc-kick">Finanzas · Control de efectivo</span><h2>Centro de Control de Efectivo</h2>
-      <p>iTam → Brink's y buzón · conciliación por trabajadora, custodia y cierre de jornadas</p></div>
-    <div class="cc-acts">
-      <button class="cc-btn" data-cc="import" data-kind="itam"><span class="cc-om" aria-hidden="true">↥ </span><span class="cc-od">Importar </span>iTam</button>
-      <button class="cc-btn" data-cc="import" data-kind="brinks"><span class="cc-om" aria-hidden="true">↥ </span><span class="cc-od">Importar </span>Brink's</button>
-      <button class="cc-btn pri" data-cc="envelope">＋ Sobre<span class="cc-od"> del buzón</span></button>
-    </div></div>
-  <div class="cc-nav">
+    :`${stored==='en_revision'?'<button class="cc-btn" data-cc="unreview">Quitar «En revisión»</button>':'<button class="cc-btn" data-cc="review">Marcar en revisión</button>'}<button class="cc-btn cc-om" data-cc="close">Cerrar jornada</button>`;
+  const menu=day?`<details class="cc-mm"><summary class="cc-btn ic" aria-label="Acciones de la jornada" title="Acciones de la jornada">⋯</summary><div class="cc-mmp">${dayActs}</div></details>`:'';
+  const closeBtn=day&&stored!=='cerrada'?'<button class="cc-btn cc-od" data-cc="close">Cerrar jornada</button>':'';
+  return `<div class="cc-nav cc-bar">
+    <h2 class="cc-bt">Control de efectivo</h2>
     <div class="cc-seg cc-area" role="group" aria-label="Área">${['isla','tienda','todo'].map(k=>`<button class="${S.area===k?'on':''}" data-cc="area" data-area="${k}" aria-pressed="${S.area===k}">${AREA_LABEL[k]}</button>`).join('')}</div>
     <div class="cc-seg" role="group" aria-label="Período">${[['day','Día'],['week','Semana'],['month','Mes']].map(([k,l])=>`<button class="${S.mode===k?'on':''}" data-cc="mode" data-mode="${k}" aria-pressed="${S.mode===k}">${l}</button>`).join('')}</div>
     <div class="cc-step"><button class="cc-btn ic" data-cc="prev" aria-label="Período anterior">‹</button>
@@ -267,8 +262,11 @@ function head(x){
       <button class="cc-btn ic" data-cc="next" aria-label="Período siguiente">›</button>
       <button class="cc-btn" data-cc="today">Hoy</button></div>
     <div class="cc-pl"><b><span class="cc-od">${esc(periodLabel())}</span><span class="cc-om">${esc(periodShort())}</span></b>${x?stateChip(x.state):''}</div>
-    <div class="cc-acts">${dayActs}</div>
-    ${dayActs?`<details class="cc-mm"><summary class="cc-btn ic" aria-label="Acciones de la jornada" title="Acciones de la jornada">⋯</summary><div class="cc-mmp">${dayActs}</div></details>`:''}
+    <div class="cc-acts cc-imp">
+      <button class="cc-btn" data-cc="import" data-kind="itam"><span aria-hidden="true">↥ </span>iTam</button>
+      <button class="cc-btn" data-cc="import" data-kind="brinks"><span aria-hidden="true">↥ </span>Brink's</button>
+      <button class="cc-btn pri" data-cc="envelope">＋ Sobre</button>
+      ${closeBtn}</div>${menu}
   </div>`;
 }
 function alerts(x){
@@ -337,6 +335,27 @@ function cumulativeHead(c){
     tone:c.total>0?'crit':c.total<0?'warn':'good',sub:c.pre?`${c.pre} jornada(s) sin cerrar: cifra preliminar`:''});
 }
 const narrowView=()=>!!window.matchMedia?.('(max-width:640px)').matches;
+/* % rendido de cada jornada (null si no hay reporte iTam). */
+const pctPoints=days=>days.map(d=>{const t=d.res.totals,has=d.state!=='sin_informacion'&&!d.noItam&&t.expected>0;
+  return {date:d.date,p:has?(t.identified+t.envelopesVerified+t.adjustments)/t.expected:null,note:has?`${d.label}${finalDay(d)?'':' (preliminar)'}`:d.noItam?'falta el reporte iTam':'sin información'}});
+/* Bloque principal del Resumen: lo por resolver en grande, el anillo de con qué se rindió y el % rendido de 14 días. */
+function heroB(x,note){
+  const t=x.res.totals;
+  if(!t.expected&&!t.brinksTotal&&!t.envelopesVerified)return G().hero(t,{});
+  const rend=t.identified+t.envelopesVerified+t.adjustments,left=t.expected-rend,fin=finalDay(x);
+  const lab=left<0?'Rendido de más':fin?'Diferencia':'Por resolver';
+  const pct=t.expected?rend/t.expected:null;
+  const parts=[{k:'Brink\'s',v:t.identified,c:'var(--cc-s2)'},{k:'Sobres',v:t.envelopesVerified,c:'var(--cc-s3)'},{k:'Ajustes',v:t.adjustments,c:'var(--cc-exp)'},{k:'Por resolver',v:Math.max(0,left),hatch:true}];
+  const narrow=narrowView();
+  return `<article class="cc-card cc-hb">
+    <div class="cc-hbt"><div class="cc-hbn ${left>0?(fin?'crit':'pend'):left<0?'over':'ok'}"><small>${lab}</small><b>${left===0?'✓ $0':money(Math.abs(left))}</b></div>
+      <div class="cc-hbn ref"><small>Esperado en iTam</small><b>${money(t.expected)}</b></div>
+      <div class="cc-hbn ref"><small>Rendido</small><b>${money(rend)}</b></div>
+      <div class="cc-hbs">${t.unattributed?`<span class="cc-st warn">! Brink's sin atribuir ${money(t.unattributed)}</span>`:''}</div></div>
+    <div class="cc-hbg"><div>${G().donut(parts,{center:pct==null?'—':`${Math.round(pct*100)} %`,sub:'rendido'})}</div>
+      <div><small class="cc-hbl">% rendido · últimos 14 días</small>${G().pctTrend(pctPoints(dayRows(trendRange(14))),{width:narrow?420:560,height:200})}</div></div>
+    ${note?`<p class="cc-hnote">${note}</p>`:''}</article>`;
+}
 /* Tarjeta chica del Resumen: tendencia de los últimos 30 días, lleva a Análisis. */
 function trendCard(){
   const c=cumulative(dayRows(trendRange(30)));
@@ -363,12 +382,6 @@ function analysis(){
   });
   const now=dn(todayOp()),age=[[0,0],[0,0],[0,0]];
   envelopesInCustody().forEach(e=>{const a=now-dn(e.receivedDate||e.date),i=a<=1?0:a<=3?1:2;age[i][0]++;age[i][1]+=e.remaining});
-  // diferencia acumulada por trabajadora en las jornadas cerradas
-  const acc=new Map();
-  days.filter(x=>x.state==='cerrada'||x.state==='cuadrada').forEach(x=>x.res.rows.forEach(r=>acc.set(r.employeeId,(acc.get(r.employeeId)||0)+r.difference)));
-  const closedN=days.filter(x=>x.state==='cerrada'||x.state==='cuadrada').length;
-  const rank=[...acc.entries()].filter(([,v])=>v).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,6)
-    .map(([id,v])=>({k:nameOf(id),v:Math.abs(v),label:money(v),tone:v>0?'crit':'warn',sub:v>0?'▲ falta':'▼ sobra',tip:`${nameOf(id)}: ${money(v)} en ${closedN} jornada(s) cerradas`}));
   const lbl=`${dmy(tr.from)} al ${dmy(tr.to)}`;
   // series para los gráficos de líneas
   const info=days.filter(x=>x.state!=='sin_informacion'&&!x.noItam);
@@ -380,9 +393,24 @@ function analysis(){
   const sign=signOf;
   // en el celular se dibuja más angosto para que el texto del gráfico se lea
   const narrow=narrowView(),wBig=narrow?420:760,wSmall=narrow?420:520;
-  const ranges=[[7,'7 días'],[30,'30 días'],[90,'90 días']];
+  const ranges=[[7,'7 días'],[14,'14 días'],[30,'30 días'],[90,'90 días']];
+  // diferencia acumulada por persona, jornada a jornada (las jornadas sin iTam no suman)
+  const ppl=new Map();
+  info.forEach((x,i)=>x.res.rows.forEach(r=>{if(!ppl.has(r.employeeId))ppl.set(r.employeeId,new Array(info.length).fill(null));ppl.get(r.employeeId)[i]=r.difference}));
+  const sparks=[...ppl.entries()].map(([id,arr])=>{let c=0;const pts=arr.map(v=>(c+=v||0));return {id,name:nameOf(id),pts,total:c}})
+    .filter(o=>o.total).sort((a,b)=>Math.abs(b.total)-Math.abs(a.total)).slice(0,12);
+  const sales=C().reconcile(calcInput(tr)).totals.salesByMethod;
   return `<div class="cc-anl"><p class="cc-sub">${lbl}. Solo datos importados; las jornadas sin cerrar se marcan como preliminares.</p>
       <div class="cc-seg sm" role="group" aria-label="Rango">${ranges.map(([dd,l])=>`<button type="button" class="${dd===S.trendDays?'on':''}" aria-pressed="${dd===S.trendDays}" data-cc="trend" data-days="${dd}">${l}</button>`).join('')}</div></div>
+    ${card('Quién y cuándo','Diferencia de cada trabajadora en cada jornada; más rojo, más faltó. A la derecha, lo acumulado en el período.',G().heatmap(days,nameOf))}
+    <div class="cc-g2">
+      ${card('Diferencia acumulada por persona',`Cómo se fue sumando lo de cada una en ${info.length} jornada(s) con iTam${pre?'; incluye jornadas sin cerrar (preliminar)':''}. La que sube sin parar es la que hay que mirar.`,G().sparkRows(sparks))}
+      ${card('Turno contra turno','Turno según los depósitos y sobres de cada trabajadora ese día. Sirve para ver dónde se pierde la plata, no para culpar a alguien por la hora.',G().shiftCols(shiftList))}
+    </div>
+    <div class="cc-g2">
+      ${card('% rendido por jornada','Brink\'s + sobres + ajustes sobre el efectivo esperado en iTam.',G().pctTrend(pctPoints(days),{width:wSmall,height:220}))}
+      ${card('Ventas por medio de pago','Según los reportes iTam del período.',G().methods(sales))}
+    </div>
     ${card('Diferencia acumulada','Suma día a día de lo que faltó (sube) o sobró (baja). Pasa el dedo sobre la línea para ver cada jornada.',
       cumulativeHead({total,avg,pre,n:info.length})+
       G().stock(cumPts,[{k:'c',label:'Acumulado',color:'var(--cc-s1)',area:true}],{height:250,width:wBig}))}
@@ -393,11 +421,6 @@ function analysis(){
       ${card('Saldo en custodia','Efectivo de sobres que administración tiene por depositar, al cierre de cada día.',
         G().stockHead({label:'Saldo hoy',value:money(b1),change:`${sign(b1-b0)} ${money(Math.abs(b1-b0))} en el período`,tone:b1<0?'crit':'',sub:`${envelopesInCustody().length} sobre(s) por depositar`})+
         G().stock(bPts,[{k:'b',label:'Saldo',color:'var(--cc-s3)',area:true}],{height:250,width:wSmall}),'','<button class="cc-lnk" data-cc="tab" data-tab="sobres">Ver detalle</button>')}
-    </div>
-    ${card('Quién y cuándo','Diferencia de cada trabajadora en cada jornada. Ordenado por diferencia acumulada.',G().heatmap(days,nameOf))}
-    <div class="cc-g2">
-      ${card('Por turno','Turno según los depósitos y sobres de cada trabajadora ese día.',G().shifts(shiftList))}
-      ${card('Diferencia acumulada',`Jornadas cerradas del período (${closedN}).`,rank.length?G().bars(rank):'<div class="cc-empty">Sin diferencias en jornadas cerradas.</div>')}
     </div>
     <div class="cc-g2">
       ${card('Sobres: días hasta el depósito','Desde que se recibe el sobre hasta su transferencia a Brink\'s.',G().bars([['1 día o menos',0],['2 días',1],['3 días',2],['4 días o más',3]].map(([k,i])=>({k,v:lag[i],label:`${lag[i]}`,sub:'sobre(s)',tone:i===3?'warn':''})),{note:'Lo del fin de semana que se deposita el lunes cae en 2 o 3 días.'}))}
@@ -422,14 +445,13 @@ function diffChip(d){return d>0?`<span class="cc-st crit">Falta ${money(d)}</spa
    y resultado. Lo que deja pendiente a todas se dice una vez arriba; cada fila muestra solo lo suyo. Tocar una fila abre
    sus depósitos y sobres; «Ver detalle y ajustes» abre la ficha completa. */
 function workersTable(x){
-  const cols=[{k:'n',l:'Trabajadora',v:r=>nameOf(r.employeeId)},{k:'p',l:'Rendido de lo esperado',v:r=>r.expected?(r.brinks+r.envelopes+r.adjustments)/r.expected:0},
-    {k:'e',l:'Esperado',num:1,v:r=>r.expected},{k:'r',l:'Rendido',num:1,v:r=>r.brinks+r.envelopes+r.adjustments},{k:'d',l:'Resultado',num:1,v:r=>r.difference}];
+  const cols=[{k:'n',l:'Trabajadora',v:r=>nameOf(r.employeeId)},{k:'e',l:'Esperado',num:1,v:r=>r.expected},
+    {k:'b',l:'Brink\'s',num:1,v:r=>r.brinks},{k:'s',l:'Sobres',num:1,v:r=>r.envelopes+r.adjustments},{k:'d',l:'Resultado',num:1,v:r=>r.difference}];
   const def={k:'d',dir:-1};
   const rows=sortRows('workers',x.res.rows,cols,def);
   if(!rows.length)return '<div class="cc-empty">Sin trabajadoras en el período.</div>';
   const common=rows[0].reasons.filter(m=>rows.every(r=>r.reasons.includes(m)));
   const inR=d=>d>=x.r.from&&d<=x.r.to,many=x.r.from!==x.r.to;
-  const pct=v=>Math.max(0,Math.min(100,v*100));
   const detail=r=>{const id=r.employeeId;
     const txs=S.data.txs.filter(t=>t.employee_id===id&&t.kind==='trabajadora'&&inR(t.operational_date)).sort((a,b)=>String(a.started_at).localeCompare(String(b.started_at)));
     const envs=S.data.envelopes.filter(e=>e.employee_id===id&&e.status!=='anulado'&&inR(e.operational_date));
@@ -438,13 +460,50 @@ function workersTable(x){
       <div><small>Sobres ${money(r.envelopes)}${r.envelopesPending?` · ${money(r.envelopesPending)} sin contar`:''}</small><div class="cc-chs">${envs.length?envs.map(e=>`<span class="cc-ch1">${esc(e.folio)} · <b>${money(e.counted??e.declared)}</b> ${e.status==='verificado'?'✓ contado':esc(ENV_LABEL[e.status].toLowerCase())}</span>`).join(''):'<span class="cc-mini">Sin sobres.</span>'}</div></div>
       <div class="cc-wxa">${r.adjustments?`<small>Ajustes aprobados ${money(r.adjustments)}</small>`:''}<button class="cc-btn sm" data-cc="worker" data-id="${esc(id)}">Ver detalle y ajustes</button></div></div></td></tr>`};
   return `${common.length?`<div class="cc-note">Pendiente para todas: ${common.map(esc).join(' · ')}</div>`:''}
-    <div class="cc-leg"><span><i style="background:var(--cc-s2)"></i>Brink's</span><span><i style="background:var(--cc-s3)"></i>Sobres</span><span><i style="background:var(--cc-exp)"></i>Ajustes</span></div>
     <div class="cc-tw"><table class="cc-t cc-wt"><thead>${th('workers',cols,def)}</thead><tbody>${rows.map(r=>{const open=S.openWorker===r.employeeId,e=r.expected;
       const own=r.reasons.filter(m=>!common.includes(m));
-      const bar=e?`<span class="cc-cb" title="${esc(`Brink's ${money(r.brinks)} · sobres ${money(r.envelopes)}${r.adjustments?` · ajustes ${money(r.adjustments)}`:''} de ${money(e)}`)}">${[[r.brinks,'s2'],[r.envelopes,'s3'],[r.adjustments,'exp']].filter(([v])=>v>0).map(([v,c])=>`<i style="width:${pct(v/e)}%;background:var(--cc-${c})"></i>`).join('')}</span>`:'<small>Sin venta en iTam</small>';
-      return `<tr class="cc-wrow${open?' on':''}" data-cc="wopen" data-id="${esc(r.employeeId)}" tabindex="0" aria-expanded="${open}"><td><b>${open?'▾':'▸'} ${esc(nameOf(r.employeeId))}</b></td><td>${bar}</td>
-        <td class="n">${money(e)}</td><td class="n">${money(r.brinks+r.envelopes+r.adjustments)}${r.envelopesPending?`<small>+${money(r.envelopesPending)} sin contar</small>`:''}</td>
+      const dash=v=>v?money(v):'<span class="cc-faint">—</span>';
+      return `<tr class="cc-wrow${open?' on':''}" data-cc="wopen" data-id="${esc(r.employeeId)}" tabindex="0" aria-expanded="${open}"><td><b>${open?'▾':'▸'} ${esc(nameOf(r.employeeId))}</b></td>
+        <td class="n">${e?money(e):'<small>Sin venta en iTam</small>'}</td><td class="n">${dash(r.brinks)}</td><td class="n">${dash(r.envelopes)}${r.adjustments?`<small>+ ajustes ${money(r.adjustments)}</small>`:''}${r.envelopesPending?`<small>+${money(r.envelopesPending)} sin contar</small>`:''}</td>
         <td class="n">${diffChip(r.difference)}${own.length?`<small>◷ ${own.map(esc).join(' · ')}</small>`:''}</td></tr>${open?detail(r):''}`}).join('')}</tbody></table></div>`;
+}
+/* Lado de un gráfico: filas etiqueta / monto. */
+const sideRows=rows=>rows.map(r=>r==='-'?'<div class="cc-sidesep"></div>':`<div class="cc-sider"><span>${r[0]}</span><b class="${r[2]||''}">${r[1]}</b></div>`).join('');
+const side=(chart,title,rows,note='')=>`<div class="cc-side"><div class="cc-sidec">${chart}</div><div class="cc-sidel"><h4>${title}</h4>${sideRows(rows)}${note?`<p class="cc-mini">${note}</p>`:''}</div></div>`;
+/* Trabajadoras: mosaico de la jornada y cuánto faltó, sobró y cuadró. */
+function workersMosaic(x){
+  const rows=x.res.rows.filter(r=>r.expected>0),t=x.res.totals;
+  if(!rows.length)return '';
+  const f=rows.filter(r=>r.difference>0),o=rows.filter(r=>r.difference<0),z=rows.filter(r=>r.difference===0),sum=l=>l.reduce((s,r)=>s+Math.abs(r.difference),0);
+  const pp=n=>`${n} persona${n===1?'':'s'}`;
+  return card('La jornada por persona','Cada bloque es del ancho de su efectivo esperado en iTam; el color dice si faltó o sobró. Toca una para ver su detalle.',
+    side(G().mosaic(x.res.rows,nameOf),`${S.mode==='day'?dmy(x.r.from):periodShort()} · ${AREA_LABEL[S.area].toLowerCase()}`,[
+      [`Faltó · ${pp(f.length)}`,money(sum(f)),f.length?'crit':''],[`Sobró · ${pp(o.length)}`,money(sum(o)),o.length?'cool':''],[`Cuadró · ${pp(z.length)}`,z.length?'✓':'—'],'-',
+      ['Esperado iTam',money(t.expected)],['Rendido',money(t.identified+t.envelopesVerified+t.adjustments)]],
+      t.unattributed?`Las faltas pueden bajar al atribuir los depósitos Brink's pendientes (${money(t.unattributed)}).`:finalDay(x)?'':'Jornada sin cerrar: las cifras son preliminares.'));
+}
+/* Dónde terminó la plata del período: lo esperado en iTam, lo rendido y por dónde salieron los sobres contados
+   (al banco, a Brink's como transferencia de custodia, o siguen en custodia). */
+function moneyFlow(x){
+  const t=x.res.totals,inR=d=>d>=x.r.from&&d<=x.r.to;
+  let bank=0,br=0;
+  S.data.envelopes.filter(e=>inR(e.operational_date)&&inArea(e.employee_id)&&e.status!=='anulado'&&e.counted!=null).forEach(e=>{
+    const a=+e.counted,b1=Math.min(a,bankedOf(e.id)),b2=Math.min(a-b1,brinksOf(e.id));bank+=b1;br+=b2});
+  const env=t.envelopesVerified;bank=Math.min(bank,env);br=Math.min(br,env-bank);
+  return {expected:t.expected,brinks:t.identified,env,adj:t.adjustments,envBank:bank,envBrinks:br,envLeft:Math.max(0,env-bank-br)};
+}
+/* Depósitos Brink's: la jornada hora a hora (solo al mirar un día) y los totales por turno. */
+function txTimeline(x){
+  if(x.r.from!==x.r.to||S.area==='tienda')return '';
+  const txs=S.data.txs.filter(t=>t.operational_date===x.r.from);
+  if(!txs.length)return '';
+  const who=t=>t.kind==='trabajadora'?nameOf(t.employee_id):t.kind==='sin_atribuir'?`Sin atribuir (${titleName(t.user_name)})`:KIND_LABEL[t.kind];
+  const list=txs.map(t=>({...t,tip:`${hm(t.started_at)} · ${who(t)} · ${money(t.amount)}${t.shift?` · turno ${t.shift}`:''}`}));
+  const by=k=>txs.filter(t=>t.shift===k),tot=l=>l.reduce((s,t)=>s+ +t.amount,0),un=txs.filter(t=>t.kind==='sin_atribuir');
+  const n=l=>`${l.length} depósito${l.length===1?'':'s'}`;
+  return card('La jornada hora a hora','Cada círculo es un depósito, del tamaño de su monto. Toca uno para atribuirlo o cambiarlo. La hora sirve para ordenar, no para concluir una falta.',
+    side(G().timeline(x.r.from,list),'Por turno',[...['A','B','C'].map(k=>[`Turno ${k} · ${n(by(k))}`,money(tot(by(k)))]),'-',
+      ...(un.length?[[`<span class="cc-st warn">Sin atribuir</span> ${un.length}`,money(tot(un)),'crit']]:[]),['Total de la jornada',money(tot(txs))]]));
 }
 /* Nombres de Brink's (vienen en mayúsculas) con mayúscula inicial, y si el usuario que depositó es la persona atribuida. */
 const LOWER_WORDS=new Set(['de','del','la','las','los','y']);
@@ -511,11 +570,20 @@ const AUDIT={'cash.import.itam':'Importó iTam','cash.import.brinks':'Importó B
   'cash.envelope.void':'Anuló un sobre','cash.custody.move':'Movimiento de custodia','cash.custody.move.void':'Anuló un movimiento de custodia','cash.custody.link':'Enlazó un sobre a Brink\'s',
   'cash.custody.link.void':'Quitó un enlace de sobre','cash.adjustment.request':'Registró un ajuste','cash.adjustment.decide':'Decidió un ajuste','cash.day.revision':'Marcó una jornada en revisión',
   'cash.day.pendiente':'Quitó «En revisión»','cash.day.cierre':'Cerró una jornada','cash.day.reapertura':'Reabrió una jornada'};
+/* Historial como línea de tiempo, filtrable por tipo. Lo anulado queda con su motivo. */
+const AUDIT_GROUP=[['todo','Todo',()=>true],['import','Importaciones',a=>/^cash\.import/.test(a)],['sobres','Sobres y custodia',a=>/^cash\.(envelope|custody)/.test(a)],
+  ['banco','Banco y Pago iTam',a=>/^cash\.(bank|pago_itam)/.test(a)],['jornada','Jornadas y ajustes',a=>/^cash\.(day|adjustment|brinks|alias|itam)/.test(a)]];
 function auditList(){
-  const rows=S.data.audit;
-  if(!rows.length)return '<div class="cc-empty">Sin movimientos registrados.</div>';
+  const all=S.data.audit,g=AUDIT_GROUP.find(x=>x[0]===S.audf)||AUDIT_GROUP[0],rows=all.filter(a=>g[2](a.action));
+  const seg=`<div class="cc-seg sm" role="group" aria-label="Tipo">${AUDIT_GROUP.map(([k,l])=>`<button type="button" class="${g[0]===k?'on':''}" aria-pressed="${g[0]===k}" data-cc="audf" data-f="${k}">${l}</button>`).join('')}</div>`;
+  if(!rows.length)return seg+'<div class="cc-empty">Sin movimientos registrados.</div>';
   const det=a=>{const d=a.details||{};return [d.date&&dmy(d.date),d.from&&d.to&&`${dmy(d.from)} al ${dmy(d.to)}`,d.folio&&`folio ${d.folio}`,d.file,d.amount!=null&&money(d.amount),d.total!=null&&money(d.total),d.note||d.reason].filter(Boolean).map(esc).join(' · ')};
-  return `<div class="cc-au">${rows.map(a=>`<div><span>${new Date(a.at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}</span><b>${esc(AUDIT[a.action]||a.action)}</b><em>${det(a)}</em><small>${esc(a.user_name||'')}</small></div>`).join('')}</div>`;
+  const tone=a=>/void|reapertura|reject/.test(a)?'warn':/cierre/.test(a)?'good':/^cash\.import/.test(a)?'exp':'';
+  const day=a=>new Date(a.at).toLocaleDateString('es-CL',{weekday:'short',day:'numeric',month:'short'});
+  let last='';const shown=S.showAudit?rows:rows.slice(0,30);
+  return `${seg}<div class="cc-tl">${shown.map(a=>{const d=day(a),h=d!==last?`<div class="cc-tlh">${esc(d)}</div>`:'';last=d;
+    return `${h}<div class="cc-ti"><span class="cc-tdot ${tone(a.action)}"></span><div><b>${esc(AUDIT[a.action]||a.action)}</b>${det(a)?`<small>${det(a)}</small>`:''}</div><span class="cc-tt">${new Date(a.at).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}${a.user_name?` · ${esc(a.user_name)}`:''}</span></div>`}).join('')}</div>
+    ${rows.length>30?`<button class="cc-more" data-cc="moreaud">${S.showAudit?'Ver menos':`Ver los ${rows.length} movimientos`}</button>`:''}`;
 }
 /* Custodia resumida: el saldo y de qué se compone. Con todos los enlaces hechos, saldo = inicial + lo que queda en los
    sobres − otras salidas; lo que salió a Brink's sin decir qué sobres llevó todavía figura en los sobres y se descuenta
@@ -564,7 +632,7 @@ function sobresView(x){
       <p class="cc-sub">${custodyParts(cs)}${cs.balance<0?'. Queda bajo $0: falta registrar un sobre, el saldo inicial o enlazar lo enviado a Brink\'s.':''}</p>
       ${tienda?'':'<div class="cc-row"><button class="cc-btn sm" data-cc="move" data-kind="inicial">Saldo inicial</button><button class="cc-btn sm" data-cc="move" data-kind="salida">Otra salida autorizada</button></div>'}
       ${S.data.moves.length&&!tienda?`<div class="cc-mv">${S.data.moves.map(m=>`<div><span>${dmy(m.moved_on)}</span><b>${m.kind==='inicial'?'Saldo inicial':'Salida'} ${money(m.amount)}</b><em>${esc(m.reason)}</em><button class="cc-lnk dim" data-cc="voidmove" data-id="${m.id}">Anular</button></div>`).join('')}</div>`:''}</div>
-    <div class="cc-spw">${custodySpark(cs.c.series)}<small>Saldo de los últimos 15 días</small></div></article>`;
+    <div class="cc-spw">${G().custody(cs.c.series,{from:C().addDays(today,-14),to:today,width:440,height:190})}<small>Saldo en custodia, últimos 15 días</small></div></article>`;
   return `${head}<div class="cc-kan${tienda?' two':''}">${colBox}${colBrinks}${colBank}</div>
     ${card('Sobres del buzón','El monto es lo contado, o lo declarado si aún no se cuenta. Toca «Contar» al recibirlo.',envTable(x),'','<button class="cc-btn sm pri" data-cc="envelope">＋ Sobre</button>')}`;
 }
@@ -590,23 +658,20 @@ function render(){
   const heroNote=pend&&t.expected?'Mientras haya pendientes, lo «por resolver» no es un faltante.':'';
   let body='';
   if(S.tab==='analisis')body=analysis();
-  else if(S.tab==='resumen')body=`${morning()}${alerts(x)}${G().hero(t,{state:x.state,note:heroNote})}${kpis(x)}
-    <div class="cc-g2 r">
-      ${card('Por trabajadora','Toca una para ver su detalle.',G().workersBars(x.res.rows,nameOf,{limit:8}))}
-      ${card(`Calendario · ${monthName}`,'Toca un día para verlo.',G().calendar(+m.from.slice(0,4),+m.from.slice(5,7),x.days,S.mode==='day'?S.date:null))}
-    </div>
-    <div class="cc-g2">
-      ${card('Ventas por medio de pago','Según el reporte iTam del período.',G().methods(t.salesByMethod))}
-      ${trendCard()}
-    </div>`;
-  else if(S.tab==='trabajadoras')body=card('Conciliación por trabajadora','Esperado iTam − Brink\'s − sobres verificados − ajustes aprobados. Toca una para ver sus depósitos y sobres.',workersTable(x),'','<button class="cc-btn sm" data-cc="csv">Exportar CSV</button>');
-  else if(S.tab==='depositos')body=card('Depósitos Brink\'s','Por turno, con su subtotal. El turno A se registra en la fecha en que termina. Solo se marca lo distinto: otro usuario, abono otro día, sin atribuir o sin sobres.',txTable(x),'',
+  else if(S.tab==='resumen')body=`<div class="cc-lay">
+    <aside class="cc-rail">${morning()}${alerts(x)}
+      ${card(`Calendario · ${monthName}`,'Toca un día para verlo.',G().calendar(+m.from.slice(0,4),+m.from.slice(5,7),x.days,S.mode==='day'?S.date:null),'cc-rcal')}</aside>
+    <div class="cc-main">${heroB(x,heroNote)}${kpis(x)}
+      ${card('Esperado contra rendido','La raya entre los dos puntos es lo que falta (roja) o sobra (azul). Toca una persona para ver su detalle.',G().dumbbell(x.res.rows,nameOf,{limit:10}),'','<button class="cc-lnk" data-cc="tab" data-tab="trabajadoras">Ver todas ›</button>')}</div>
+  </div>`;
+  else if(S.tab==='trabajadoras')body=workersMosaic(x)+card('Conciliación por trabajadora','Esperado iTam − Brink\'s − sobres verificados − ajustes aprobados. Toca una para ver sus depósitos y sobres.',workersTable(x),'','<button class="cc-btn sm" data-cc="csv">Exportar CSV</button>');
+  else if(S.tab==='depositos')body=txTimeline(x)+card('Depósitos Brink\'s','Por turno, con su subtotal. El turno A se registra en la fecha en que termina. Solo se marca lo distinto: otro usuario, abono otro día, sin atribuir o sin sobres.',txTable(x),'',
     `<span class="cc-fl">${pendingTransfers().length?'<button class="cc-btn sm" data-cc="links">Enlazar sobres</button>':''}<select class="cc-in sm" data-cc="shift" aria-label="Turno"><option value="">Todos los turnos</option>${['A','B','C'].map(s=>`<option value="${s}" ${S.shift===s?'selected':''}>Turno ${s}</option>`).join('')}</select></span>`);
   else if(S.tab==='sobres')body=sobresView(x);
   else if(S.tab==='aramco')body=aramcoView();
   else if(S.tab==='banco')body=bankView();
-  else body=`<div class="cc-g2">${card('Importaciones','Un mismo archivo no se importa dos veces. Anular deja el registro y su motivo.',importsTable())}
-    ${card('Historial','Importaciones, atribuciones, sobres, ajustes, cierres y reaperturas.',auditList())}</div>`;
+  else body=`${card('Historial','Todo lo que se hizo, quién y cuándo. Nada se borra: lo anulado queda con su motivo.',auditList())}
+    ${card('Importaciones','Un mismo archivo no se importa dos veces. Anular deja el registro y su motivo.',importsTable())}`;
   root.innerHTML=`<div class="cc-root${S.loading?' busy':''}">${head(x)}${tabBar}${body}</div>`;
   // En el celular la barra de pestañas se desplaza de lado: deja visible la pestaña abierta.
   const bar=root.querySelector('.cc-tabs'),on=bar?.querySelector('.on');
@@ -909,7 +974,7 @@ function onClick(ev){
     day:()=>{S.mode='day';S.date=el.dataset.date;load()},worker:()=>openWorker(id),
     sort:()=>{const t=el.dataset.t,k=el.dataset.k,cur=S.sort[t];S.sort[t]={k,dir:cur&&cur.k===k?-cur.dir:(k==='n'||k==='f'||k==='u'||k==='h'||k==='j'?1:-1)};render()},
     moretx:()=>{S.showTx=!S.showTx;render()},moreenv:()=>{S.showEnv=!S.showEnv;render()},wopen:()=>{S.openWorker=S.openWorker===id?null:id;render()},csv:exportCsv,
-    attr:()=>openAttr(id),envfromtx:()=>openEnvelope(id),refix:()=>openRefix(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
+    attr:()=>openAttr(id),attrdot:()=>openAttr(id),envfromtx:()=>openEnvelope(id),refix:()=>openRefix(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
     count:()=>openCount(id),'count-ok':saveCount,'envelope-ok':saveEnvelope,
     voidenv:()=>openReason('Anular sobre','El sobre deja de contar, pero queda registrado con el motivo.','voidenv-ok',id),
     'voidenv-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_envelope_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Sobre anulado.')},
@@ -923,7 +988,7 @@ function onClick(ev){
     review:()=>dayAction('revision'),unreview:()=>dayAction('pendiente'),close:openClose,'close-ok':saveClose,
     reopen:()=>openReason(`Reabrir jornada del ${dmy(S.date)}`,'Queda en revisión. Se registra quién la reabrió, cuándo y por qué; la foto del cierre se conserva.','reopen-ok',S.date,'Reabrir'),
     'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
-    'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},alertsm:()=>{S.showAlerts=true;render()},area:()=>{S.area=el.dataset.area;try{localStorage.setItem('cc.area',S.area)}catch(e){}render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},links:()=>openLinks(false),'links-ok':saveLinks,
+    'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},alertsm:()=>{S.showAlerts=true;render()},area:()=>{S.area=el.dataset.area;try{localStorage.setItem('cc.area',S.area)}catch(e){}render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},audf:()=>{S.audf=el.dataset.f;render()},moreaud:()=>{S.showAudit=!S.showAudit;render()},links:()=>openLinks(false),'links-ok':saveLinks,
     cross:()=>{S.cross=el.dataset.k;render()},pago:()=>openPago(el.dataset.day),'pi-use':()=>piUse(el),'pi-ok':savePago,'pi-void':()=>voidPago(id),'pi-void-ok':saveVoidPago,
     bank:openBank,'bank-ok':saveBank,receipt:()=>openReceipt(id),
     voidbank:()=>openReason('Anular depósito en el banco','Sus sobres vuelven a quedar por depositar. El depósito y el motivo quedan registrados.','voidbank-ok',id),
@@ -1001,7 +1066,7 @@ const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MO
   ENV_LABEL,MESSAGES,nowLocal,todayOp,S,toError,rpc,q,PAGE,MAX_ROWS,pages,range,prevRange,monthRange,TREND_MAX,
   trendRange,periodLabel,periodShort,shiftPeriod,employees,activeEmployees,nameOf,people,areaOf,inArea,
   AREA_LABEL,withArea,planned,depositTimes,aliases,load,calcInput,storedDay,dayRows,custodyCalc,compute,delta,
-  kpi,stateChip,head,alerts,kpis,finalDay,signOf,cumulative,cumulativeHead,narrowView,trendCard,analysis,card,
+  kpi,stateChip,head,alerts,kpis,heroB,pctPoints,side,sideRows,workersMosaic,txTimeline,moneyFlow,finalDay,signOf,cumulative,cumulativeHead,narrowView,trendCard,analysis,card,
   sortRows,th,diffChip,workersTable,titleName,sameName,txTable,brinksOf,linkedOf,envTable,importsTable,KIND_FILE,AUDIT,auditList,custodyStatus,custodyParts,custodySpark,sobresView,
   render,bankSplit,NOT_YET,layer,closeLayer,err,foot,empOptions,run,val,num,initialsOf,suggestFolio,openEnvelope,envHint,
   saveEnvelope,openCount,saveCount,openReason,runBack,misassigned,openRefix,openAttr,attrToggle,saveAttr,link,

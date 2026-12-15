@@ -5,7 +5,7 @@
    Sección de cash-control.js en su propio archivo (se carga antes que él): recibe en X las utilidades y el estado
    comunes, y devuelve sus funciones. */
 (window.CashControlParts=window.CashControlParts||{}).aramco=function(X){
-const {$,C,G,MONTHS,NOT_YET,S,areaOf,bankSplit,calcInput,card,client,companyId,dmy,empOptions,envelopesInCustody,err,esc,foot,
+const {$,C,G,MONTHS,NOT_YET,S,narrowView,areaOf,bankSplit,calcInput,card,client,companyId,dmy,empOptions,envelopesInCustody,err,esc,foot,
   kpi,layer,load,money,monthRange,nameOf,num,openReason,pages,q,rpc,runBack,storedDay,toast,val,withArea}=X;
 
 /* Aramco del mes: resumen de estación (la importación vigente más reciente de cada día) y lo certificado por Brink's
@@ -62,7 +62,7 @@ function aramcoView(){
   </div>`;
   const last=A.imps[0];
   const chart=card(`Lo que dice Aramco · ${mes}`,`Resumen de estación de iTam. Aramco cuenta por día calendario (00:00 a 23:59), no por jornada.${last?` Último archivo: ${esc(last.file_name)}, importado el ${new Date(last.created_at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}).replace(/\.$/,'')}.`:''}`,
-    G().aramco(rows),'',btn());
+    narrowView()?G().aramco(rows):G().aramcoCols(rows),'',btn());
   const ck=rows.map(r=>{const d=r.bk-r.dep;
     const st=r.check==='calza'?'<span class="cc-st good">✓ Calza</span>':r.check==='no_calza'?`<span class="cc-st warn" data-tip="${d>0?'Brink\'s':'Aramco'} tiene ${money(Math.abs(d))} más">! ${d>0?'Brink\'s':'Aramco'} +${money(Math.abs(d))}</span>`:'<span class="cc-st none">Sin Brink\'s</span>';
     return `<tr><td>${dd(r.day)}</td><td class="n">${money(r.dep)}</td><td class="n">${r.check==='sin_brinks'?'—':money(r.bk)}</td><td>${st}</td></tr>`}).join('');

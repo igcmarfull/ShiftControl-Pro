@@ -104,10 +104,10 @@ function ranking(rows,nameOf,{limit=10}={}){
 }
 
 /* Saldo en custodia en el tiempo: línea escalonada. */
-function custody(series,{from,to}={}){
+function custody(series,{from,to,width=760,height=200}={}){
   const data=(series||[]).filter(p=>(!to||p.date<=to));
   if(!data.length)return empty('Sin movimientos de custodia. Registra el saldo inicial y los sobres recibidos.');
-  const W=760,H=200,L=64,R=14,T=14,B=28,iw=W-L-R,ih=H-T-B;
+  const W=width,H=height,L=width<500?52:64,R=14,T=14,B=28,iw=W-L-R,ih=H-T-B;
   const start=from&&data[0].date<from?from:data[0].date,end=to||data[data.length-1].date;
   const dn=s=>Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5;
   const span=Math.max(1,dn(end)-dn(start));
@@ -121,7 +121,8 @@ function custody(series,{from,to}={}){
   const grid=[];for(let v=bot;v<=top;v+=step)grid.push(`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="${v===0?'cc-axis':'cc-grid'}"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" class="cc-tick">${short(v)}</text>`);
   const dots=pts.map(p=>`<circle cx="${x(p.date)}" cy="${y(p.balance)}" r="4" class="cc-dot"/><circle cx="${x(p.date)}" cy="${y(p.balance)}" r="12" fill="transparent" data-tip="${p.date.split('-').reverse().join('-')} · saldo ${money(p.balance)}"/>`).join('');
   const last=pts[pts.length-1];
-  return `<svg viewBox="0 0 ${W} ${H}" class="cc-svg" role="img" aria-label="Saldo en custodia">${grid.join('')}
+  const neg=bot<0?`<rect x="${L}" y="${y(0)}" width="${iw}" height="${y(bot)-y(0)}" class="cc-negz"/><text x="${L+6}" y="${y(bot)-6}" class="cc-tick">Bajo $0</text>`:'';
+  return `<svg viewBox="0 0 ${W} ${H}" class="cc-svg" role="img" aria-label="Saldo en custodia">${neg}${grid.join('')}
     <path d="${path}" class="cc-line"/>${dots}
     <text x="${L}" y="${H-8}" class="cc-tick">${start.split('-').reverse().slice(0,2).join('-')}</text>
     <text x="${W-R}" y="${H-8}" text-anchor="end" class="cc-tick">${end.split('-').reverse().slice(0,2).join('-')}</text>
@@ -311,8 +312,174 @@ function aramco(days){
       <span class="cc-ard"><small>${bare?`Depositado ${short(d.dep)}`:`${short(d.venta)} · Brink's ${short(d.dep)}${d.pago?` · iTam ${short(d.pago)}`:''}`}</small><span class="cc-st ${st[0]}">${st[1]} ${st[2]}</span></span></div>`}).join('')}</div>`;
 }
 
+/* ---------------- Gráficos del rediseño (anillo, tendencia, mancuernas, mosaico, hora a hora, flujo, columnas). ---------------- */
+let uid=0;
+const hatchDef=id=>`<pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" class="cc-hatbg"/><rect width="2.4" height="6" class="cc-hatfg"/></pattern>`;
+const pctTxt=v=>`${Math.round(v*100)} %`;
+
+/* Anillo de composición: cuánto de lo esperado se rindió y con qué. parts: [{k,v,c,hatch}]. */
+function donut(parts,{center='',sub=''}={}){
+  const data=parts.filter(p=>p.v>0),tot=data.reduce((s,p)=>s+p.v,0);
+  if(!tot)return empty('Sin información para el período.');
+  const id='cch'+(++uid),R=60,r=42,cx=75,cy=75,gap=data.length>1?0.012:0;
+  let a=-Math.PI/2;
+  const arc=(a0,a1)=>{const big=a1-a0>Math.PI?1:0,p=(rr,t)=>`${(cx+rr*Math.cos(t)).toFixed(2)},${(cy+rr*Math.sin(t)).toFixed(2)}`;
+    return `M${p(R,a0)}A${R},${R} 0 ${big} 1 ${p(R,a1)}L${p(r,a1)}A${r},${r} 0 ${big} 0 ${p(r,a0)}Z`};
+  const segs=data.map(p=>{const da=p.v/tot*Math.PI*2,a0=a+gap,a1=a+da-gap;a+=da;
+    const d=da>=Math.PI*2-1e-6?`M${cx},${cy-R}A${R},${R} 0 1 1 ${cx-0.01},${cy-R}L${cx-0.01},${cy-r}A${r},${r} 0 1 0 ${cx},${cy-r}Z`:arc(a0,Math.max(a0+0.001,a1));
+    return `<path d="${d}" fill="${p.hatch?`url(#${id})`:p.c}" data-tip="${esc(p.k)}: ${money(p.v)} (${Math.round(p.v/tot*100)} %)"/>`}).join('');
+  return `<div class="cc-dn"><svg viewBox="0 0 150 150" role="img" aria-label="${esc(data.map(p=>`${p.k} ${money(p.v)}`).join(', '))}"><defs>${hatchDef(id)}</defs>${segs}
+    <text x="75" y="76" text-anchor="middle" class="cc-dnv">${esc(center)}</text><text x="75" y="94" text-anchor="middle" class="cc-tick">${esc(sub)}</text></svg>
+    <div class="cc-leg">${data.map(p=>`<span><i class="${p.hatch?'hatch':''}" style="${p.hatch?'':`background:${p.c}`}"></i>${esc(p.k)}</span>`).join('')}</div></div>`;
+}
+
+/* % rendido por jornada contra la raya del 100 %. points: [{date, p (0..n) | null, note}]. */
+function pctTrend(points,{width=520,height=190}={}){
+  const vals=points.map(p=>p.p).filter(v=>v!=null);
+  if(vals.length<2)return empty('Hacen falta al menos 2 jornadas con iTam para ver la tendencia.');
+  const W=width,H=height,L=44,R=58,T=12,B=24,iw=W-L-R,ih=H-T-B;
+  const lo=Math.min(.7,Math.floor(Math.min(...vals)*10)/10),hi=Math.max(1.1,Math.ceil(Math.max(...vals)*10)/10);
+  const n=points.length,x=i=>L+i/(n-1)*iw,y=v=>T+(hi-v)/(hi-lo)*ih;
+  const st=(hi-lo)>0.8?0.2:0.1,grid=[];
+  for(let v=Math.ceil(lo/st)*st;v<=hi+1e-9;v+=st)grid.push(`<line x1="${L}" x2="${L+iw}" y1="${y(v)}" y2="${y(v)}" class="${Math.abs(v-1)<1e-9?'cc-axis':'cc-grid'}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" class="cc-tick">${pctTxt(v)}</text>`);
+  const segs=[];let cur=[];points.forEach((p,i)=>{if(p.p==null){if(cur.length)segs.push(cur);cur=[]}else cur.push([x(i),y(p.p)])});if(cur.length)segs.push(cur);
+  const path=segs.map(s=>s.length===1?`<circle cx="${s[0][0]}" cy="${s[0][1]}" r="3" class="cc-dot"/>`:`<path d="M${s.map(q=>q.map(v=>v.toFixed(1)).join(',')).join('L')}" class="cc-line"/>`).join('');
+  let li=n-1;while(li>=0&&points[li].p==null)li--;
+  const lv=points[li].p,low=lv<0.995;
+  const every=Math.max(1,Math.ceil(n/6));
+  const xt=points.map((p,i)=>(i%every===0&&n-1-i>=every*0.7)||i===n-1?`<text x="${x(i)}" y="${H-6}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}" class="cc-tick">${+p.date.slice(8)}-${p.date.slice(5,7)}</text>`:'').join('');
+  const colW=iw/Math.max(1,n-1);
+  const hov=points.map((p,i)=>`<rect x="${x(i)-colW/2}" y="${T}" width="${colW}" height="${ih}" fill="transparent" data-cc="day" data-date="${p.date}" data-tip="${p.date.split('-').reverse().join('-')} · ${p.p==null?esc(p.note||'sin información'):`rendido ${pctTxt(p.p)}${p.note?' · '+esc(p.note):''}`}"/>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="cc-svg" role="img" aria-label="Porcentaje rendido por jornada">${grid.join('')}${path}${xt}
+    <circle cx="${x(li)}" cy="${y(lv)}" r="4.5" class="cc-sd ${low?'crit':''}"/><text x="${x(li)+8}" y="${y(lv)+4}" class="cc-lab ${low?'crit':''}">${pctTxt(lv)}</text>${hov}</svg>`;
+}
+
+/* Esperado contra rendido por persona: punto hueco = esperado iTam, punto lleno = rendido; la raya entre ambos es la
+   diferencia (roja si falta, azul si sobra). Lleva el resultado escrito al lado. */
+function dumbbell(rows,nameOf,{limit=0}={}){
+  const data=rows.filter(r=>r.expected||r.brinks||r.envelopes).map(r=>({...r,rend:r.brinks+r.envelopes+r.adjustments})).sort((a,b)=>b.difference-a.difference);
+  if(!data.length)return empty('Sin trabajadoras identificadas en el período.');
+  const shown=limit?data.slice(0,limit):data;
+  const max=Math.max(1,...data.map(r=>Math.max(r.expected,r.rend))),step=niceStep(max),top=Math.ceil(max/step)*step,x=v=>v/top*100;
+  const ticks=[];for(let v=0;v<=top+1;v+=step)ticks.push(v);
+  return `<div class="cc-leg"><span><i class="cc-db-e"></i>Esperado iTam</span><span><i style="background:var(--cc-s2);border-radius:50%"></i>Rendido (Brink's + sobres + ajustes)</span></div>
+  <div class="cc-dbs">${shown.map(r=>{const n=nameOf(r.employeeId),d=r.difference,a=Math.min(r.expected,r.rend),b=Math.max(r.expected,r.rend);
+    return `<button type="button" class="cc-db" data-cc="worker" data-id="${esc(r.employeeId)}" data-tip="${esc(n)}&#10;Esperado iTam ${money(r.expected)}&#10;Rendido ${money(r.rend)}&#10;${d>0?'Falta '+money(d):d<0?'Sobra '+money(-d):'Cuadra'}">
+      <span class="cc-dbn">${esc(n)}</span>
+      <span class="cc-dbt">${ticks.map(v=>`<i class="g" style="left:${x(v)}%"></i>`).join('')}<i class="bar ${d>0?'p':d<0?'n':''}" style="left:${x(a)}%;width:${x(b)-x(a)}%"></i><i class="e" style="left:${x(r.expected)}%"></i><i class="r" style="left:${x(r.rend)}%"></i></span>
+      <span class="cc-dbv ${d>0?'p':d<0?'n':'z'}">${d>0?'Falta '+money(d):d<0?'Sobra '+money(-d):'✓ Cuadra'}</span></button>`}).join('')}
+    <div class="cc-db ax"><span></span><span class="cc-dbt">${ticks.map(v=>`<em style="left:${x(v)}%">${short(v)}</em>`).join('')}</span><span></span></div></div>
+  ${limit&&data.length>limit?`<button class="cc-more" data-cc="tab" data-tab="trabajadoras">Ver las ${data.length} trabajadoras</button>`:''}`;
+}
+
+/* Una línea chica por persona: su diferencia acumulada jornada a jornada. list: [{id,name,pts:[número|null],total}]. */
+function sparkRows(list){
+  if(!list.length)return empty('Sin diferencias por persona en el período.');
+  const W=150,H=30;
+  return `<div class="cc-sps">${list.map(o=>{const v=o.pts.map(p=>p??0),mn=Math.min(0,...v),mx=Math.max(0,...v),sp=mx-mn||1;
+    const X=i=>2+i/Math.max(1,v.length-1)*(W-6),Y=q=>3+(mx-q)/sp*(H-6),cls=o.total>0?'p':o.total<0?'n':'z';
+    return `<button type="button" class="cc-sp" data-cc="worker" data-id="${esc(o.id)}" data-tip="${esc(o.name)}: ${o.total>0?'falta '+money(o.total):o.total<0?'sobra '+money(-o.total):'cuadra'} acumulado">
+      <span class="cc-spn">${esc(o.name)}</span><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="cc-grid" vector-effect="non-scaling-stroke"/><path vector-effect="non-scaling-stroke" d="M${v.map((q,i)=>`${X(i).toFixed(1)},${Y(q).toFixed(1)}`).join('L')}" class="${cls}"/></svg>
+      <b class="${cls}">${o.total>0?'falta '+short(o.total):o.total<0?'sobra '+short(-o.total):'cuadra'}</b></button>`}).join('')}</div>`;
+}
+
+/* Turno contra turno: columnas de esperado y rendido, con la diferencia escrita arriba. */
+function shiftCols(list){
+  if(!list.some(s=>s.expected||s.rendered))return empty('Sin datos por turno en el período.');
+  const W=520,H=230,L=56,R=10,T=26,B=36,iw=W-L-R,ih=H-T-B;
+  const max=Math.max(1,...list.map(s=>Math.max(s.expected,s.rendered))),step=niceStep(max),top=Math.ceil(max/step)*step,y=v=>T+ih-v/top*ih;
+  const grid=[];for(let v=0;v<=top+1;v+=step)grid.push(`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="${v===0?'cc-axis':'cc-grid'}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" class="cc-tick">${short(v)}</text>`);
+  const cw=iw/list.length,bw=Math.min(46,cw*0.3);
+  const cols=list.map((s,i)=>{const cx=L+cw*i+cw/2,d=s.expected-s.rendered,tip=`${esc(s.k)} · esperado ${money(s.expected)} · rendido ${money(s.rendered)} · ${d>0?'falta '+money(d):d<0?'sobra '+money(-d):'cuadra'}`;
+    const bar=(v,xx,cls)=>v>0?`<path d="M${xx},${y(0)}V${y(v)+4}q0,-4 4,-4h${bw-8}q4,0 4,4V${y(0)}Z" class="${cls}"/>`:'';
+    return `<g data-tip="${tip}">${bar(s.expected,cx-bw-1,'cc-cx')}${bar(s.rendered,cx+1,'cc-cr')}
+      <rect x="${cx-bw-4}" y="${T}" width="${bw*2+8}" height="${ih}" fill="transparent"/>
+      <text x="${cx}" y="${y(Math.max(s.expected,s.rendered))-7}" text-anchor="middle" class="cc-lab ${d>0?'crit':d<0?'cool':''}">${d>0?'−'+short(d).replace('$',''):d<0?'+'+short(-d).replace('$',''):'✓'}</text>
+      <text x="${cx}" y="${H-18}" text-anchor="middle" class="cc-lab">${esc(s.k)}</text><text x="${cx}" y="${H-5}" text-anchor="middle" class="cc-tick">${esc(s.hours||'')}</text></g>`}).join('');
+  return `<div class="cc-leg"><span><i style="background:var(--cc-exp)"></i>Esperado iTam</span><span><i style="background:var(--cc-s2)"></i>Rendido</span><span>−falta · +sobra</span></div>
+    <svg viewBox="0 0 ${W} ${H}" class="cc-svg" role="img" aria-label="Esperado contra rendido por turno">${grid.join('')}${cols}</svg>`;
+}
+
+/* Mosaico de la jornada: un bloque por persona, del ancho de su efectivo esperado; el color dice si faltó o sobró. */
+function mosaic(rows,nameOf){
+  const data=rows.filter(r=>r.expected>0).slice().sort((a,b)=>b.expected-a.expected);
+  if(!data.length)return empty('Sin efectivo esperado en el período.');
+  const amax=Math.max(1,...data.map(r=>Math.abs(r.difference)));
+  const lvl=v=>{const a=Math.abs(v)/amax;return a<.2?1:a<.5?2:3};
+  const per=data.length<=4?data.length:data.length<=10?Math.ceil(data.length/2):Math.ceil(data.length/3);
+  const lines=[];for(let i=0;i<data.length;i+=per)lines.push(data.slice(i,i+per));
+  return `<div class="cc-leg"><span><i class="cc-hc p3"></i>Falta</span><span><i class="cc-hc z"></i>Cuadra</span><span><i class="cc-hc n3"></i>Sobra</span><span>Ancho = efectivo esperado</span></div>
+  <div class="cc-mos">${lines.map(l=>`<div class="cc-mol">${l.map(r=>{const d=r.difference,n=nameOf(r.employeeId),cls=d===0?'z':(d>0?'p':'n')+lvl(d);
+    return `<button type="button" class="cc-mo ${cls}" style="flex:${r.expected} 1 0" data-cc="worker" data-id="${esc(r.employeeId)}" data-tip="${esc(n)}&#10;Esperado ${money(r.expected)}&#10;${d>0?'Falta '+money(d):d<0?'Sobra '+money(-d):'Cuadra'}">
+      <b>${esc(n)}</b><small>${money(r.expected)}</small><em>${d>0?'Falta '+short(d):d<0?'Sobra '+short(-d):'✓ Cuadra'}</em></button>`}).join('')}</div>`).join('')}</div>`;
+}
+
+/* La jornada hora a hora: un círculo por depósito Brink's en su turno, del tamaño de su monto. La jornada va de las 23:00
+   del día anterior a las 23:00 (el turno A se registra en la fecha en que termina). Sin atribuir: punteado. */
+function timeline(date,txs){
+  if(!txs.length)return empty('Sin depósitos Brink\'s en la jornada.');
+  const W=720,H=196,L=70,R=14,T=8,lane=44,B=28,iw=W-L-R;
+  const t0=Date.parse(date+'T00:00:00Z')-3600e3,X=ms=>L+Math.max(0,Math.min(1,(ms-t0)/864e5))*iw;
+  const max=Math.max(1,...txs.map(t=>+t.amount)),rad=v=>4+Math.sqrt(v/max)*11;
+  const lanes=['A','B','C'],ly=k=>T+lanes.indexOf(k)*(lane+8)+lane/2;
+  const bg=lanes.map(k=>`<rect x="${L}" y="${ly(k)-lane/2}" width="${iw}" height="${lane}" rx="9" class="cc-tlb"/><text x="${L-10}" y="${ly(k)+4}" text-anchor="end" class="cc-lab">Turno ${k}</text>`).join('');
+  const hrs=[23,3,7,11,15,19,23].map((h,i)=>{const xx=L+i*(iw/6);return `<line x1="${xx}" x2="${xx}" y1="${T}" y2="${H-B+4}" class="cc-grid"/><text x="${xx}" y="${H-8}" text-anchor="${i===0?'start':i===6?'end':'middle'}" class="cc-tick">${String(h).padStart(2,'0')}:00</text>`}).join('');
+  const dots=txs.slice().sort((a,b)=>+b.amount-+a.amount).map(t=>{const ms=Date.parse(String(t.started_at).slice(0,19)+'Z'),k=lanes.includes(t.shift)?t.shift:(new Date(ms).getUTCHours()<7||new Date(ms).getUTCHours()>=23?'A':new Date(ms).getUTCHours()<15?'B':'C');
+    const cls=t.kind==='sin_atribuir'?'un':t.kind==='custodia'?'cu':'w';
+    return `<circle cx="${X(ms).toFixed(1)}" cy="${ly(k)}" r="${rad(+t.amount).toFixed(1)}" class="cc-tld ${cls}" data-cc="attrdot" data-id="${esc(t.id)}" data-tip="${esc(t.tip)}"/>`}).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" class="cc-svg" role="img" aria-label="Depósitos Brink's de la jornada por hora">${hrs}${bg}${dots}</svg>
+    <div class="cc-leg"><span><i style="background:var(--cc-s2);border-radius:50%"></i>Depósito de una persona</span><span><i class="cc-tli un"></i>Sin atribuir</span><span><i class="cc-tli cu"></i>Transferencia de custodia</span><span>Tamaño = monto</span></div>`;
+}
+
+/* Dónde terminó la plata: flujo de lo esperado en iTam a Brink's, sobres, ajustes y lo que falta resolver; los sobres se
+   abren en banco, Brink's (custodia) y lo que sigue en custodia. f: {expected, brinks, env, adj, envBank, envBrinks, envLeft}. */
+function sankey(f){
+  if(!f.expected&&!f.brinks&&!f.env)return empty('Sin información para el período.');
+  const id='cch'+(++uid),W=640,H=280,T=10,B=10,ih=H-T-B,gap=18;
+  const left=Math.max(0,f.expected-f.brinks-f.env-f.adj),over=Math.max(0,f.brinks+f.env+f.adj-f.expected);
+  const mid=[{k:'Brink\'s',v:f.brinks,c:'var(--cc-s2)'},{k:'Sobres',v:f.env,c:'var(--cc-s3)'},{k:'Ajustes',v:f.adj,c:'var(--cc-exp)'},{k:'Por resolver',v:left,c:'var(--cc-neutral)',hatch:true}].filter(m=>m.v>0);
+  const tot=Math.max(f.expected,f.brinks+f.env+f.adj),k=(ih-gap*(mid.length-1))/(tot||1);
+  const x0=112,x1=322,x2=496,nw=10;
+  let ym=T;mid.forEach(m=>{m.y=ym;m.h=Math.max(2,m.v*k);ym+=m.h+gap});
+  const eh=Math.max(2,f.expected*k),ey=T+(ym-gap-T-eh)/2;
+  const band=(xa,ya,ha,xb,yb,hb,fill,tip)=>{const c=(xa+xb)/2;return `<path d="M${xa},${ya}C${c},${ya} ${c},${yb} ${xb},${yb}L${xb},${yb+hb}C${c},${yb+hb} ${c},${ya+ha} ${xa},${ya+ha}Z" fill="${fill}" class="cc-skb" data-tip="${esc(tip)}"/>`};
+  let off=ey;const bands=mid.map(m=>{const sh=m.v*eh/(tot||1),s=band(x0+nw,off,sh,x1,m.y,m.h,m.hatch?`url(#${id})`:m.c,`${m.k}: ${money(m.v)}`);off+=sh;return s}).join('');
+  const env=mid.find(m=>m.k==='Sobres');
+  const out=env?[{k:'Banco',v:f.envBank,c:'var(--cc-s2)'},{k:'Brink\'s (custodia)',v:f.envBrinks,c:'var(--cc-s1)'},{k:'En custodia',v:f.envLeft,c:'var(--cc-neutral)'}].filter(o=>o.v>0):[];
+  let yo=env?env.y-((out.reduce((s,o)=>s+o.v*k,0)+gap*(out.length-1))-env.h)/2:0;yo=Math.max(T,Math.min(yo,H-B-(out.reduce((s,o)=>s+o.v*k,0)+gap*(out.length-1))));
+  let eo=env?env.y:0;
+  const outs=out.map(o=>{o.y=yo;o.h=Math.max(2,o.v*k);yo+=o.h+gap;const s=band(x1+nw,eo,o.v*k,x2,o.y,o.h,o.c,`Sobres → ${o.k}: ${money(o.v)}`);eo+=o.v*k;return s}).join('');
+  const node=(xx,y,h,fill,tip)=>`<rect x="${xx}" y="${y}" width="${nw}" height="${h}" rx="2" fill="${fill}" data-tip="${esc(tip)}"/>`;
+  const lab=(xx,y,name,v,anchor='start')=>`<text x="${xx}" y="${y-2}" text-anchor="${anchor}" class="cc-lab">${esc(name)}</text><text x="${xx}" y="${y+12}" text-anchor="${anchor}" class="cc-tick">${money(v)}</text>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="cc-svg cc-sk2" role="img" aria-label="Destino del efectivo esperado"><defs>${hatchDef(id)}</defs>${bands}${outs}
+    ${node(x0,ey,eh,'var(--cc-exp)','Esperado iTam: '+money(f.expected))}${lab(x0-8,ey+eh/2,'Esperado iTam',f.expected,'end')}
+    ${mid.map(m=>node(x1,m.y,m.h,m.hatch?`url(#${id})`:m.c,`${m.k}: ${money(m.v)}`)+lab(x1+nw+6,m.y+Math.min(m.h/2,18)+4,m.k,m.v)).join('')}
+    ${out.map(o=>node(x2,o.y,o.h,o.c,`${o.k}: ${money(o.v)}`)+lab(x2+nw+6,o.y+o.h/2+2,o.k,o.v)).join('')}
+    ${over?`<text x="${x1}" y="${H-2}" class="cc-tick">Rendido de más: ${money(over)}</text>`:''}</svg>`;
+}
+
+/* Aramco en columnas por día: venta en efectivo (clara) contra lo depositado en Brink's, con el Pago iTam encima. */
+function aramcoCols(days){
+  if(!days.length)return empty('Sin días de Aramco en el período.');
+  const n=days.length,W=Math.max(1040,n*36+70),H=250,L=58,R=12,T=34,B=28,iw=W-L-R,ih=H-T-B;
+  const max=Math.max(1,...days.map(d=>Math.max(d.open&&!d.pre?0:d.venta,d.dep+d.pago))),step=niceStep(max),top=Math.ceil(max/step)*step,y=v=>T+ih-Math.max(0,v)/top*ih;
+  const grid=[];for(let v=0;v<=top+1;v+=step)grid.push(`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" class="${v===0?'cc-axis':'cc-grid'}"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" class="cc-tick">${short(v)}</text>`);
+  const cw=iw/n,bw=Math.max(5,Math.min(22,cw*0.36)),dense=cw<120;
+  const bar=(x,v0,v1,cls,r=3)=>v1-v0>0?`<rect x="${x.toFixed(1)}" y="${y(v1).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1,y(v0)-y(v1)).toFixed(1)}" rx="${r}" class="${cls}"/>`:'';
+  const cols=days.map((d,i)=>{const cx=L+cw*i+cw/2,bare=d.open&&!d.pre,st=bare?'':d.deuda>0?'crit':d.deuda<0?'cool':'good';
+    const lab=bare?'':d.deuda>0?(dense?'−':'debes ')+short(d.deuda).replace('$',dense?'':'$'):d.deuda<0?(dense?'+':'de más ')+short(-d.deuda).replace('$',dense?'':'$'):'✓';
+    const ly=y(Math.max(bare?0:d.venta,d.dep+d.pago))-7-(dense&&n>16&&i%2?12:0);
+    const tip=`${d.day.split('-').reverse().join('-')}${d.pre?' (preliminar)':bare?' (Aramco aún no cierra)':''}&#10;Venta en efectivo ${bare?'—':money(d.venta)}&#10;Depositado ${money(d.dep)}${d.pago?` · Pago iTam ${money(d.pago)}`:''}${!bare&&d.deuda?`&#10;${d.deuda>0?'Debes '+money(d.deuda):'De más '+money(-d.deuda)}`:''}`;
+    return `<g class="${d.pre||bare?'cc-pre':''}" data-tip="${tip}">${bare?'':bar(cx-bw-1,0,d.venta,'cc-cx')}${bar(cx+1,0,d.dep,'cc-cr')}${d.pago?bar(cx+1,d.dep,d.dep+d.pago,'cc-cp',2):''}
+      <rect x="${cx-cw/2}" y="${T}" width="${cw}" height="${ih}" fill="transparent"/>
+      ${lab?`<text x="${cx}" y="${ly}" text-anchor="middle" class="cc-lab ${st}">${lab}</text>`:''}
+      <text x="${cx}" y="${H-8}" text-anchor="middle" class="cc-tick">${+d.day.slice(8)}${d.pre||bare?'◷':''}</text></g>`}).join('');
+  return `<div class="cc-leg"><span><i style="background:var(--cc-exp)"></i>Venta en efectivo (Aramco)</span><span><i style="background:var(--cc-s2)"></i>Depositado en Brink's</span><span><i style="background:var(--cc-s3)"></i>Pago iTam</span>${dense?'<span>− debes · + depositado de más</span>':''}<span>◷ Aramco aún no cierra el día</span></div>
+    <div class="cc-arw"><svg viewBox="0 0 ${W} ${H}" class="cc-svg" style="min-width:${Math.round(W*0.8)}px" role="img" aria-label="Venta en efectivo contra depositado, por día">${grid.join('')}${cols}</svg></div>`;
+}
+
 /* Medidor de % conciliado. */
 const meter=pct=>`<div class="cc-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`;
 
-root.CashCharts=Object.freeze({aramco,stock,stockHead,heatmap,bars,shifts,hero,ring,workers,workersBars,flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
+root.CashCharts=Object.freeze({donut,pctTrend,dumbbell,sparkRows,shiftCols,mosaic,timeline,sankey,aramcoCols,aramco,stock,stockHead,heatmap,bars,shifts,hero,ring,workers,workersBars,flow,grouped,history,methods,ranking,custody,calendar,meter,money,short,STATUS,DAY_IC});
 })(typeof window!=='undefined'?window:globalThis);
