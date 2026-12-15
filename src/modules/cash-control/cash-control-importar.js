@@ -69,10 +69,17 @@ async function readImport(file){
       // fin de semana); sin reportes previos, ayer. Siempre se confirma a mano.
       const prevImps=await q(db.from('cash_imports').select('operational_date, closure').eq('company_id',company).eq('kind','itam').is('voided_at',null)
         .gte('operational_date',C().addDays(todayOp(),-60)).order('operational_date',{ascending:false}).limit(200));
-      imp.itamDays=Object.fromEntries(prevImps.map(i=>[i.operational_date,i.closure]));
+      imp.itamDays={};prevImps.forEach(i=>{const d=i.operational_date;(imp.itamDays[d]=imp.itamDays[d]||[]).push(i.closure)});
+      Object.values(imp.itamDays).forEach(l=>l.sort((a,b)=>String(a).localeCompare(String(b),'es',{numeric:true})));
       imp.lastDay=prevImps[0]?.operational_date||null;
       const next=imp.lastDay?C().addDays(imp.lastDay,1):C().addDays(todayOp(),-1);
       imp.date=next<=todayOp()?next:todayOp();
+      // Un cierre adicional del mismo período de iTam (364-2 después de 364-1: cierres seguidos, p. ej. por pruebas en la
+      // estación) es de la misma jornada que los otros cierres de ese período: se propone esa fecha y se suma a ella.
+      const per=String(parsed.closure||'').match(/^(\d+)-\d+$/);
+      const sib=per&&prevImps.find(i=>String(i.closure||'').startsWith(per[1]+'-'));
+      imp.samePeriod=sib?{date:sib.operational_date,period:per[1]}:null;
+      if(sib)imp.date=sib.operational_date;
       imp.groups=groupsOf(parsed.workers.map(w=>({name:w.worker,amount:w.cash})),'itam');
     }
     renderImport();
@@ -127,7 +134,8 @@ function renderImport(){
       <label class="cc-f">Jornada operativa del reporte<input type="date" id="ccImpDate" class="cc-in" value="${imp.date}"><small>iTam no trae la fecha: confírmala.${imp.lastDay?` Último reporte importado: ${dmy(imp.lastDay)}.`:''} El turno A se registra en la fecha en que termina.</small></label>`;
   const warn=[...(p.warnings||[]),...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),
     ...(imp.closureExists?[`El cierre ${p.closure} ya está importado con otro archivo. Anula esa importación si quieres reemplazarlo.`]:[]),
-    ...(imp.kind==='itam'&&imp.itamDays?.[imp.date]?[`La jornada del ${dmy(imp.date)} ya tiene un reporte iTam (cierre ${imp.itamDays[imp.date]}). Revisa la fecha: si son dos cierres del mismo día, puedes seguir.`]:[]),
+    ...(imp.kind==='itam'&&!imp.dupFile&&!imp.closureExists&&imp.samePeriod&&imp.samePeriod.date===imp.date?[`Es otro cierre del período ${imp.samePeriod.period} de iTam: se propone la misma jornada que sus otros cierres.`]:[]),
+    ...(imp.kind==='itam'&&!imp.dupFile&&!imp.closureExists&&imp.itamDays?.[imp.date]?[`La jornada del ${dmy(imp.date)} ya tiene ${imp.itamDays[imp.date].length>1?'los cierres':'el cierre'} ${imp.itamDays[imp.date].join(', ')}: este se suma a esa jornada (por ejemplo, cuando hubo cierres seguidos el mismo día). Si es de otro día, cambia la fecha.`]:[]),
     ...(imp.kind==='itam'&&imp.date>todayOp()?['La jornada no puede ser futura.']:[])];
   $('ccImp').innerHTML=`${head}${warn.length?`<div class="cc-note warn">${warn.map(esc).join('<br>')}</div>`:''}
     <h4>Identificación ${pend.length?`· ${pend.length} por resolver`:'· todas identificadas'}</h4>
