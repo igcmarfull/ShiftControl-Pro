@@ -77,6 +77,10 @@ En **Aramco** además: **«Aramco contra iTam (isla)»** (efectivo, tarjetas Kla
 
 **Celular**: sin el título de la barra; «↥ iTam», «↥ Brink's» y «＋ Sobre» en una fila; período corto («Mié 9 dic») con «Marcar en revisión» / «Cerrar jornada» dentro de «⋯»; «Para revisar» en una línea que se abre al tocarla; el bloque principal sin el anillo. Mientras está abierta esta pestaña se oculta el «◎ Hoy» y el mes de Finanzas, que no la mueven.
 
+## Ficha de la trabajadora
+
+La ficha (Trabajadores → abrir una persona) lee el efectivo del mes desde aquí (`cash-control-ficha.js`, solo administrador; sin escrituras en las tablas `cash_*`). Concilia jornada por jornada con isla y tienda juntas, igual que la pestaña. Muestra la tira del mes (asistencia arriba y un punto de efectivo abajo), lo esperado según iTam contra lo rendido por jornada y «Para revisar». Una diferencia es **faltante** solo si la jornada está cerrada y a la persona no le queda nada por resolver; antes se muestra como abierta o por resolver. «Pasar a seguimiento» (pestaña Efectivo de la ficha) crea el registro en Finanzas → Faltantes de caja con `sourceKey` `cash:<jornada>:<persona>`, que impide registrarlo dos veces; nunca se registra solo.
+
 ## Jornadas
 Estados: Sin información, Pendiente de conciliación, En revisión, Cuadrada y Cerrada por gerencia. «En revisión» y «Cerrada» se guardan; los otros se calculan. Cerrar guarda una foto de los totales; si la jornada no está cuadrada, exige una nota. Una jornada cerrada no acepta sobres, atribuciones, ajustes, importaciones ni anulaciones hasta reabrirla con motivo; la reapertura queda con usuario, fecha y motivo, y la foto del cierre se conserva.
 

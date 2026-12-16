@@ -30,7 +30,7 @@ const todayOp=()=>C().operationalDateOf(nowLocal());
 
 const S={area:(()=>{try{const v=localStorage.getItem('cc.area');return ['isla','tienda','todo'].includes(v)?v:'isla'}catch(e){return 'isla'}})(),tab:'resumen',trendDays:30,showAlerts:false,status:'idle',mode:'day',date:null,shift:'',message:'',loading:false,busy:false,data:null,sort:{},layer:null,imp:null,showTx:false,showEnv:false,openWorker:null,cross:'efectivo',morning:null,audf:'todo'};
 
-/* Secciones en archivos propios (cash-control-aramco.js, -banco.js, -hoy.js e -importar.js, que se cargan antes que
+/* Secciones en archivos propios (cash-control-aramco.js, -banco.js, -hoy.js, -importar.js y -ficha.js, que se cargan antes que
    este): sus funciones se asignan al final, en «partes». */
 let piDepSum,loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
   bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
@@ -158,6 +158,7 @@ async function load(){
     S.data={itamImps,lines,txs,custodyTx,envelopes,moves,links,adjustments,days,aliases:aliasRows,recent,audit,from,to,aramco,bank,klap,pago};
     S.morning=morningData;
     S.status='ready';
+    X.clearWorkerCache?.();
   }catch(e){if(stale())return;S.status=e.code==='unavailable'?'unavailable':'error';S.message=e.message}
   finally{if(!stale()){S.loading=false;render()}}
   if(stale())return;
@@ -1085,11 +1086,12 @@ const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MO
   mount,onTab,init};
 let partsError=null;
 try{
-  for(const k of ['aramco','banco','hoy','importar']){const f=window.CashControlParts?.[k];if(typeof f!=='function')throw new Error(k);Object.assign(X,f(X))}
+  for(const k of ['aramco','banco','hoy','importar','ficha']){const f=window.CashControlParts?.[k];if(typeof f!=='function')throw new Error(k);Object.assign(X,f(X))}
   ({piDepSum,loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
     bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
     morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify}=X);
 }catch(e){partsError=e;console.error('Control de efectivo: falta la sección',e.message)}
-window.CashControlUI={init,load,render,state:S};
+// La ficha de la trabajadora (index.html) pide el efectivo del mes por aquí.
+window.CashControlUI={init,load,render,state:S,workerMonth:m=>partsError?Promise.resolve(null):X.workerMonth(m)};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

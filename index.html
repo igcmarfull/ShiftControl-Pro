@@ -4655,6 +4655,81 @@ body[data-role="chief"] #today table td:nth-child(2){
 .worker-delta{display:inline-flex!important;align-items:center;width:auto!important;margin-right:4px;font-size:10px!important;font-weight:800!important;padding:3px 7px;border-radius:999px}.worker-delta.positive{color:var(--green);background:color-mix(in srgb,var(--green) 14%,transparent)}.worker-delta.negative{color:var(--red);background:color-mix(in srgb,var(--red) 14%,transparent)}.worker-delta.neutral{color:var(--muted);background:var(--panel-2)}
 .worker-recognition-card{margin-top:14px}.worker-recognition-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.worker-recognition-grid article{display:flex;gap:11px;align-items:flex-start;padding:12px;border-radius:14px;background:var(--panel-2);border:1px solid var(--border)}.worker-recognition-grid article>b{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green);font-size:16px}.worker-recognition-grid article div{display:flex;flex-direction:column;gap:3px}.worker-recognition-grid article strong{font-size:13px}.worker-recognition-grid article span{font-size:11px;color:var(--muted);line-height:1.4}
 .worker-profile-kpis>div small .worker-delta{display:inline-flex!important}
+
+/* Ficha de la trabajadora · mes de un vistazo y efectivo desde Control de efectivo */
+.worker-drawer{--wp-good:#2ac977;--wp-crit:#ff6b6b;--wp-sob:#5b9bff;--wp-warn:#f4bd50;--wp-pend:#8792a6;--wp-rd:#5d7299;
+  --wp-pres:rgba(42,201,119,.32);--wp-late:rgba(244,189,80,.38);--wp-abs:rgba(255,101,101,.34);--wp-vac:rgba(79,140,255,.3)}
+body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;--wp-warn:#b7791f;--wp-pend:#8a94a6;--wp-rd:#9fb3d6;
+  --wp-pres:#cfe9dc;--wp-late:#f3dfb3;--wp-abs:#f4c7c7;--wp-vac:#d4e2fb}
+.wp-hero{display:flex;align-items:center;gap:14px;padding:18px 0 10px;flex-wrap:wrap}
+.wp-hero .worker-profile-title p{margin:5px 0 0;color:var(--muted)}
+.wp-month{margin-left:auto;display:flex;align-items:center;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:3px}
+.wp-month>button{border:0;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:8px;font-size:17px;cursor:pointer}
+.wp-month>button:hover{background:var(--panel3);color:var(--text)}
+.wp-month label{position:relative;cursor:pointer;padding:0 8px;min-width:132px;text-align:center;font-weight:800}
+.wp-month input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.wp-tabs{padding:6px 0 0;gap:2px}
+.wp-tabs .worker-profile-tab{border:0;border-bottom:2px solid transparent;border-radius:0;padding:10px 12px;background:transparent}
+.wp-tabs .worker-profile-tab.active{background:transparent;border-color:var(--blue);color:var(--blue)}
+.wp-tabs .worker-profile-tab em{font-style:normal;font-size:10px;background:rgba(255,101,101,.18);color:var(--wp-crit);border-radius:999px;padding:1px 6px;margin-left:5px}
+.wp-card{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:15px 16px;min-width:0;margin-bottom:12px}
+.wp-ch{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px}.wp-ch h4{margin:0;font-size:15px}.wp-ch small{color:var(--muted);font-size:12px}
+.wp-lnk{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:700;cursor:pointer;padding:0}.wp-lnk:hover{color:var(--blue)}
+.wp-strip{display:grid;gap:3px}
+.wp-sd{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--muted);min-width:0}
+.wp-sd .we{opacity:.55}
+.wp-sd i{width:100%;height:28px;border-radius:6px;background:var(--panel3);position:relative}
+.wp-sd i.pres{background:var(--wp-pres)}.wp-sd i.late{background:var(--wp-late)}.wp-sd i.abs{background:var(--wp-abs)}.wp-sd i.vac{background:var(--wp-vac)}
+.wp-sd i.plan{background:transparent;border:1.5px dashed var(--line)}
+.wp-sd i.cov::after{content:"↔";position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:12px;color:var(--wp-crit)}
+.wp-sd i.extra::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-weight:900;color:var(--wp-good)}
+.wp-sd i.today{outline:2px solid var(--blue);outline-offset:1px}
+.wp-sd b{width:10px;height:10px;border-radius:50%}
+.wp-sd b.ok,.wp-dot.ok{background:var(--wp-good)}.wp-sd b.crit,.wp-dot.crit{background:var(--wp-crit)}.wp-sd b.sob,.wp-dot.sob{background:var(--wp-sob)}
+.wp-sd b.pend,.wp-dot.pend{background:transparent;border:2px solid var(--wp-pend)}
+.wp-leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:12px;font-size:12px;color:var(--muted)}.wp-leg span{display:inline-flex;align-items:center;gap:6px}
+.wp-card .wp-leg:first-child{margin:0 0 8px}
+.wp-gap{margin-left:6px}
+.wp-sw{display:inline-block;width:14px;height:10px;border-radius:3px}
+.wp-sw.pres{background:var(--wp-pres)}.wp-sw.late{background:var(--wp-late)}.wp-sw.abs{background:var(--wp-abs)}.wp-sw.vac{background:var(--wp-vac)}.wp-sw.plan{border:1.5px dashed var(--line)}
+.wp-sw.rd{background:var(--wp-rd)}.wp-sw.fa{background:var(--wp-crit)}.wp-sw.so{background:var(--wp-sob)}
+.wp-sw.pe,.wp-bb i.pe{background:repeating-linear-gradient(135deg,var(--wp-pend) 0 4px,transparent 4px 8px)}
+.wp-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.wp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.wp-k{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.wp-k small{color:var(--muted);font-size:12px;font-weight:700}.wp-k b{display:block;font-size:23px;margin:6px 0 4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wp-k b.crit{color:var(--wp-crit)}.wp-k p{margin:0;font-size:12px;color:var(--muted);line-height:1.35}
+.wp-bar{height:6px;background:var(--panel3);border-radius:4px;overflow:hidden;margin-top:9px}.wp-bar i{display:block;height:100%;background:var(--wp-good);border-radius:4px}
+.wp-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px}
+.wp-bars{display:grid}
+.wp-br{display:grid;grid-template-columns:48px minmax(0,1fr) 158px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.wp-br:last-child{border-bottom:0}
+.wp-bd{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.wp-bt{min-width:0}
+.wp-bb{height:16px;border-radius:5px;display:flex;overflow:hidden;min-width:4px}
+.wp-bb i{display:block;height:100%}.wp-bb i.rd{background:var(--wp-rd)}.wp-bb i.fa{background:var(--wp-crit);flex:1;min-width:3px}.wp-bb i.so{background:var(--wp-sob);flex:1;min-width:3px}.wp-bb i.pe{flex:1;min-width:3px}
+.wp-bv{text-align:right;font-variant-numeric:tabular-nums;line-height:1.25}.wp-bv b{font-size:13px}.wp-bv small{display:block;color:var(--muted);font-size:11px}
+.wp-bv.crit b{color:var(--wp-crit)}.wp-bv.sob b{color:var(--wp-sob)}.wp-bv.pend b{color:var(--muted)}
+.wp-att{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:10px 0;color:var(--text);cursor:pointer}
+.wp-att:last-of-type{border-bottom:0}.wp-att:hover b{color:var(--blue)}
+.wp-att b{display:block;font-size:13px}.wp-att small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.wp-ai{width:26px;height:26px;flex:0 0 26px;border-radius:8px;display:grid;place-items:center;font-size:13px;font-weight:900}
+.wp-ai.crit{background:rgba(255,101,101,.16);color:var(--wp-crit)}.wp-ai.warn{background:rgba(244,189,80,.18);color:var(--wp-warn)}.wp-ai.blue{background:rgba(79,140,255,.16);color:var(--wp-sob)}
+.wp-ok{color:var(--wp-good);font-weight:700;padding:8px 0}.wp-more{color:var(--muted);font-size:12px;padding-top:6px}
+.wp-note{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;line-height:1.45;margin-bottom:12px}
+.wp-rec{display:grid;grid-template-columns:48px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.wp-rec:last-child{border-bottom:0}.wp-rec b{font-variant-numeric:tabular-nums}.wp-rec b.crit{color:var(--wp-crit)}
+.wp-why{font-size:12px;color:var(--muted);min-width:0}
+.wp-h{margin:18px 0 8px;font-size:14px}
+@media(max-width:900px){.wp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.wp-grid{grid-template-columns:1fr}}
+@media(max-width:700px){
+  .wp-hero{gap:10px 12px}.wp-hero .worker-profile-title{flex:1 1 calc(100% - 80px)}.wp-hero .worker-profile-title h3{font-size:20px}
+  .wp-month{margin-left:0;order:3;flex:1 1 auto;justify-content:space-between}.wp-hero>.btn{order:4}
+  .wp-strip{gap:2px}.wp-sd{font-size:8px}.wp-sd span:first-child{display:none}.wp-sd i{height:22px;border-radius:4px}.wp-sd b{width:7px;height:7px}
+  .wp-br{grid-template-columns:40px minmax(0,1fr) 112px;gap:8px}
+  .wp-rec{grid-template-columns:42px minmax(0,1fr) auto}.wp-rec>:last-child{grid-column:2/-1;justify-self:start}
+  .wp-k b{font-size:20px}
+}
 @media(max-width:700px){.worker-profile-period{flex-wrap:wrap;padding:10px 12px}.worker-profile-period label{order:1;flex:1}.worker-profile-period>strong{order:2;width:100%;margin:0;text-align:center}.worker-profile-period .btn:last-child{margin-left:auto}.worker-recognition-grid{grid-template-columns:1fr}}
 
 
@@ -9373,58 +9448,206 @@ function switchWorkerProfileTab(tab){
 
 function workerProfileEmpty(text){return `<div class="worker-profile-empty">${text}</div>`}
 
+/* Ficha · efectivo del mes desde Control de efectivo (solo administración). Se lee aparte y la ficha se redibuja al llegar. */
+let workerCashState={key:'',status:'idle',data:null,error:''};
+function workerProfileRefresh(){
+  if(activeWorkerProfileId&&workerDrawer.classList.contains('open'))renderWorkerProfile(activeWorkerProfileId);
+}
+function workerCashLoad(month){
+  if(typeof window.CashControlUI?.workerMonth!=='function')return {status:'na'};
+  if(workerCashState.key===month)return workerCashState;
+  workerCashState={key:month,status:'loading',data:null,error:''};
+  window.CashControlUI.workerMonth(month).then(data=>{
+    if(workerCashState.key!==month)return;
+    workerCashState={key:month,status:data?'ready':'na',data,error:''};
+    workerProfileRefresh();
+  }).catch(error=>{
+    if(workerCashState.key!==month)return;
+    workerCashState={key:month,status:'error',data:null,error:error?.message||'No se pudo leer el Control de efectivo.'};
+    workerProfileRefresh();
+  });
+  return workerCashState;
+}
+function workerCashRetry(){workerCashState.key='';workerProfileRefresh()}
+const workerDayMonth=date=>`${date.slice(8,10)}-${date.slice(5,7)}`;
+const workerCashKey=(id,date)=>`cash:${date}:${id}`;
+function workerTrackedShortage(id,date){return ShortageModule.getAll().find(x=>x.sourceKey===workerCashKey(id,date))||null}
+/* Una fila por jornada en que la persona vendió o rindió efectivo. Solo es faltante firme si la jornada está cerrada y
+   no le queda nada por resolver: antes se muestra, pero no se cuenta como falta. */
+function workerCashRows(id,cash){
+  if(cash?.status!=='ready')return [];
+  return cash.data.days.map(day=>{
+    const r=day.rows.find(x=>x.employeeId===id);
+    if(!r)return null;
+    const kind=r.status==='cuadrada'?'ok':r.status==='pendiente'?'pend':r.status==='faltante'?'crit':'sob';
+    return {date:day.date,closed:day.state==='cerrada',expected:r.expected,rendered:r.brinks+r.envelopes+r.adjustments,difference:r.difference,
+      kind,firm:r.status==='faltante'&&day.state==='cerrada',reason:(r.reasons||[])[0]||''};
+  }).filter(Boolean);
+}
+function workerCashLabel(r){
+  return r.kind==='pend'?'Por resolver':r.difference>0?`Falta ${money(r.difference)}`:r.difference<0?`Sobra ${money(-r.difference)}`:'Cuadrada';
+}
+function workerCashBars(rows){
+  if(!rows.length)return workerProfileEmpty('Sin ventas en efectivo ni rendiciones en este mes.');
+  const max=Math.max(1,...rows.map(r=>Math.max(r.expected,r.rendered)));
+  return `<div class="wp-leg"><span><i class="wp-sw rd"></i>Rendido</span><span><i class="wp-sw fa"></i>Falta</span><span><i class="wp-sw so"></i>Sobra</span><span><i class="wp-sw pe"></i>Por resolver</span></div>
+    <div class="wp-bars">${rows.map(r=>{
+      const big=Math.max(r.expected,r.rendered),small=Math.min(r.expected,r.rendered);
+      const tail=big===small?'':r.kind==='pend'?'pe':r.difference>0?'fa':'so';
+      const tip=`${fmt(r.date)} · esperado iTam ${money(r.expected)} · rendido ${money(r.rendered)}${r.closed?' · jornada cerrada':''}${r.kind==='pend'&&r.reason?' · '+r.reason:''}`;
+      return `<div class="wp-br" title="${opsEsc(tip)}"><span class="wp-bd">${workerDayMonth(r.date)}</span>
+        <div class="wp-bt"><div class="wp-bb" style="width:${(big/max*100).toFixed(2)}%"><i class="rd" style="width:${big?(small/big*100).toFixed(2):0}%"></i>${tail?`<i class="${tail}"></i>`:''}</div></div>
+        <span class="wp-bv ${r.kind}"><b>${workerCashLabel(r)}</b><small>${money(r.rendered)} de ${money(r.expected)}${r.closed?' · cerrada':''}</small></span></div>`;
+    }).join('')}</div>`;
+}
+function workerMonthStrip(d,cashRows){
+  const [y,m]=d.month.split('-').map(Number),n=new Date(y,m,0).getDate();
+  const execBy=new Map(d.execs.filter(x=>!x.generatedFromExecutionId&&!x.replacedEmployeeId).map(x=>[x.date,x]));
+  const planned=new Set(d.plans.map(x=>x.date)),covered=new Set(d.replacementCovered.map(x=>x.date));
+  const cashBy=new Map(cashRows.map(r=>[r.date,r]));
+  const absenceOn=date=>d.absencesAll.find(x=>{const a=x.from||x.start,b=x.to||x.end||a;return a&&date>=a&&date<=b});
+  let cells='';
+  for(let i=1;i<=n;i++){
+    const date=`${d.month}-${String(i).padStart(2,'0')}`,dow=(new Date(y,m-1,i).getDay()+6)%7;
+    const ex=execBy.get(date),ab=absenceOn(date),c=cashBy.get(date);
+    let cls='',tip='';
+    if(ex){
+      if(ex.status==='Presente'){cls='pres';tip='Presente'}
+      else if(ex.status==='Atrasado'){cls='late';tip='Atrasada'}
+      else{cls=ex.replacementId?'abs cov':'abs';tip=ex.status+(ex.replacementId?` · cubierta por ${employee(ex.replacementId)?.name||'—'}`:' · sin cobertura')}
+    }else if(covered.has(date)){cls='pres';tip='Cubrió un turno'}
+    else if(ab){cls=/vac/i.test(ab.type||'')?'vac':'abs';tip=ab.type||'Ausencia'}
+    else if(planned.has(date)){cls='plan';tip=date<isoToday?'Planificada, sin registro':'Planificada'}
+    if(covered.has(date))cls+=' extra';
+    const title=[fmt(date),tip,c?`Efectivo: ${workerCashLabel(c)}`:''].filter(Boolean).join(' · ');
+    cells+=`<div class="wp-sd" title="${opsEsc(title)}"><span class="${dow>=5?'we':''}">${'LMMJVSD'[dow]}</span><i class="${cls}${date===isoToday?' today':''}"></i><span>${i}</span><b class="${c?c.kind:''}"></b></div>`;
+  }
+  return `<div class="wp-strip" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${cells}</div>
+    <div class="wp-leg"><span><i class="wp-sw pres"></i>Presente</span><span><i class="wp-sw late"></i>Atrasada</span><span><i class="wp-sw abs"></i>Ausente (↔ cubierta)</span><span><i class="wp-sw vac"></i>Vacaciones</span><span><i class="wp-sw plan"></i>Planificada</span>
+    ${cashRows.length?'<span class="wp-gap"><i class="wp-dot ok"></i>Efectivo cuadrado</span><span><i class="wp-dot crit"></i>Falta</span><span><i class="wp-dot sob"></i>Sobra</span><span><i class="wp-dot pend"></i>Por resolver</span>':''}</div>`;
+}
+function workerReviewItems(d,cashRows){
+  const id=d.e.id,out=[];
+  cashRows.filter(r=>r.firm&&!workerTrackedShortage(id,r.date)).forEach(r=>out.push(['crit','$',`Falta ${money(r.difference)} el ${workerDayMonth(r.date)}`,'Jornada cerrada · puedes pasarla a seguimiento','cash']));
+  cashRows.filter(r=>r.kind==='crit'&&!r.firm).forEach(r=>out.push(['warn','$',`Falta ${money(r.difference)} el ${workerDayMonth(r.date)}`,'Jornada abierta: todavía puede cambiar','cash']));
+  cashRows.filter(r=>r.kind==='pend'&&r.date<isoToday).forEach(r=>out.push(['warn','◷',`Efectivo por resolver el ${workerDayMonth(r.date)}`,r.reason||'Falta información','cash']));
+  const tracked=ShortageModule.getAll().filter(x=>x.employeeId===id&&x.status!=='Recuperado'&&(x.date||'').startsWith(d.month));
+  if(tracked.length)out.push(['warn','$',`${money(tracked.reduce((s,x)=>s+Number(x.amount||0),0))} por recuperar`,`${tracked.length} faltante(s) en seguimiento en Finanzas`,'cash']);
+  const abs=d.execs.filter(x=>!['Presente','Atrasado'].includes(x.status)&&!x.generatedFromExecutionId&&!x.replacedEmployeeId).sort((a,b)=>a.date.localeCompare(b.date));
+  if(abs.length){
+    const cov=abs.filter(x=>x.replacementId),who=[...new Set(cov.map(x=>employee(x.replacementId)?.name||'—'))].join(', ');
+    out.push(['blue','↔',`${abs.length} ausencia(s): ${abs.map(x=>workerDayMonth(x.date)).join(', ')}`,cov.length===abs.length?`Cubiertas por ${who}`:`${abs.length-cov.length} sin cobertura${cov.length?` · ${cov.length} cubierta(s) por ${who}`:''}`,'attendance']);
+  }
+  const late=d.execs.filter(x=>x.status==='Atrasado').sort((a,b)=>a.date.localeCompare(b.date));
+  if(late.length)out.push(['warn','!',`${late.length===1?'Atraso':late.length+' atrasos'}: ${late.map(x=>workerDayMonth(x.date)).join(', ')}`,'Registrado en Operación del día','attendance']);
+  const open=d.incidents.filter(x=>x.status!=='resolved');
+  if(open.length)out.push(['warn','!',`${open.length} incidencia(s) abierta(s)`,open.slice(0,2).map(x=>opsEsc(x.title||'Incidencia')).join(' · '),'incidents']);
+  return out;
+}
+function workerReviewList(items){
+  if(!items.length)return `<div class="wp-ok">✓ Nada que revisar este mes.</div>`;
+  return items.slice(0,6).map(([tone,icon,title,text,tab])=>`<button class="wp-att" onclick="switchWorkerProfileTab('${tab}')"><span class="wp-ai ${tone}">${icon}</span><span><b>${title}</b><small>${text}</small></span></button>`).join('')
+    +(items.length>6?`<div class="wp-more">y ${items.length-6} más</div>`:'');
+}
+function workerCashNotice(cash){
+  if(cash.status==='loading')return `<div class="wp-note">Leyendo el Control de efectivo…</div>`;
+  if(cash.status==='error')return `<div class="wp-note">${opsEsc(cash.error)} <button class="btn small" onclick="workerCashRetry()">Reintentar</button></div>`;
+  return `<div class="wp-note">El efectivo por jornada lo ve solo administración.</div>`;
+}
+function workerShortageFromCash(id,date){
+  if(!requireAppPermission('finance.manage'))return;
+  if(workerTrackedShortage(id,date))return toast('Ese faltante ya está en seguimiento');
+  const r=workerCashRows(id,workerCashState).find(x=>x.date===date&&x.firm);
+  if(!r)return toast('Esa jornada ya no tiene un faltante firme. Revisa el Control de efectivo.');
+  const shift=state.executions.find(x=>x.employeeId===id&&x.date===date)?.shift||state.plans.find(x=>x.employeeId===id&&x.date===date)?.shift||employee(id)?.shift||'A';
+  const now=new Date().toISOString();
+  ShortageModule.add({id:safeRandomUUID(),date,shift,employeeId:id,status:'Pendiente',
+    notes:`Detectado en Control de efectivo: esperado iTam ${money(r.expected)}, rendido ${money(r.rendered)} (jornada cerrada).`,
+    fileName:'',createdAt:now,updatedAt:now,amount:r.difference,reason:'Diferencia de efectivo',source:'cash-control',sourceKey:workerCashKey(id,date)},{prepend:true,save:false});
+  persistCashShortages(financeStore());
+  if(typeof renderFinance==='function')renderFinance();
+  renderWorkerProfile(id);
+  toast('Faltante pasado a seguimiento en Finanzas');
+}
+function workerOpenCashControl(){closeWorkerDrawer();showView('finance');if(typeof switchFinanceTab==='function')switchFinanceTab('deposits')}
+function workerOpenShortages(){closeWorkerDrawer();showView('finance');if(typeof switchFinanceTab==='function')switchFinanceTab('shortages')}
+
 function renderWorkerProfile(id){
   const d=workerProfileData(id),e=d.e;
   if(!e)return;
-  const previous=workerProfileData(id,previousWorkerMonth(d.month));
   const seniority=e.start?Math.max(0,Math.floor((new Date()-new Date(e.start+'T12:00:00'))/31557600000)):0;
-  const health=Math.max(0,Math.min(100,Math.round(d.attendancePct*.48+(d.avgEval||85)*.25+Math.min(12,d.replacementCovered.length*2)-Math.min(25,d.shortages.length*6+d.incidents.length*4+d.late*2))));
-  const operationalStatus=health>=90?'Excelente':health>=75?'Estable':health>=60?'Atención':'Seguimiento';
-  const tab=activeWorkerProfileTab;
+  const cash=workerCashLoad(d.month),cashRows=workerCashRows(id,cash),hasCash=cash.status==='ready';
+  const tab=['summary','attendance','cash','evaluations','incidents','data','timeline'].includes(activeWorkerProfileTab)?activeWorkerProfileTab:'summary';
+  const plannedToDate=d.plans.filter(x=>x.date<=isoToday).length;
+  const absences=d.execs.filter(x=>!['Presente','Atrasado'].includes(x.status)&&!x.generatedFromExecutionId&&!x.replacedEmployeeId);
+  const covered=absences.filter(x=>x.replacementId).length;
+  const sum=(list,f)=>list.reduce((s,x)=>s+f(x),0);
+  const expected=sum(cashRows,r=>r.expected),rendered=sum(cashRows,r=>r.rendered);
+  const firm=cashRows.filter(r=>r.firm),firmTotal=sum(firm,r=>r.difference);
+  const openFalta=sum(cashRows.filter(r=>r.kind==='crit'&&!r.firm),r=>r.difference);
+  const pendTotal=sum(cashRows.filter(r=>r.kind==='pend'),r=>Math.max(0,r.difference));
+  const manual=d.shortages.filter(x=>!x.sourceKey),manualTotal=sum(manual,x=>Number(x.amount||0));
+  const records=d.shortages.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const kpi=(label,value,sub,extra='',cls='')=>`<div class="wp-k"><small>${label}</small><b class="${cls}">${value}</b><p>${sub}</p>${extra}</div>`;
+  const bar=pct=>`<div class="wp-bar"><i style="width:${Math.max(0,Math.min(100,pct))}%"></i></div>`;
+  const att=plannedToDate?kpi('Asistencia',`${d.present} de ${plannedToDate}`,'jornadas planificadas hasta hoy',bar(d.present/plannedToDate*100)):kpi('Asistencia',`${d.present}`,d.present?'jornadas trabajadas':'sin jornadas planificadas');
+  const lateAbs=kpi('Atrasos y ausencias',`${d.late} · ${d.absent}`,absences.length?(covered===absences.length?`${absences.length===1?'la ausencia quedó cubierta':'las '+absences.length+' ausencias quedaron cubiertas'}`:`${absences.length-covered} ausencia(s) sin cobertura`):'sin ausencias');
+  const cashKpi=hasCash?(expected?kpi('Efectivo rendido',`${(rendered/expected*100).toLocaleString('es-CL',{maximumFractionDigits:1})}%`,`${money(rendered)} de ${money(expected)} esperado`,bar(rendered/expected*100)):kpi('Efectivo rendido','—','sin ventas en efectivo este mes'))
+    :kpi('Evaluación',d.avgEval?d.avgEval+'%':'—',`${d.evals.length} evaluación(es)`);
+  const faltKpi=hasCash?kpi('Faltante de caja',money(firmTotal+manualTotal),[firm.length?`${firm.length} jornada(s) cerrada(s)`:'en jornadas cerradas',manualTotal?`${money(manualTotal)} registrado a mano`:'',openFalta?`${money(openFalta)} aún abierto`:''].filter(Boolean).join(' · '),'',firmTotal+manualTotal?'crit':'')
+    :kpi('Faltantes registrados',money(d.shortageTotal),`${d.shortages.length} registro(s) en Finanzas`,'',d.shortageTotal?'crit':'');
+  const card=(title,side,body,cls='')=>`<section class="wp-card ${cls}"><div class="wp-ch"><h4>${title}</h4>${side||''}</div>${body}</section>`;
+  const cashLink=`<button class="wp-lnk" onclick="workerOpenCashControl()">Control de efectivo ↗</button>`;
+  const recordList=list=>list.map(x=>`<div class="wp-rec"><span class="wp-bd">${x.date?workerDayMonth(x.date):'—'}</span><span class="wp-why">${opsEsc(x.sourceKey?'Control de efectivo · jornada cerrada':(x.reason||'Registro manual'))}</span><b>${money(x.amount||0)}</b>${typeof financeStatus==='function'?financeStatus(x.status||'Pendiente'):`<span class="status">${opsEsc(x.status||'Pendiente')}</span>`}</div>`).join('');
+  const attendanceList=`<div class="worker-record-list">${d.execs.length?d.execs.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div><div><strong>${fmt(x.date)}</strong><span>${x.status}${x.replacementId?' · cubierta por '+(employee(x.replacementId)?.name||'—'):''}${x.note?' · '+x.note:''}</span></div><span class="status ${['Presente','Atrasado'].includes(x.status)?'s-ok':'s-bad'}">${x.status}</span></div>`).join(''):workerProfileEmpty('Sin registros de asistencia para este mes.')}</div>`;
+  const replacementList=[...d.replacementCovered.map(x=>({date:x.date,title:'Cubrió un turno',text:`Reemplazó a ${employee(x.replacedEmployeeId)?.name||'otro trabajador'} · Turno ${x.shift||e.shift||'—'}`,kind:'s-ok'})),...d.replacementReceived.map(x=>({date:x.date,title:'Recibió cobertura',text:`Fue reemplazada por ${employee(x.replacementId)?.name||'—'} · ${x.status||'Ausencia'}`,kind:'s-warn'}))].sort((a,b)=>b.date.localeCompare(a.date));
   const tabContent={
     summary:`
-      <div class="worker-profile-kpis">
-        <div><span>Asistencia</span><strong>${d.attendancePct}%</strong><small>${workerDelta(d.attendancePct,previous.attendancePct,{suffix:'%'})} vs. mes anterior</small></div>
-        <div><span>Atrasos</span><strong>${d.late}</strong><small>${workerDelta(previous.late,d.late)} menos es mejor</small></div>
-        <div><span>Ausencias</span><strong>${d.absent}</strong><small>${workerDelta(previous.absent,d.absent)} menos es mejor</small></div>
-        <div><span>Evaluación</span><strong>${d.avgEval?d.avgEval+'%':'—'}</strong><small>${d.evals.length} evaluación(es)</small></div>
-        <div><span>Faltantes</span><strong>${money(d.shortageTotal)}</strong><small>${d.shortages.length} registro(s)</small></div>
-        <div><span>Reemplazos cubiertos</span><strong>${d.replacementCovered.length}</strong><small>${d.replacementReceived.length} reemplazo(s) recibido(s)</small></div>
+      ${card('El mes de un vistazo',`<small>Asistencia arriba${cashRows.length?' · efectivo abajo':''}</small>`,workerMonthStrip(d,cashRows))}
+      <div class="wp-kpis">${att}${lateAbs}${cashKpi}${faltKpi}</div>
+      <div class="wp-grid">
+        ${hasCash?card('Efectivo por jornada',`<button class="wp-lnk" onclick="switchWorkerProfileTab('cash')">Ver todo ›</button>`,workerCashBars(cashRows.slice(-6))):card('Efectivo por jornada','',workerCashNotice(cash))}
+        ${card('Para revisar','',workerReviewList(workerReviewItems(d,cashRows)))}
+      </div>`,
+    attendance:`<div class="worker-profile-kpis compact"><div><span>Presentes</span><strong>${d.present}</strong></div><div><span>Atrasos</span><strong>${d.late}</strong></div><div><span>Ausencias</span><strong>${d.absent}</strong></div><div><span>Turnos extra</span><strong>${d.extras.length}</strong><small>${money(d.extraAmount)} en el período</small></div></div>
+      ${card('El mes','',workerMonthStrip(d,cashRows))}
+      <h4 class="wp-h">Asistencia</h4>${attendanceList}
+      <h4 class="wp-h">Reemplazos</h4><div class="worker-record-list">${replacementList.map(x=>`<div><div><strong>${fmt(x.date)} · ${x.title}</strong><span>${x.text}</span></div><span class="status ${x.kind}">${x.title}</span></div>`).join('')||workerProfileEmpty('Sin reemplazos registrados en este mes.')}</div>
+      <h4 class="wp-h">Vacaciones, licencias y permisos</h4><div class="worker-record-list">${d.absencesAll.length?d.absencesAll.slice().sort((a,b)=>(b.from||b.start||'').localeCompare(a.from||a.start||'')).map(x=>`<div><div><strong>${x.type||'Ausencia'}</strong><span>${fmt(x.from||x.start)} al ${fmt(x.to||x.end||x.from||x.start)} · ${x.note||'Sin observación'}</span></div></div>`).join(''):workerProfileEmpty('Sin vacaciones, licencias o permisos registrados.')}</div>
+      <h4 class="wp-h">Horario</h4><div class="worker-general-grid"><div class="worker-info-item"><span>Turno base</span><strong>${e.shift||'A'} · ${state.settings[e.shift||'A']||'Sin horario'}</strong></div><div class="worker-info-item"><span>Jornadas planificadas</span><strong>${d.plans.length}</strong></div><div class="worker-info-item"><span>Domingos trabajados</span><strong>${workedSundayExecutions(e.id,d.month).length}</strong></div></div>`,
+    cash:hasCash?`
+      <div class="wp-kpis">
+        ${kpi('Esperado según iTam',money(expected),`${cashRows.filter(r=>r.expected).length} jornada(s) con venta en efectivo`)}
+        ${kpi('Rendido',money(rendered),"Brink's + sobres verificados + ajustes")}
+        ${kpi('Faltante en jornadas cerradas',money(firmTotal),firm.length?`${firm.length} jornada(s)`:'ninguna jornada cerrada con falta','',firmTotal?'crit':'')}
+        ${kpi('Por resolver',money(pendTotal),'todavía no cuenta como falta')}
       </div>
-      <div class="worker-profile-grid">
-        <section class="worker-profile-card health-card"><div class="health-score"><strong>${health}</strong><span>/100</span></div><div><h4>Índice operacional · ${operationalStatus}</h4><p>${health>=90?'Desempeño sobresaliente':health>=75?'Estado estable y positivo':health>=60?'Requiere atención preventiva':'Necesita seguimiento prioritario'}</p><div class="health-bar"><i style="width:${health}%"></i></div></div></section>
-        <section class="worker-profile-card"><div class="worker-card-head"><h4>Actividad reciente</h4><button class="icon-btn" onclick="switchWorkerProfileTab('timeline')">Ver todo</button></div>${d.timeline.length?d.timeline.slice(0,5).map(x=>`<div class="worker-timeline-row"><i></i><div><strong>${x.type}</strong><span>${fmt(x.date)} · ${x.text}</span></div></div>`).join(''):workerProfileEmpty('Sin actividad registrada.')}</section>
-      </div>
-      <section class="worker-profile-card worker-recognition-card"><div class="worker-card-head"><h4>Reconocimientos automáticos</h4><span>${d.recognitions.length} logro(s)</span></div><div class="worker-recognition-grid">${d.recognitions.length?d.recognitions.map(x=>`<article><b>${x.icon}</b><div><strong>${x.title}</strong><span>${x.text}</span></div></article>`).join(''):workerProfileEmpty('Este período todavía no genera reconocimientos automáticos.')}</div></section>`,
-    general:`<div class="worker-general-grid">
-      ${[['RUT',e.rut||'—'],['Cargo',e.role||'—'],['Área',e.area||'—'],['Turno habitual',e.shift||'—'],['Fecha de ingreso',e.start?fmt(e.start):'—'],['Antigüedad',seniority+' año(s)'],['Teléfono',e.phone||'No registrado'],['Correo',e.email||'No registrado'],['Dirección',e.address||'No registrada'],['Contacto de emergencia',e.emergency||'No registrado'],['AFP',e.afp||'No registrada'],['Salud',e.healthSystem||'No registrada']].map(([a,b])=>`<div class="worker-info-item"><span>${a}</span><strong>${b}</strong></div>`).join('')}
-      </div><div class="actions"><button class="btn primary" onclick="closeWorkerDrawer();editEmployee('${e.id}')">Editar ficha</button><button class="btn danger" onclick="closeWorkerDrawer();deleteEmployee('${e.id}')">Eliminar trabajador</button></div>`,
-    attendance:`<div class="worker-profile-kpis compact"><div><span>Presentes</span><strong>${d.present}</strong></div><div><span>Atrasos</span><strong>${d.late}</strong></div><div><span>Ausencias</span><strong>${d.absent}</strong></div><div><span>Cumplimiento</span><strong>${d.attendancePct}%</strong></div></div><div class="worker-record-list">${d.execs.length?d.execs.sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div><div><strong>${fmt(x.date)}</strong><span>${x.status}${x.note?' · '+x.note:''}</span></div><span class="status ${['Presente','Atrasado'].includes(x.status)?'s-ok':'s-bad'}">${x.status}</span></div>`).join(''):workerProfileEmpty('Sin registros de asistencia para este mes.')}</div>`,
-    evaluations:`<div class="worker-record-list">${d.evals.length?d.evals.sort((a,b)=>(b.period||'').localeCompare(a.period||'')).map(x=>{const vals=Object.values(x.scores||{}).map(Number).filter(Number.isFinite);const score=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length*20):0;return `<div><div><strong>${x.period}</strong><span>${x.evaluator||'Sin evaluador'} · ${x.status==='approved'?'Aprobada':x.status==='submitted'?'En revisión':'Borrador'}</span></div><b>${score?score+'%':'—'}</b></div>`}).join(''):workerProfileEmpty('Todavía no hay evaluaciones para este trabajador.')}</div>`,
+      ${card('Jornada por jornada',cashLink,workerCashBars(cashRows))}
+      ${card('Seguimiento en Finanzas',`<button class="wp-lnk" onclick="workerOpenShortages()">Faltantes de caja ↗</button>`,
+        (firm.filter(r=>!workerTrackedShortage(id,r.date)).map(r=>`<div class="wp-rec"><span class="wp-bd">${workerDayMonth(r.date)}</span><span class="wp-why">Detectado en Control de efectivo · jornada cerrada</span><b class="crit">${money(r.difference)}</b><button class="btn small primary" onclick="workerShortageFromCash('${e.id}','${r.date}')">Pasar a seguimiento</button></div>`).join('')+recordList(records))||workerProfileEmpty('Sin faltantes en seguimiento este mes.'))}
+      <div class="wp-note">Una diferencia cuenta como <b>faltante</b> solo cuando la jornada está cerrada y no le queda nada por resolver (sobres sin contar, Brink's sin asignar, ajustes pendientes o efectivo de iTam sin identificar). Pasarla a seguimiento lo decides tú: nunca se registra sola.</div>`
+      :`${workerCashNotice(cash)}${card('Faltantes registrados en Finanzas',`<b>${money(d.shortageTotal)}</b>`,recordList(records)||workerProfileEmpty('Sin faltantes registrados.'))}`,
+    evaluations:`<div class="worker-record-list">${d.evals.length?d.evals.slice().sort((a,b)=>(b.period||'').localeCompare(a.period||'')).map(x=>{const vals=Object.values(x.scores||{}).map(Number).filter(Number.isFinite);const score=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length*20):0;return `<div><div><strong>${x.period}</strong><span>${x.evaluator||'Sin evaluador'} · ${x.status==='approved'?'Aprobada':x.status==='submitted'?'En revisión':'Borrador'}</span></div><b>${score?score+'%':'—'}</b></div>`}).join(''):workerProfileEmpty('Todavía no hay evaluaciones para este trabajador.')}</div>`,
     incidents:`<div class="worker-record-list">${d.incidents.length?d.incidents.map(x=>`<div><div><strong>${x.title}</strong><span>${(x.createdAt||'').slice(0,10)?fmt((x.createdAt||'').slice(0,10)):'—'} · ${x.priority||'Media'}</span></div><span class="status ${x.status==='resolved'?'s-ok':'s-warn'}">${x.status==='resolved'?'Resuelta':'Abierta'}</span></div>`).join(''):workerProfileEmpty('No hay incidencias asociadas.')}</div>`,
-    shortages:`<div class="worker-profile-kpis compact"><div><span>Total histórico</span><strong>${money(d.shortageTotal)}</strong></div><div><span>Casos</span><strong>${d.shortages.length}</strong></div></div><div class="worker-record-list">${d.shortages.length?d.shortages.map(x=>`<div><div><strong>${fmt(x.date)}</strong><span>${x.note||x.reason||'Faltante de caja'}</span></div><b>${money(x.amount||0)}</b></div>`).join(''):workerProfileEmpty('Sin faltantes registrados.')}</div>`,
-    documents:`<div class="worker-doc-grid">${d.docs.length?d.docs.map((x,i)=>`<article><div class="worker-doc-icon">▤</div><div><strong>${x.name||'Documento'}</strong><span>${x.type||'Archivo'} · ${x.date?fmt(x.date):'Sin fecha'}</span></div><button class="icon-btn" onclick="removeWorkerDocument('${e.id}',${i})">Eliminar</button></article>`).join(''):workerProfileEmpty('Aún no hay documentos en esta ficha.')}</div><div class="worker-add-document"><input class="field" id="workerDocName" placeholder="Ej: Contrato indefinido"><select class="select" id="workerDocType"><option>Contrato</option><option>Anexo</option><option>Licencia</option><option>Curso</option><option>Mutual</option><option>Otro</option></select><button class="btn primary" onclick="addWorkerDocument('${e.id}')">Agregar referencia</button></div><p class="muted">Esta versión guarda la referencia local del documento. La carga real de archivos se habilitará con la base compartida.</p>`,
-    vacations:`<div class="worker-profile-kpis compact"><div><span>Días registrados</span><strong>${d.vacationDays}</strong></div><div><span>Solicitudes</span><strong>${d.absencesAll.filter(x=>String(x.type||'').toLowerCase().includes('vac')).length}</strong></div></div><div class="worker-record-list">${d.absencesAll.length?d.absencesAll.sort((a,b)=>(b.from||b.start||'').localeCompare(a.from||a.start||'')).map(x=>`<div><div><strong>${x.type||'Ausencia'}</strong><span>${fmt(x.from||x.start)} al ${fmt(x.to||x.end||x.from||x.start)} · ${x.note||'Sin observación'}</span></div></div>`).join(''):workerProfileEmpty('Sin vacaciones, licencias o permisos registrados.')}</div>`,
-    replacements:`<div class="worker-profile-kpis compact"><div><span>Cubrió turnos</span><strong>${d.replacementCovered.length}</strong><small>${money(d.replacementExtras.reduce((sum,x)=>sum+Number(x.amount||0),0))} asociado</small></div><div><span>Fue reemplazada</span><strong>${d.replacementReceived.length}</strong><small>Ausencias con cobertura</small></div><div><span>Total turnos extra</span><strong>${d.extras.length}</strong><small>${money(d.extraAmount)} en el período</small></div></div><div class="worker-record-list">${[...d.replacementCovered.map(x=>({date:x.date,title:'Cubrió un turno',text:`Reemplazó a ${employee(x.replacedEmployeeId)?.name||'otro trabajador'} · Turno ${x.shift||e.shift||'—'}`,kind:'s-ok'})),...d.replacementReceived.map(x=>({date:x.date,title:'Recibió cobertura',text:`Fue reemplazada por ${employee(x.replacementId)?.name||'—'} · ${x.status||'Ausencia'}`,kind:'s-warn'}))].sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<div><div><strong>${fmt(x.date)} · ${x.title}</strong><span>${x.text}</span></div><span class="status ${x.kind}">${x.title}</span></div>`).join('')||workerProfileEmpty('Sin reemplazos registrados en este mes.')}</div>`,
-    schedule:`<div class="worker-general-grid"><div class="worker-info-item"><span>Turno base</span><strong>${e.shift||'A'} · ${state.settings[e.shift||'A']||'Sin horario'}</strong></div><div class="worker-info-item"><span>Jornadas planificadas</span><strong>${d.plans.length}</strong></div><div class="worker-info-item"><span>Turnos extra</span><strong>${d.extras.length}</strong></div><div class="worker-info-item"><span>Domingos trabajados</span><strong>${workedSundayExecutions(e.id,d.month).length}</strong></div></div>`,
+    data:`<div class="worker-general-grid">
+      ${[['RUT',e.rut||'—'],['Cargo',e.role||'—'],['Área',e.area||'—'],['Turno habitual',e.shift||'—'],['Fecha de ingreso',e.start?fmt(e.start):'—'],['Antigüedad',seniority+' año(s)'],['Teléfono',e.phone||'No registrado'],['Correo',e.email||'No registrado'],['Dirección',e.address||'No registrada'],['Contacto de emergencia',e.emergency||'No registrado'],['AFP',e.afp||'No registrada'],['Salud',e.healthSystem||'No registrada']].map(([a,b])=>`<div class="worker-info-item"><span>${a}</span><strong>${b}</strong></div>`).join('')}
+      </div><div class="actions"><button class="btn primary" onclick="closeWorkerDrawer();editEmployee('${e.id}')">Editar ficha</button><button class="btn danger" onclick="closeWorkerDrawer();deleteEmployee('${e.id}')">Eliminar trabajador</button></div>
+      <h4 class="wp-h">Documentos</h4>
+      <div class="worker-doc-grid">${d.docs.length?d.docs.map((x,i)=>`<article><div class="worker-doc-icon">▤</div><div><strong>${x.name||'Documento'}</strong><span>${x.type||'Archivo'} · ${x.date?fmt(x.date):'Sin fecha'}</span></div><button class="icon-btn" onclick="removeWorkerDocument('${e.id}',${i})">Eliminar</button></article>`).join(''):workerProfileEmpty('Aún no hay documentos en esta ficha.')}</div><div class="worker-add-document"><input class="field" id="workerDocName" placeholder="Ej: Contrato indefinido"><select class="select" id="workerDocType"><option>Contrato</option><option>Anexo</option><option>Licencia</option><option>Curso</option><option>Mutual</option><option>Otro</option></select><button class="btn primary" onclick="addWorkerDocument('${e.id}')">Agregar referencia</button></div><p class="muted">Esta versión guarda la referencia local del documento. La carga real de archivos se habilitará con la base compartida.</p>`,
     timeline:`<div class="worker-timeline">${d.timeline.length?d.timeline.map(x=>`<div class="worker-timeline-row"><i></i><div><strong>${x.type}</strong><span>${fmt(x.date)} · ${x.text}</span></div></div>`).join(''):workerProfileEmpty('No hay eventos en la línea de tiempo.')}</div>`
   }[tab]||'';
+  const pending=hasCash?cashRows.filter(r=>r.firm&&!workerTrackedShortage(id,r.date)).length:0;
 
   workerDrawerBody.innerHTML=`
-    <div class="worker-profile-period">
-      <button class="btn small" onclick="moveWorkerProfileMonth(-1)" aria-label="Mes anterior">←</button>
-      <label><span>Período analizado</span><input type="month" class="field" value="${d.month}" onchange="setWorkerProfileMonth(this.value)"></label>
-      <strong>${workerMonthLabel(d.month)}</strong>
-      <button class="btn small" onclick="moveWorkerProfileMonth(1)" aria-label="Mes siguiente">→</button>
-      <button class="btn small" onclick="setWorkerProfileMonth(isoToday.slice(0,7))">Mes actual</button>
-    </div>
-    <div class="worker-profile-hero">
+    <div class="wp-hero">
       <div class="drawer-avatar large">${initials(e.name)}</div>
-      <div class="worker-profile-title"><div class="worker-profile-name-row"><h3>${e.name}</h3><span class="status ${e.active!==false?'s-ok':'s-bad'}">${e.active!==false?'Activo':'Inactivo'}</span></div><p>${e.role||'Sin cargo'} · ${e.area||'Sin área'}</p><small>Ingreso ${e.start?fmt(e.start):'—'} · Turno ${e.shift||'A'}</small></div>
+      <div class="worker-profile-title"><div class="worker-profile-name-row"><h3>${e.name}</h3><span class="status ${e.active!==false?'s-ok':'s-bad'}">${e.active!==false?'Activo':'Inactivo'}</span></div><p>${[e.role||'Sin cargo',e.area||'Sin área','Turno '+(e.shift||'A'),e.start?'ingresó el '+fmt(e.start):''].filter(Boolean).join(' · ')}</p></div>
+      <div class="wp-month"><button onclick="moveWorkerProfileMonth(-1)" aria-label="Mes anterior">‹</button><label title="Elegir mes"><span>${workerMonthLabel(d.month)}</span><input type="month" value="${d.month}" onchange="setWorkerProfileMonth(this.value)" aria-label="Mes analizado"></label><button onclick="moveWorkerProfileMonth(1)" aria-label="Mes siguiente">›</button></div>
+      ${d.month!==isoToday.slice(0,7)?`<button class="btn small" onclick="setWorkerProfileMonth(isoToday.slice(0,7))">Mes actual</button>`:''}
       <button class="btn" onclick="closeWorkerDrawer();editEmployee('${e.id}')">Editar</button>
     </div>
-    <div class="worker-profile-tabs">
-      ${workerProfileTabButton('summary','Resumen')}${workerProfileTabButton('general','General')}${workerProfileTabButton('attendance','Asistencia')}${workerProfileTabButton('replacements','Reemplazos')}${workerProfileTabButton('evaluations','Evaluaciones')}${workerProfileTabButton('incidents','Incidencias')}${workerProfileTabButton('shortages','Faltantes')}${workerProfileTabButton('documents','Documentos')}${workerProfileTabButton('vacations','Vacaciones')}${workerProfileTabButton('schedule','Horarios')}${workerProfileTabButton('timeline','Historial')}
+    <div class="worker-profile-tabs wp-tabs">
+      ${workerProfileTabButton('summary','Resumen')}${workerProfileTabButton('attendance','Asistencia y turnos')}${workerProfileTabButton('cash',`Efectivo${pending?`<em>${pending}</em>`:''}`)}${workerProfileTabButton('evaluations','Evaluaciones')}${workerProfileTabButton('incidents','Incidencias')}${workerProfileTabButton('data','Datos y documentos')}${workerProfileTabButton('timeline','Historial')}
     </div>
     <div class="worker-profile-content">${tabContent}</div>`;
 }
@@ -9433,7 +9656,8 @@ function openWorkerDrawer(id){
   if(!employee(id))return;
   activeWorkerProfileId=id;
   activeWorkerProfileTab='summary';
-  activeWorkerProfileMonth=(appPeriod?.month||isoToday.slice(0,7));
+  activeWorkerProfileMonth=(appPeriod?.date||isoToday).slice(0,7);
+  workerCashState.key='';
   renderWorkerProfile(id);
   workerDrawer.classList.add('open');
   workerDrawerOverlay.classList.add('open');
@@ -17330,6 +17554,8 @@ function saveFinanceEntry(event){
     employeeId:type==='expense'?'':financeEntryEmployee.value,
     status:financeEntryStatus.value,notes:financeEntryNotes.value.trim(),
     fileName:financeEntryFile.files?.[0]?.name||existing?.fileName||'',
+    // Un faltante pasado desde Control de efectivo conserva su origen al editarlo (así no vuelve a aparecer como detectado).
+    ...(existing?.sourceKey?{source:existing.source,sourceKey:existing.sourceKey}:{}),
     createdAt:existing?.createdAt||new Date().toISOString(),
     updatedAt:new Date().toISOString()
   };
@@ -18013,7 +18239,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/cash-control/cash-control-banco.js?v=20261218a-paginas"></script>
 <script src="src/modules/cash-control/cash-control-hoy.js?v=20261216a-efectivo"></script>
 <script src="src/modules/cash-control/cash-control-importar.js?v=20261218b-ident"></script>
-<script src="src/modules/cash-control/cash-control.js?v=20261218b-ident"></script>
+<script src="src/modules/cash-control/cash-control-ficha.js?v=20261218c-ficha"></script>
+<script src="src/modules/cash-control/cash-control.js?v=20261218c-ficha"></script>
 <script src="src/modules/invoice-cost/invoice-cost-calc.js"></script>
 <script src="src/modules/invoice-cost/invoice-cost.js"></script>
 <script src="src/modules/documents/documents-data.js"></script>
