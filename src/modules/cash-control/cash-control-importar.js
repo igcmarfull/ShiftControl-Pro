@@ -202,11 +202,19 @@ async function openIdentify(importId){
   const lines=S.data.lines.filter(l=>l.import_id===importId);
   let rows=lines;
   if(!rows.length)rows=await q(client().from('cash_itam_lines').select('*').eq('import_id',importId));
-  const workers=[...new Map(rows.map(l=>[l.worker_name,l])).values()];
-  layer(`<h3>Identificar trabajadoras del reporte</h3><p>Elige a la persona solo si es la misma. «Recordar» guarda la equivalencia para los próximos reportes.</p>
-    <div class="cc-ids">${workers.map(l=>`<div class="cc-id${l.employee_id?' ok':''}"><span>${esc(l.worker_name)}</span>
-      <select class="cc-in sm" data-worker="${esc(l.worker_name)}">${empOptions(l.employee_id||'',{blank:'— Sin identificar —'})}</select>
-      <label class="cc-chk sm"><input type="checkbox" data-rem="${esc(l.worker_name)}" checked> Recordar</label></div>`).join('')}</div>
+  const workers=[...new Map(rows.map(l=>[l.worker_name,l])).values()].sort((a,b)=>(a.employee_id?1:0)-(b.employee_id?1:0));
+  const cash=w=>rows.filter(l=>l.worker_name===w).reduce((s,l)=>s+ +l.cash,0);
+  // sugerencia por equivalencia guardada o nombre parecido: se muestra aparte y nunca queda elegida sola
+  const sugOf=l=>{if(l.employee_id)return [];const m=I().matchPerson({source:'itam',name:l.worker_name},people(),aliases());return m.employeeId?[m.employeeId]:m.suggestions||[]};
+  const opts=l=>{const sug=sugOf(l),c=l.employee_id||'';
+    return `<option value="">— Sin identificar —</option>${sug.length?`<optgroup label="Sugerida (confirma solo si es la misma persona)">${sug.map(id=>`<option value="${esc(id)}">${esc(nameOf(id))}</option>`).join('')}</optgroup>`:''}
+      <optgroup label="Trabajadoras">${activeEmployees().filter(e=>!sug.includes(e.id)).map(e=>`<option value="${esc(e.id)}" ${c===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</optgroup>`};
+  const pend=workers.filter(l=>!l.employee_id).length;
+  layer(`<h3>Identificar trabajadoras del reporte</h3><p>Elige a la persona solo si es la misma. «Recordar» guarda la equivalencia para los próximos reportes. Lo que queda sin identificar se cuenta como isla.</p>
+    ${pend?`<p class="cc-mini">${pend} sin identificar. Las sugeridas van arriba de cada lista; nada se elige solo.</p>`:''}
+    <div class="cc-ids">${workers.map(l=>{const sug=sugOf(l);return `<div class="cc-id"><span>${esc(l.worker_name)}${!l.employee_id&&sug.length?`<small>¿Es ${esc(sug.map(nameOf).join(' o '))}?</small>`:''}</span><b>${money(cash(l.worker_name))}</b>
+      <select class="cc-in sm" data-worker="${esc(l.worker_name)}">${opts(l)}</select>
+      <label class="cc-chk sm"><input type="checkbox" data-rem="${esc(l.worker_name)}" checked> Recordar</label></div>`}).join('')}</div>
     <input type="hidden" id="ccId" value="${importId}">${foot('identify-ok')}`,'wide');
 }
 function saveIdentify(){

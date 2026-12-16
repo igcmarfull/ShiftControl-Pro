@@ -338,6 +338,16 @@ const narrowView=()=>!!window.matchMedia?.('(max-width:640px)').matches;
 /* % rendido de cada jornada (null si no hay reporte iTam). */
 const pctPoints=days=>days.map(d=>{const t=d.res.totals,has=d.state!=='sin_informacion'&&!d.noItam&&t.expected>0;
   return {date:d.date,p:has?(t.identified+t.envelopesVerified+t.adjustments)/t.expected:null,note:has?`${d.label}${finalDay(d)?'':' (preliminar)'}`:d.noItam?'falta el reporte iTam':'sin información'}});
+/* Efectivo de iTam sin persona identificada en el período: se cuenta como isla, así que si es de la tienda infla lo
+   por resolver de isla. Se dice al lado de la cifra, con el botón para identificar. */
+function unidentChip(x){
+  if(S.area==='tienda')return '';
+  const ls=S.data.lines.filter(l=>!l.employee_id&&+l.cash&&l.operational_date>=x.r.from&&l.operational_date<=x.r.to);
+  if(!ls.length)return '';
+  const tot=ls.reduce((s,l)=>s+ +l.cash,0),names=[...new Set(ls.map(l=>l.worker_name))],imps=[...new Set(ls.map(l=>l.import_id))];
+  return `<span class="cc-st warn" data-tip="${esc(names.join(', '))}">! Sin identificar en iTam ${money(tot)} (cuenta como isla)</span>
+    ${imps.length===1?`<button class="cc-lnk" data-cc="identify" data-id="${esc(imps[0])}">Identificar</button>`:`<button class="cc-lnk" data-cc="tab" data-tab="historial">Identificar en Importaciones</button>`}`;
+}
 /* Bloque principal del Resumen: lo por resolver en grande, el anillo de con qué se rindió y el % rendido de 14 días. */
 function heroB(x,note){
   const t=x.res.totals;
@@ -351,7 +361,7 @@ function heroB(x,note){
     <div class="cc-hbt"><div class="cc-hbn ${left>0?(fin?'crit':'pend'):left<0?'over':'ok'}"><small>${lab}</small><b>${left===0?'✓ $0':money(Math.abs(left))}</b></div>
       <div class="cc-hbn ref"><small>Esperado en iTam</small><b>${money(t.expected)}</b></div>
       <div class="cc-hbn ref"><small>Rendido</small><b>${money(rend)}</b></div>
-      <div class="cc-hbs">${t.unattributed?`<span class="cc-st warn">! Brink's sin atribuir ${money(t.unattributed)}</span>`:''}</div></div>
+      <div class="cc-hbs">${t.unattributed?`<span class="cc-st warn">! Brink's sin atribuir ${money(t.unattributed)}</span>`:''}${unidentChip(x)}</div></div>
     <div class="cc-hbg"><div>${G().donut(parts,{center:pct==null?'—':`${Math.round(pct*100)} %`,sub:'rendido'})}</div>
       <div><small class="cc-hbl">% rendido · últimos 14 días</small>${G().pctTrend(pctPoints(dayRows(trendRange(14))),{width:narrow?420:560,height:200})}</div></div>
     ${note?`<p class="cc-hnote">${note}</p>`:''}</article>`;

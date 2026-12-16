@@ -557,7 +557,8 @@ body.cc-tab-on .finance-topbar .finance-actions,body.cc-tab-on #finance .finance
 .cc-hbn:first-child b{font-size:42px;letter-spacing:-.045em;line-height:1.05}
 .cc-hbn.pend b{color:var(--text)}.cc-hbn.crit b{color:var(--cc-crit)}.cc-hbn.over b{color:var(--cc-dneg)}.cc-hbn.ok b{color:var(--cc-good)}
 .cc-hbn.ref b{color:var(--muted)}
-.cc-hbs{margin-left:auto;align-self:center}
+.cc-hbs{margin-left:auto;align-self:center;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.cc-hbs .cc-lnk{padding:0}
 .cc-hbg{display:grid;grid-template-columns:190px minmax(0,1fr);gap:22px;align-items:center}
 .cc-hbl{display:block;color:var(--muted);font-size:12px;font-weight:700;margin-bottom:2px}
 .cc-dn svg{display:block;width:100%;max-width:170px;margin:0 auto}

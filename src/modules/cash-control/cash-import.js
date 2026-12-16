@@ -414,10 +414,13 @@ const tokens=name=>norm(name).split(' ').filter(t=>t.length>1);
 const sameName=(a,b)=>!!norm(a)&&norm(a)===norm(b);
 // Sugerencia (siempre se confirma a mano): todas las palabras del nombre más corto están en el más largo,
 // son al menos 3 y coincide la primera (el nombre de pila). Ej.: «CARLA MUÑOZ VERA» ⊂ «Carla Beatriz Muñoz Vera».
+// Con 2 palabras solo si son el nombre de pila y el apellido paterno del nombre completo (el penúltimo):
+// «Olga Tapia» → «Olga Paz Tapia Soto»; «Carla Vera» (apellido materno) no se sugiere.
 function suggestName(a,b){
   const x=tokens(a),y=tokens(b);
   if(!x.length||!y.length||sameName(a,b))return false;
   const [corto,largo]=x.length<=y.length?[x,y]:[y,x];
+  if(corto.length===2)return largo.length>=3&&corto[0]===largo[0]&&corto[1]===largo[largo.length-2];
   return corto.length>=3&&corto[0]===largo[0]&&corto.every(t=>largo.includes(t));
 }
 /* Busca a quién corresponde un nombre (y un RUT, si lo hay) de un reporte.

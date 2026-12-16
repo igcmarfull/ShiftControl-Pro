@@ -132,6 +132,15 @@ ok('un nombre de dos palabras no se sugiere (similitud dudosa)',()=>{
   const m=I.matchPerson({source:'itam',name:'Carla Vera'},F.people,[]);
   assert.strictEqual(m.employeeId,null);assert.deepStrictEqual(m.suggestions,[]);
 });
+ok('nombre y apellido paterno de la ficha se sugieren (sin unir) para el nombre completo de iTam',()=>{
+  const people=[...F.people,{id:'t1',name:'Olga Tapia'},{id:'t2',name:'Rosa Pinto'}];
+  let m=I.matchPerson({source:'itam',name:'Olga Paz Tapia Soto'},people,[]);
+  assert.strictEqual(m.employeeId,null);assert.deepStrictEqual(m.suggestions,['t1']);
+  m=I.matchPerson({source:'itam',name:'Rosa de las Nieves Pinto Ríos'},people,[]);
+  assert.strictEqual(m.employeeId,null);assert.deepStrictEqual(m.suggestions,['t2']);
+  m=I.matchPerson({source:'itam',name:'Olga Soto'},people,[]);
+  assert.deepStrictEqual(m.suggestions,[]);
+});
 ok('dos personas con el mismo nombre no se resuelven solas',()=>{
   const people=[...F.people,{id:'e99',name:'Elena Ruiz Campos'}];
   const m=I.matchPerson({source:'itam',name:'Elena Ruiz Campos'},people,[]);
