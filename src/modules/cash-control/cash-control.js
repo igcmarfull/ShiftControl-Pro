@@ -159,6 +159,8 @@ async function load(){
     S.morning=morningData;
     S.status='ready';
     X.clearWorkerCache?.();
+    // La ficha y Faltantes de caja vuelven a leer el mes cuando cambian los datos de aquí.
+    window.dispatchEvent(new CustomEvent('cashcontrol:data'));
   }catch(e){if(stale())return;S.status=e.code==='unavailable'?'unavailable':'error';S.message=e.message}
   finally{if(!stale()){S.loading=false;render()}}
   if(stale())return;

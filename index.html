@@ -4656,6 +4656,48 @@ body[data-role="chief"] #today table td:nth-child(2){
 .worker-recognition-card{margin-top:14px}.worker-recognition-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.worker-recognition-grid article{display:flex;gap:11px;align-items:flex-start;padding:12px;border-radius:14px;background:var(--panel-2);border:1px solid var(--border)}.worker-recognition-grid article>b{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green);font-size:16px}.worker-recognition-grid article div{display:flex;flex-direction:column;gap:3px}.worker-recognition-grid article strong{font-size:13px}.worker-recognition-grid article span{font-size:11px;color:var(--muted);line-height:1.4}
 .worker-profile-kpis>div small .worker-delta{display:inline-flex!important}
 
+/* Finanzas · Faltantes de caja (bandeja) */
+.fs-wrap{--fs-crit:#ff6b6b;--fs-warn:#f4bd50;--fs-ok:#2ac977;--fs-rd:#5d7299;--fs-exp:#8a96ab;display:grid;grid-template-columns:minmax(320px,420px) minmax(0,1fr);gap:14px;align-items:start}
+body.light .fs-wrap{--fs-crit:#d64545;--fs-warn:#b7791f;--fs-ok:#1f9d63;--fs-rd:#9fb3d6;--fs-exp:#5b6578}
+.fs-left{display:grid;gap:14px;min-width:0}
+.fs-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;min-width:0}
+.fs-lab{font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:800;color:var(--muted)}
+.fs-big{font-size:42px;font-weight:900;letter-spacing:-.02em;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.fs-stk{display:flex;gap:2px;height:12px;border-radius:6px;overflow:hidden;margin:14px 0 10px}.fs-stk i{display:block}
+.fs-stk i.crit,.fs-leg i.crit{background:var(--fs-crit)}.fs-stk i.warn,.fs-leg i.warn{background:var(--fs-warn)}.fs-stk i.ok,.fs-leg i.ok{background:var(--fs-ok)}.fs-stk i.none{background:var(--panel3)}
+.fs-leg{display:grid;gap:7px;font-size:13px;color:var(--muted)}.fs-leg span{display:flex;align-items:center;gap:8px}.fs-leg i{width:14px;height:10px;border-radius:3px}
+.fs-leg b{margin-left:auto;color:var(--text);font-variant-numeric:tabular-nums}
+.fs-note{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;line-height:1.45;margin-top:12px}
+.fs-seg{display:flex;gap:2px;background:var(--panel3);border-radius:11px;padding:3px;margin-bottom:10px;overflow-x:auto}
+.fs-seg button{flex:1;border:0;background:transparent;color:var(--muted);font-weight:750;font-size:12px;padding:7px 8px;border-radius:8px;white-space:nowrap;cursor:pointer}
+.fs-seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.08)}.fs-seg em{font-style:normal;opacity:.7}
+.fs-list{display:grid;gap:4px;min-width:0}.fs-list .fs-it{min-width:0;max-width:100%}.fs-it .fs-t{flex:1 1 auto;min-width:0}.fs-it .fs-t b,.fs-it .fs-t small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fs-it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:transparent;color:var(--text);border-radius:12px;padding:10px;cursor:pointer}
+.fs-it:hover{background:var(--panel2)}.fs-it.on{background:rgba(79,140,255,.1);border-color:rgba(79,140,255,.35)}
+.fs-it .drawer-avatar,.fs-dh .drawer-avatar{width:36px;height:36px;font-size:12px;border-radius:10px;flex:0 0 auto}
+.fs-t{flex:1;min-width:0}.fs-t b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fs-t small{color:var(--muted);font-size:12px}
+.fs-r{display:flex;flex-direction:column;align-items:flex-end;gap:3px}.fs-r b{font-variant-numeric:tabular-nums}
+b.crit{color:var(--fs-crit)}b.ok{color:var(--fs-ok)}
+.fs-chip{display:inline-block;font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.fs-chip.crit{background:rgba(255,101,101,.15);color:var(--fs-crit)}.fs-chip.warn{background:rgba(244,189,80,.18);color:var(--fs-warn)}.fs-chip.ok{background:rgba(42,201,119,.15);color:var(--fs-ok)}.fs-chip.muted{background:var(--panel3);color:var(--muted)}
+.fs-add{width:100%;margin-top:10px;border-style:dashed!important}
+.fs-dh{display:flex;align-items:center;gap:12px;margin-bottom:12px}.fs-dh h3{margin:0;font-size:20px}.fs-dh p{margin:3px 0 0;color:var(--muted);font-size:13px}.fs-dh .fs-chip{margin-left:auto}
+.fs-dh .drawer-avatar{width:46px;height:46px;font-size:15px}
+.fs-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin:8px 0 4px}
+.fs-brk{display:grid;grid-template-columns:1fr auto;gap:8px 18px;font-size:14px;margin-top:12px;font-variant-numeric:tabular-nums}
+.fs-brk .fs-tot{border-top:1px solid var(--line);padding-top:8px;font-weight:800}
+.fs-wf{display:flex;align-items:flex-end;gap:8px;height:160px;margin-top:10px}
+.fs-wf div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:100%;min-width:0;font-size:11px;color:var(--muted);text-align:center}
+.fs-wf b{color:var(--text);font-size:11px;font-variant-numeric:tabular-nums}
+.fs-wf i{display:block;width:100%;border-radius:5px 5px 0 0}.fs-wf i.exp{background:var(--fs-exp)}.fs-wf i.rd{background:var(--fs-rd)}.fs-wf i.fa{background:var(--fs-crit)}
+.fs-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.fs-fields div{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+.fs-fields .full{grid-column:1/-1}.fs-fields span{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
+.fs-discard{margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}.fs-discard label{display:grid;gap:6px;font-size:12px;color:var(--muted)}
+.fs-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
+@media(max-width:1360px){.fs-split{grid-template-columns:1fr}}
+@media(max-width:1100px){.fs-wrap{grid-template-columns:1fr}}
+@media(max-width:640px){.fs-seg{display:grid;grid-template-columns:1fr 1fr;overflow:visible}.fs-list .fs-it{padding:9px 6px;gap:8px}.fs-big{font-size:34px}.fs-acts .btn{flex:1 1 auto}.fs-dh{flex-wrap:wrap}.fs-dh .fs-chip{margin-left:0}}
+
 /* Ficha de la trabajadora · mes de un vistazo y efectivo desde Control de efectivo */
 .worker-drawer{--wp-good:#2ac977;--wp-crit:#ff6b6b;--wp-sob:#5b9bff;--wp-warn:#f4bd50;--wp-pend:#8792a6;--wp-rd:#5d7299;
   --wp-pres:rgba(42,201,119,.32);--wp-late:rgba(244,189,80,.38);--wp-abs:rgba(255,101,101,.34);--wp-vac:rgba(79,140,255,.3)}
@@ -9448,27 +9490,33 @@ function switchWorkerProfileTab(tab){
 
 function workerProfileEmpty(text){return `<div class="worker-profile-empty">${text}</div>`}
 
-/* Ficha · efectivo del mes desde Control de efectivo (solo administración). Se lee aparte y la ficha se redibuja al llegar. */
-let workerCashState={key:'',status:'idle',data:null,error:''};
+/* Efectivo del mes desde Control de efectivo (solo administración), compartido por la ficha y Faltantes de caja. Se lee
+   aparte y cada vista se redibuja al llegar; si el Control de efectivo cambia sus datos, se vuelve a leer. */
+let cashMonthState={key:'',status:'idle',data:null,error:''};
 function workerProfileRefresh(){
   if(activeWorkerProfileId&&workerDrawer.classList.contains('open'))renderWorkerProfile(activeWorkerProfileId);
 }
-function workerCashLoad(month){
-  if(typeof window.CashControlUI?.workerMonth!=='function')return {status:'na'};
-  if(workerCashState.key===month)return workerCashState;
-  workerCashState={key:month,status:'loading',data:null,error:''};
-  window.CashControlUI.workerMonth(month).then(data=>{
-    if(workerCashState.key!==month)return;
-    workerCashState={key:month,status:data?'ready':'na',data,error:''};
-    workerProfileRefresh();
-  }).catch(error=>{
-    if(workerCashState.key!==month)return;
-    workerCashState={key:month,status:'error',data:null,error:error?.message||'No se pudo leer el Control de efectivo.'};
-    workerProfileRefresh();
-  });
-  return workerCashState;
+function cashMonthRefresh(){
+  workerProfileRefresh();
+  if(document.querySelector('[data-finance-panel="shortages"].active')&&typeof renderFinance==='function')renderFinance();
 }
-function workerCashRetry(){workerCashState.key='';workerProfileRefresh()}
+function cashMonthLoad(month){
+  if(typeof window.CashControlUI?.workerMonth!=='function')return {status:'na'};
+  if(cashMonthState.key===month)return cashMonthState;
+  cashMonthState={key:month,status:'loading',data:null,error:''};
+  window.CashControlUI.workerMonth(month).then(data=>{
+    if(cashMonthState.key!==month)return;
+    cashMonthState={key:month,status:data?'ready':'na',data,error:''};
+    cashMonthRefresh();
+  }).catch(error=>{
+    if(cashMonthState.key!==month)return;
+    cashMonthState={key:month,status:'error',data:null,error:error?.message||'No se pudo leer el Control de efectivo.'};
+    cashMonthRefresh();
+  });
+  return cashMonthState;
+}
+function cashMonthRetry(){cashMonthState.key='';cashMonthRefresh()}
+window.addEventListener('cashcontrol:data',()=>{if(cashMonthState.key){cashMonthState.key='';cashMonthRefresh()}});
 const workerDayMonth=date=>`${date.slice(8,10)}-${date.slice(5,7)}`;
 const workerCashKey=(id,date)=>`cash:${date}:${id}`;
 function workerTrackedShortage(id,date){return ShortageModule.getAll().find(x=>x.sourceKey===workerCashKey(id,date))||null}
@@ -9551,20 +9599,26 @@ function workerReviewList(items){
 }
 function workerCashNotice(cash){
   if(cash.status==='loading')return `<div class="wp-note">Leyendo el Control de efectivo…</div>`;
-  if(cash.status==='error')return `<div class="wp-note">${opsEsc(cash.error)} <button class="btn small" onclick="workerCashRetry()">Reintentar</button></div>`;
+  if(cash.status==='error')return `<div class="wp-note">${opsEsc(cash.error)} <button class="btn small" onclick="cashMonthRetry()">Reintentar</button></div>`;
   return `<div class="wp-note">El efectivo por jornada lo ve solo administración.</div>`;
 }
-function workerShortageFromCash(id,date){
-  if(!requireAppPermission('finance.manage'))return;
-  if(workerTrackedShortage(id,date))return toast('Ese faltante ya está en seguimiento');
-  const r=workerCashRows(id,workerCashState).find(x=>x.date===date&&x.firm);
-  if(!r)return toast('Esa jornada ya no tiene un faltante firme. Revisa el Control de efectivo.');
+/* Registra en Faltantes de caja un faltante firme del Control de efectivo (o lo deja descartado, con su motivo). Nunca
+   se llama solo: siempre desde un botón. sourceKey impide registrarlo dos veces. */
+function cashShortageCreate(id,date,r,{status='Pendiente',notes=''}={}){
+  if(!requireAppPermission('finance.manage'))return false;
+  if(workerTrackedShortage(id,date)){toast('Ese faltante ya está registrado');return false}
+  if(!r||r.difference<=0){toast('Esa jornada ya no tiene un faltante firme. Revisa el Control de efectivo.');return false}
   const shift=state.executions.find(x=>x.employeeId===id&&x.date===date)?.shift||state.plans.find(x=>x.employeeId===id&&x.date===date)?.shift||employee(id)?.shift||'A';
   const now=new Date().toISOString();
-  ShortageModule.add({id:safeRandomUUID(),date,shift,employeeId:id,status:'Pendiente',
-    notes:`Detectado en Control de efectivo: esperado iTam ${money(r.expected)}, rendido ${money(r.rendered)} (jornada cerrada).`,
+  ShortageModule.add({id:safeRandomUUID(),date,shift,employeeId:id,status,
+    notes:notes||`Detectado en Control de efectivo: esperado iTam ${money(r.expected)}, rendido ${money(r.rendered)} (jornada cerrada).`,
     fileName:'',createdAt:now,updatedAt:now,amount:r.difference,reason:'Diferencia de efectivo',source:'cash-control',sourceKey:workerCashKey(id,date)},{prepend:true,save:false});
   persistCashShortages(financeStore());
+  return true;
+}
+function workerShortageFromCash(id,date){
+  const r=workerCashRows(id,cashMonthState).find(x=>x.date===date&&x.firm);
+  if(!cashShortageCreate(id,date,r))return;
   if(typeof renderFinance==='function')renderFinance();
   renderWorkerProfile(id);
   toast('Faltante pasado a seguimiento en Finanzas');
@@ -9576,7 +9630,7 @@ function renderWorkerProfile(id){
   const d=workerProfileData(id),e=d.e;
   if(!e)return;
   const seniority=e.start?Math.max(0,Math.floor((new Date()-new Date(e.start+'T12:00:00'))/31557600000)):0;
-  const cash=workerCashLoad(d.month),cashRows=workerCashRows(id,cash),hasCash=cash.status==='ready';
+  const cash=cashMonthLoad(d.month),cashRows=workerCashRows(id,cash),hasCash=cash.status==='ready';
   const tab=['summary','attendance','cash','evaluations','incidents','data','timeline'].includes(activeWorkerProfileTab)?activeWorkerProfileTab:'summary';
   const plannedToDate=d.plans.filter(x=>x.date<=isoToday).length;
   const absences=d.execs.filter(x=>!['Presente','Atrasado'].includes(x.status)&&!x.generatedFromExecutionId&&!x.replacedEmployeeId);
@@ -9657,7 +9711,7 @@ function openWorkerDrawer(id){
   activeWorkerProfileId=id;
   activeWorkerProfileTab='summary';
   activeWorkerProfileMonth=(appPeriod?.date||isoToday).slice(0,7);
-  workerCashState.key='';
+  cashMonthState.key='';
   renderWorkerProfile(id);
   workerDrawer.classList.add('open');
   workerDrawerOverlay.classList.add('open');
@@ -17381,29 +17435,139 @@ function financePendingCard(row){
     <button class="btn small" onclick="editFinanceEntry('${row.type}','${row.id}')">Revisar</button>
   </article>`;
 }
+/* Faltantes de caja: bandeja. «Por decidir» son las jornadas cerradas con falta del Control de efectivo que aún no se
+   registran (solo lectura hasta que se aprieta un botón); lo registrado vive en ShortageModule. */
+let financeShortView={filter:'',sel:'',discard:false};
+const FS_KIND={decidir:['crit','Por decidir'],seg:['warn','En seguimiento'],rec:['ok','Recuperado'],desc:['muted','Descartado']};
+function fsN(n,one,many){return `${n} ${n===1?one:many}`}
+function financeShortItems(month,rows,cash){
+  const items=[],tracked=new Set(ShortageModule.getAll().map(x=>x.sourceKey).filter(Boolean));
+  let open=0;const openDays=new Set();
+  if(cash.status==='ready')cash.data.days.forEach(day=>day.rows.forEach(r=>{
+    if(!r.employeeId||String(r.employeeId).startsWith('@'))return;
+    const firm=r.status==='faltante'&&day.state==='cerrada';
+    if(firm&&!tracked.has(workerCashKey(r.employeeId,day.date)))
+      items.push({key:`d:${day.date}:${r.employeeId}`,kind:'decidir',employeeId:r.employeeId,date:day.date,amount:r.difference,
+        cash:{...r,rendered:r.brinks+r.envelopes+r.adjustments},closed:true});
+    else if(!firm&&r.difference>0&&(r.status==='faltante'||r.status==='pendiente')){open+=r.difference;openDays.add(day.date)}
+  }));
+  rows.forEach(x=>items.push({key:`r:${x.id}`,kind:x.status==='Recuperado'?'rec':x.status==='Rechazado'?'desc':'seg',employeeId:x.employeeId,date:x.date,amount:Number(x.amount||0),rec:x}));
+  items.sort((a,b)=>(a.kind==='decidir'?0:1)-(b.kind==='decidir'?0:1)||String(b.date).localeCompare(String(a.date)));
+  return {items,open,openDays:openDays.size};
+}
+function financeShortCashRow(item){
+  if(item.cash)return item.cash;
+  const key=item.rec?.sourceKey;if(!key||cashMonthState.status!=='ready')return null;
+  const [,date,id]=key.split(':'),day=cashMonthState.data.days.find(d=>d.date===date),r=day?.rows.find(x=>x.employeeId===id);
+  return r?{...r,rendered:r.brinks+r.envelopes+r.adjustments}:null;
+}
+function financeShortShift(item){
+  return item.rec?.shift||state.executions.find(x=>x.employeeId===item.employeeId&&x.date===item.date)?.shift||state.plans.find(x=>x.employeeId===item.employeeId&&x.date===item.date)?.shift||employee(item.employeeId)?.shift||'—';
+}
+function financeShortDetail(item,month){
+  const e=employee(item.employeeId),name=financeEmployeeName(item.employeeId),[tone,label]=FS_KIND[item.kind];
+  const r=financeShortCashRow(item);
+  const sub=[`Jornada ${workerDayMonth(item.date)}`,e?.area||'',`Turno ${financeShortShift(item)}`,item.kind==='decidir'?'jornada cerrada':(item.rec?.sourceKey?'desde Control de efectivo':'registro manual')].filter(Boolean).join(' · ');
+  let body='';
+  if(r){
+    const max=Math.max(1,r.expected);
+    const bars=[['Esperado iTam',r.expected,'exp'],["Brink's",r.brinks,'rd'],['Sobres',r.envelopes,'rd'],['Ajustes',r.adjustments,'rd'],['Falta',Math.max(0,r.difference),'fa']];
+    body+=`<div class="fs-split"><div><div class="fs-lab">De dónde sale</div><div class="fs-brk">
+      <span>Esperado según iTam</span><b>${money(r.expected)}</b>
+      <span class="muted">− Depósitos Brink's</span><span class="muted">${money(r.brinks)}</span>
+      <span class="muted">− Sobres contados</span><span class="muted">${money(r.envelopes)}</span>
+      <span class="muted">− Ajustes aprobados</span><span class="muted">${money(r.adjustments)}</span>
+      <span class="fs-tot">Falta</span><b class="fs-tot crit">${money(r.difference)}</b></div></div>
+      <div><div class="fs-lab">En barras</div><div class="fs-wf">${bars.map(([l,v,c])=>`<div><b>${money(v)}</b><i class="${c}" style="height:${Math.max(2,v/max*110).toFixed(1)}px"></i><span>${l}</span></div>`).join('')}</div></div></div>`;
+  }
+  if(item.rec)body+=`<div class="fs-fields"><div><span>Motivo</span><b>${opsEsc(item.rec.reason||'—')}</b></div><div><span>Estado</span>${financeStatus(item.rec.status)}</div><div class="full"><span>Observaciones</span><b>${opsEsc(item.rec.notes||'Sin observaciones.')}</b></div></div>`;
+  if(cashMonthState.status==='ready'){
+    const mine=cashMonthState.data.days.map(d=>({d,r:d.rows.find(x=>x.employeeId===item.employeeId)})).filter(x=>x.r&&x.r.expected);
+    if(mine.length){
+      const ok=mine.filter(x=>x.r.status==='cuadrada').length,firm=mine.filter(x=>x.r.status==='faltante'&&x.d.state==='cerrada').length,open=mine.filter(x=>x.r.difference>0&&!(x.r.status==='faltante'&&x.d.state==='cerrada')).length;
+      body+=`<div class="fs-note">Este mes ${opsEsc((name||'').split(' ')[0])} tiene ${fsN(mine.length,'jornada','jornadas')} con efectivo: ${fsN(ok,'cuadrada','cuadradas')}, ${firm} con falta en jornada cerrada${open?` y ${open} con falta o pendiente aún abierta`:''}.</div>`;
+    }
+  }
+  const acts=[];
+  if(item.kind==='decidir'||item.rec?.sourceKey)acts.push(`<button class="btn" onclick="financeOpenCashDay('${item.date}')">Ver jornada en Control de efectivo ↗</button>`);
+  if(item.kind==='decidir'){
+    acts.push(`<button class="btn" onclick="financeShortDiscard(true)">Descartar con motivo…</button>`,`<button class="btn primary" onclick="financeShortTrack('${item.employeeId}','${item.date}')">Pasar a seguimiento</button>`);
+  }else if(item.kind==='desc'){
+    acts.push(`<button class="btn primary" onclick="financeShortReopen('${item.rec.id}')">Pasar a seguimiento</button>`,`<button class="btn danger" onclick="deleteFinanceEntry('shortage','${item.rec.id}')">Eliminar</button>`);
+  }else{
+    acts.push(`<button class="btn" onclick="editFinanceEntry('shortage','${item.rec.id}')">Editar</button>`,`<button class="btn danger" onclick="deleteFinanceEntry('shortage','${item.rec.id}')">Eliminar</button>`,`<button class="btn primary" onclick="advanceFinanceStatus('shortage','${item.rec.id}')">${item.kind==='rec'?'Reabrir':'Marcar recuperado'}</button>`);
+  }
+  const discard=item.kind==='decidir'&&financeShortView.discard?`<div class="fs-discard"><label>Motivo del descarte<textarea id="fsDiscardNote" class="field" rows="2" maxlength="300" placeholder="Ej: el sobre se contó mal y se corrigió en caja"></textarea></label>
+    <div class="fs-acts"><button class="btn" onclick="financeShortDiscard(false)">Cancelar</button><button class="btn danger" onclick="financeShortDiscardSave('${item.employeeId}','${item.date}')">Descartar</button></div></div>`:'';
+  return `<div class="fs-dh"><div class="drawer-avatar">${initials(name)}</div><div><h3>${opsEsc(name)} · ${money(item.amount)}</h3><p>${opsEsc(sub)}</p></div><span class="fs-chip ${tone}">${label}</span></div>
+    ${body}${discard}<div class="fs-acts">${acts.join('')}</div>`;
+}
 function renderFinanceShortages(rows){
-  const total=rows.reduce((sum,row)=>sum+Number(row.amount||0),0);
-  const recovered=rows.filter(r=>r.status==='Recuperado').reduce((sum,row)=>sum+Number(row.amount||0),0);
+  const month=financeMonthValue();
+  const cash=cashMonthLoad(month);
+  const {items,open,openDays}=financeShortItems(month,rows,cash);
+  const sum=k=>items.filter(x=>x.kind===k).reduce((s,x)=>s+x.amount,0);
+  const count=k=>items.filter(x=>x.kind===k).length;
+  const dec=sum('decidir'),seg=sum('seg'),rec=sum('rec'),total=dec+seg+rec;
+  const live=items.filter(x=>x.kind!=='desc');
+  const people=new Set(live.map(x=>x.employeeId)).size;
+  const [y,m]=month.split('-').map(Number);
   const stats=document.getElementById('financeShortageStats');
-  if(stats)stats.innerHTML=[
-    financeKpi('Total faltantes',money(total),`${rows.length} caso(s)`,'red'),
-    financeKpi('Pendientes',rows.filter(r=>['Pendiente','En revisión'].includes(r.status)).length,'Requieren seguimiento','orange'),
-    financeKpi('Recuperado',money(recovered),`${total?Math.round(recovered/total*100):0}% del total`,'green')
-  ].join('');
+  if(stats)stats.innerHTML='';
   const root=document.getElementById('financeShortageList');
-  if(root)root.innerHTML=rows.length?rows.sort((a,b)=>b.date.localeCompare(a.date)).map(row=>`
-    <article class="finance-record-card">
-      <div class="finance-record-main">
-        <span class="finance-record-icon shortage">!</span>
-        <div><strong>${financeEmployeeName(row.employeeId)}</strong><span>${fmt(row.date)} · Turno ${row.shift} · ${opsEsc(row.reason)}</span><p>${opsEsc(row.notes||'Sin observaciones.')}</p></div>
-      </div>
-      <div class="finance-record-amount"><strong>${money(row.amount)}</strong>${financeStatus(row.status)}</div>
-      <div class="finance-record-actions">
-        <button class="btn small" onclick="editFinanceEntry('shortage','${row.id}')">Editar</button>
-        <button class="btn small" onclick="advanceFinanceStatus('shortage','${row.id}')">${row.status==='Recuperado'?'Reabrir':'Marcar recuperado'}</button>
-        <button class="icon-action danger" onclick="deleteFinanceEntry('shortage','${row.id}')">×</button>
-      </div>
-    </article>`).join(''):'<div class="empty">No hay faltantes registrados en este mes.</div>';
+  if(!root)return;
+  if(!financeShortView.filter)financeShortView.filter=count('decidir')?'decidir':count('seg')?'seg':'todo';
+  const list=items.filter(x=>financeShortView.filter==='todo'||x.kind===financeShortView.filter);
+  let sel=list.find(x=>x.key===financeShortView.sel)||list[0]||null;
+  if(sel&&sel.key!==financeShortView.sel){financeShortView.sel=sel.key;financeShortView.discard=false}
+  const seg_=(k,l)=>`<button class="${financeShortView.filter===k?'on':''}" onclick="financeShortFilter('${k}')">${l}${k!=='todo'?` <em>${count(k)}</em>`:''}</button>`;
+  const cashNote=cash.status==='loading'?'Leyendo el Control de efectivo…':cash.status==='error'?`${opsEsc(cash.error)} <button class="btn small" onclick="cashMonthRetry()">Reintentar</button>`:cash.status==='ready'?(open?`Además hay ${money(open)} por resolver en el Control de efectivo (${fsN(openDays,'jornada','jornadas')} sin cerrar o con pendientes): todavía no son faltantes.`:'El Control de efectivo no tiene diferencias abiertas este mes.'):'';
+  root.innerHTML=`<div class="fs-wrap">
+    <div class="fs-left">
+      <section class="fs-card fs-month"><div class="fs-lab">Faltantes de ${monthNames[m-1].toLowerCase()}</div>
+        <div class="fs-big">${money(total)}</div><div class="muted">${fsN(live.length,'caso','casos')} · ${fsN(people,'trabajadora','trabajadoras')}</div>
+        ${total?`<div class="fs-stk">${dec?`<i class="crit" style="flex:${dec}"></i>`:''}${seg?`<i class="warn" style="flex:${seg}"></i>`:''}${rec?`<i class="ok" style="flex:${rec}"></i>`:''}</div>`:'<div class="fs-stk"><i class="none" style="flex:1"></i></div>'}
+        <div class="fs-leg"><span><i class="crit"></i>Por decidir<b>${money(dec)}</b></span><span><i class="warn"></i>Por recuperar<b>${money(seg)}</b></span><span><i class="ok"></i>Recuperado<b>${money(rec)}</b></span></div>
+        ${cashNote?`<div class="fs-note">${cashNote}</div>`:''}
+      </section>
+      <section class="fs-card"><div class="fs-seg">${seg_('decidir','Por decidir')}${seg_('seg','Seguimiento')}${seg_('rec','Recuperados')}${seg_('todo','Todos')}</div>
+        <div class="fs-list">${list.length?list.map(x=>{const [tone,label]=FS_KIND[x.kind];return `<button class="fs-it ${sel&&x.key===sel.key?'on':''}" onclick="financeShortSelect('${x.key}')"><span class="drawer-avatar">${initials(financeEmployeeName(x.employeeId))}</span><span class="fs-t"><b>${opsEsc(financeEmployeeName(x.employeeId))}</b><small>${workerDayMonth(x.date)} · ${opsEsc(employee(x.employeeId)?.area||'Sin área')} · Turno ${financeShortShift(x)}</small></span><span class="fs-r"><b class="${x.kind==='decidir'?'crit':x.kind==='rec'?'ok':''}">${money(x.amount)}</b><span class="fs-chip ${tone}">${label}</span></span></button>`}).join(''):`<div class="empty">${financeShortView.filter==='decidir'?'No hay jornadas cerradas con falta por decidir.':'No hay faltantes en este mes.'}</div>`}</div>
+        <button class="btn fs-add" onclick="openFinanceEntry('shortage')">＋ Registrar faltante a mano</button>
+      </section>
+    </div>
+    <section class="fs-card fs-det">${sel?financeShortDetail(sel,month):`<div class="empty">Elige un caso para ver el detalle.</div>`}</section>
+  </div>`;
+}
+function financeShortFilter(k){financeShortView.filter=k;financeShortView.sel='';financeShortView.discard=false;renderFinance()}
+function financeShortSelect(key){
+  financeShortView.sel=key;financeShortView.discard=false;renderFinance();
+  if(window.matchMedia('(max-width:900px)').matches)document.querySelector('.fs-det')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function financeShortDiscard(on){financeShortView.discard=on;renderFinance();if(on)document.getElementById('fsDiscardNote')?.focus()}
+function financeShortFind(id,date){
+  const day=cashMonthState.status==='ready'?cashMonthState.data.days.find(d=>d.date===date):null,r=day?.rows.find(x=>x.employeeId===id);
+  return day?.state==='cerrada'&&r?.status==='faltante'?{...r,rendered:r.brinks+r.envelopes+r.adjustments}:null;
+}
+function financeShortTrack(id,date){
+  if(!cashShortageCreate(id,date,financeShortFind(id,date)))return;
+  financeShortView.sel='';renderFinance();toast('Faltante pasado a seguimiento');
+}
+function financeShortDiscardSave(id,date){
+  const note=(document.getElementById('fsDiscardNote')?.value||'').trim();
+  if(note.length<5)return toast('Escribe el motivo del descarte.');
+  const r=financeShortFind(id,date);
+  if(!cashShortageCreate(id,date,r,{status:'Rechazado',notes:`Descartado: ${note} · Control de efectivo: esperado iTam ${money(r?.expected||0)}, rendido ${money(r?.rendered||0)}.`}))return;
+  financeShortView.discard=false;financeShortView.sel='';renderFinance();toast('Faltante descartado (queda registrado con el motivo)');
+}
+function financeShortReopen(id){
+  if(!requireAppPermission('finance.manage'))return;
+  ShortageModule.patch(id,{status:'Pendiente',updatedAt:new Date().toISOString()},{save:false});
+  persistCashShortages(financeStore());renderFinance();
+}
+function financeOpenCashDay(date){
+  if(typeof switchFinanceTab==='function')switchFinanceTab('deposits');
+  const s=window.CashControlUI?.state;
+  if(s){s.date=date;s.mode='day';s.tab='trabajadoras';window.CashControlUI.load()}
 }
 function renderFinanceReconciliations(rows){
   const differences=rows.filter(r=>Number(r.difference)!==0);
@@ -18240,7 +18404,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/cash-control/cash-control-hoy.js?v=20261216a-efectivo"></script>
 <script src="src/modules/cash-control/cash-control-importar.js?v=20261218b-ident"></script>
 <script src="src/modules/cash-control/cash-control-ficha.js?v=20261218c-ficha"></script>
-<script src="src/modules/cash-control/cash-control.js?v=20261218c-ficha"></script>
+<script src="src/modules/cash-control/cash-control.js?v=20261219a-faltantes"></script>
 <script src="src/modules/invoice-cost/invoice-cost-calc.js"></script>
 <script src="src/modules/invoice-cost/invoice-cost.js"></script>
 <script src="src/modules/documents/documents-data.js"></script>
