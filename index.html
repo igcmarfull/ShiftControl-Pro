@@ -5861,6 +5861,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/brand-prosercom.css?v=20261016-prosercom">
 <link rel="stylesheet" href="src/ui-evaluaciones.css?v=20261103-eval">
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
+<link rel="stylesheet" href="src/ui-ajustes.css?v=20261217-ajustes">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -8562,7 +8563,20 @@ function renderPlanning(){updateSelectionBar();
     </div>`
   );
   renderPlanningInsights(prefix,days);
+  updateCalendarScrollHints();
 }
+// Sombra en las columnas fijas de la grilla cuando hay días ocultos a un lado.
+function updateCalendarScrollHints(){
+  document.querySelectorAll('.calendar-shell').forEach(shell=>{
+    const max=shell.scrollWidth-shell.clientWidth;
+    shell.classList.toggle('has-more-left',shell.scrollLeft>2);
+    shell.classList.toggle('has-more-right',max-shell.scrollLeft>2);
+  });
+}
+document.addEventListener('scroll',event=>{
+  if(event.target?.classList?.contains('calendar-shell'))updateCalendarScrollHints();
+},true);
+window.addEventListener('resize',updateCalendarScrollHints);
 function renderPlanningInsights(prefix,days){
   const box=document.getElementById('planningInsights');
   if(!box)return;
@@ -14179,7 +14193,7 @@ function renderOperationalHome(){
             <div><span>${icon.sync}</span><strong>Última actualización</strong><em>${lastUpdateTime}</em></div>
             <div><span>${icon.incident}</span><strong>Incidencias críticas</strong><em>${snapshot.openIncidents.filter(item=>item.priority==='Alta').length||'Sin incidencias'}</em></div>
           </div>
-          <div class="chief-home-all-good ${issues?'warning':''}"><span>✓</span>${issues?'Atención requerida':'Todo bajo control'}</div>
+          <div class="chief-home-all-good ${issues?'warning':''}"><span>${issues?'!':'✓'}</span>${issues?'Atención requerida':'Todo bajo control'}</div>
         </section>
 
         <article class="chief-home-panel chief-home-activity">

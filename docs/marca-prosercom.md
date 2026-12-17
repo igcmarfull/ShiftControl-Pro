@@ -28,3 +28,15 @@ Activa solo con `(min-width:821px) and (max-width:1400px) and (pointer:coarse)`;
 - `src/ui-tablet.js`: al tocar la marca se abre el menú completo como panel superpuesto; se cierra al elegir una vista o tocar fuera.
 - Limitación conocida: el calendario de Planificación mensual conserva scroll horizontal propio para los días finales del mes.
 - Verificado con Playwright (emulación táctil) a 1032×1376 y 1376×1032; no probado en un iPad físico.
+
+## Ajustes visuales (diciembre 2026)
+
+Correcciones puntuales sin cambiar datos, permisos ni cálculos. `src/ui-ajustes.css` se carga al final de `<head>`, después de `ui-tablet.css`.
+
+- **Activo:**
+  - Menú lateral: el contenido que se desplaza se desvanece arriba y abajo en vez de cortarse bajo la tarjeta del usuario; `html` y `body` usan `overflow-x:clip` en vez de `hidden` para que el menú (`position:sticky`) quede fijo al bajar. Los navegadores sin `clip` ignoran la regla.
+  - Inicio operativo: el aviso sin actividad reciente ocupa todo el ancho de la línea de tiempo; la caja «Atención requerida» muestra «!» en vez de ✓ (en `index.html`). El anillo «Salud operacional» no cambia: sigue mostrando 38, 68 o 94 % según la cantidad de asuntos.
+  - Celular: el botón «+» de Trabajadores queda en la misma línea que el botón del menú.
+  - Trabajadores (escritorio): «Eliminar» en gris; se pone rojo al pasar el mouse o enfocarlo.
+  - Planificación: un solo nombre por fila (completo en escritorio, nombre de pila en celular) y desvanecido en las columnas fijas cuando hay días ocultos a un lado (`updateCalendarScrollHints()` en `index.html`).
+- Verificado con Playwright en escritorio (1440×900), celular (iPhone 13) y tema claro, con datos ficticios; no probado en un iPad físico.
