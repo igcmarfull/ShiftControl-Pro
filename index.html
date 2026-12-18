@@ -8479,6 +8479,18 @@ function renderDashboard(){
       label:'Ver'
     });
   }
+  // Checklists enviados con observaciones que el administrador aún no revisa.
+  const problemChecklists=getAppRole()==='admin'&&typeof v12ProblemChecklists==='function'?v12ProblemChecklists():[];
+  if(problemChecklists.length){
+    tasks.push({
+      icon:'✓',
+      level:'medium',
+      title:`${problemChecklists.length} checklist(s) con observaciones por revisar`,
+      detail:'Revisa las observaciones y márcalos como revisados.',
+      action:`showView('checklists')`,
+      label:'Revisar'
+    });
+  }
   if(pendingWorkers.length){
     tasks.push({
       icon:'○',
@@ -16434,23 +16446,14 @@ function v12PendingEvaluations(){return EvaluationModule.getAll().filter(x=>x.st
 function v12ProblemChecklists(){return Object.values(opsChecklistStore()).filter(x=>x.completed&&x.reviewStatus!=='reviewed'&&(Object.values(x.items||{}).includes('issue')||(x.notes||'').trim()))}
 function v12PendingExtras(){return (state.additional||[]).filter(x=>x.paid!=='Pagado')}
 
+// #decisionCenter (Centro de trabajo y Centro ejecutivo) lo dibuja solo
+// renderDashboard() con los pendientes reales del día. Esta función se conserva
+// porque la llaman evaluaciones, checklists y jornadas adicionales: ahora
+// vuelve a dibujar esa lista en vez de reemplazarla por la de aprobaciones V12.
 function renderV12ApprovalCenter(){
- const root=document.getElementById('decisionCenter');if(!root)return;
- const role=getAppRole(),evals=v12PendingEvaluations(),checks=v12ProblemChecklists(),extras=v12PendingExtras();
- if(role==='admin'){
-   root.classList.add('v12-center');
-   root.innerHTML=`
-   <div class="v12-task"><div class="v12-task-main"><span class="v12-task-icon">★</span><div><strong>Evaluaciones por aprobar</strong><small>Revisa, aprueba o devuelve a la jefa de isla.</small></div></div><div class="v12-actions"><span class="v12-badge ${evals.length?'warning':'success'}">${evals.length}</span><button class="btn small" onclick="showView('evaluations')">Revisar</button></div></div>
-   <div class="v12-task"><div class="v12-task-main"><span class="v12-task-icon">💰</span><div><strong>Pagos pendientes de turnos extra</strong><small>Información financiera visible solo para administración.</small></div></div><div class="v12-actions"><span class="v12-badge ${extras.length?'danger':'success'}">${extras.length}</span><button class="btn small" onclick="openV12Payments()">Revisar pagos</button></div></div>
-   <div class="v12-task"><div class="v12-task-main"><span class="v12-task-icon">✓</span><div><strong>Checklists con observaciones</strong><small>Los checklists conformes se archivan automáticamente.</small></div></div><div class="v12-actions"><span class="v12-badge ${checks.length?'warning':'success'}">${checks.length}</span><button class="btn small" onclick="showView('checklists')">Revisar</button></div></div>`;
- }else{
-   const drafts=EvaluationModule.getAll().filter(x=>x.status==='draft').length;
-   root.classList.add('v12-center');
-   root.innerHTML=`
-   <div class="v12-task"><div class="v12-task-main"><span class="v12-task-icon">✓</span><div><strong>Registrar asistencia del día</strong><small>Confirma presentes, atrasos, ausencias y reemplazos.</small></div></div><button class="btn small" onclick="showView('today')">Abrir</button></div>
-   <div class="v12-task"><div class="v12-task-main"><span class="v12-task-icon">▣</span><div><strong>Completar checklist</strong><small>Envía el turno; administración revisará solo las excepciones.</small></div></div><button class="btn small" onclick="showView('checklists')">Completar</button></div>
-   <div class="v12-task"><div class="v12-task-main"><span class="v12-task-icon">★</span><div><strong>Evaluaciones en borrador</strong><small>Finaliza y envía a aprobación.</small></div></div><div class="v12-actions"><span class="v12-badge ${drafts?'warning':'success'}">${drafts}</span><button class="btn small" onclick="showView('evaluations')">Continuar</button></div></div>`;
- }
+ // Al cargar, los datos de la jefa pueden no estar listos todavía.
+ if(!state?.plans)return;
+ if(typeof renderDashboard==='function')renderDashboard();
 }
 
 function openV12Payments(){

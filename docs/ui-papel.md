@@ -57,6 +57,8 @@ Estructura en `index.html` (`#workcenter`) y estilos `.wc-*` en `src/ui-papel.cs
 
 Los paneles que ya generaban los datos (prioridades, pendientes accionables, entrega de turno) se mantienen y solo se reubican (`mountWorkCenter`); el panel original de flujos queda oculto porque la línea de tiempo lo reemplaza. No se cambió ninguna regla de negocio. En celular el orden es: atención, pendientes, cierre guiado, asistencia y pagos.
 
+«Prioridades de hoy» (`#decisionCenter`) lo dibuja solo `renderDashboard()` con los pendientes reales del día: pagos de turnos extra, evaluaciones enviadas, checklist sin cerrar, checklists con observaciones sin revisar (solo administración), asistencias sin confirmar, ausencias sin cobertura y licencias. Hasta diciembre de 2026, `renderV12ApprovalCenter()` reemplazaba esa lista por tres tarjetas fijas de aprobaciones, y como escribía después al cargar la página, al abrir Centro de trabajo desde ⌘ o el celular se veía esa versión. Hoy esa función solo vuelve a llamar a `renderDashboard()` (la siguen llamando evaluaciones, checklists y jornadas adicionales) y no hace nada si los datos aún no están cargados. `openV12Payments()` queda definida pero sin botón; los pagos se revisan en Jornadas adicionales.
+
 Verificación: capturas con datos simulados (claro/oscuro, escritorio y celular) y perfil Jefa de Isla sin errores de consola. Sin datos reales de producción.
 
 ## Ausencias y cobertura (rediseño)
