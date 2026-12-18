@@ -43,6 +43,10 @@ Correcciones puntuales sin cambiar datos, permisos ni cálculos. `src/ui-ajustes
   - Pantallas vacías: Máquinas de café, Ventas, Historial de actividad y la tabla de Facturas usan el mismo estilo de Finanzas (borde punteado) con un ícono.
   - Cifras en cero ($0, 0, —) se muestran atenuadas para que resalten las que tienen valor (clase `.mk-zero`).
   - Centro de pagos en celular: filtros completos en dos columnas y el total pendiente en una línea, sin montarse sobre el aviso.
+  - Celular: las cifras de resumen de las pantallas van de a dos por fila.
+  - Inicio operativo: el aviso de «Estado del turno» queda al pie de su tarjeta y «Próximo evento» se centra en la suya.
+  - Costo de facturas y Análisis de ventas: la zona para subir archivos ocupa todo el ancho y lleva ícono.
+  - Asistente de reemplazos: antes de analizar muestra «Presiona «Analizar operación» para revisar las ausencias del día.» en vez de una fecha fija de ejemplo.
 - Verificado con Playwright en escritorio (1440×900), celular (iPhone 13) y tema claro, con datos ficticios; no probado en un iPad físico.
 
 ## Temas por equipo (diciembre 2026)

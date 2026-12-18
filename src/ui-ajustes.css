@@ -148,3 +148,24 @@ html,body{overflow-x:clip!important}
   #additional .payment-mobile-footer .payment-mobile-footer-icon svg{width:20px;height:20px;margin:0!important}
   #additional .payment-mobile-footer .btn{grid-area:btn}
 }
+
+/* 13. Celular: las cifras de resumen van de a dos por fila en vez de una
+   tarjeta por pantalla. */
+@media (max-width:820px){
+  .view > .cards{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .view > .cards > .card{padding:14px 16px!important;min-height:0!important}
+  .view > .cards .metric-value{font-size:26px!important;margin-top:4px!important}
+}
+
+/* 14. Inicio operativo: el aviso de «Estado del turno» queda al pie de su
+   tarjeta y «Próximo evento» se centra en la suya. */
+.chief-home-shift-panel{display:flex!important;flex-direction:column}
+.chief-home-shift-panel .chief-home-all-good{margin-top:auto}
+.chief-home-next-event{position:relative;justify-content:center;align-items:center;text-align:center;gap:2px}
+.chief-home-next-event .chief-home-section-title{position:absolute;top:18px;left:18px}
+.chief-home-next-time{font-size:56px!important;line-height:1;margin-top:0!important}
+
+/* 15. Subir archivos (Costo de facturas y Análisis de ventas): zona a todo
+   el ancho, con ícono. */
+.ifc-drop,.sva-drop{max-width:none!important;padding:44px 18px!important;border-color:var(--soft-bd)!important;background:linear-gradient(180deg,var(--soft-bg),transparent)!important}
+.ifc-drop::before,.sva-drop::before{content:"";width:46px;height:46px;margin-bottom:6px;border-radius:14px;background:var(--act-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%235c9aea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M4 20h16'/%3E%3C/svg%3E") center/22px no-repeat}
