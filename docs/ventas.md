@@ -1,6 +1,6 @@
 # Ventas
 
-Módulo `src/modules/sales/` (vista `sales`, menú Tienda → Ventas, solo administrador). Muestra cuánto se vende por producto, a partir del informe del POS, en cuatro pestañas: **Lubricantes**, **Cigarros**, **Energéticas** (productos de Tienda con categoría «Energéticas») y **Tienda**. Es independiente del stock: no descuenta ni modifica inventario. El café no entra aquí: se cuadra en «Máquinas de café» (`docs/maquinas-cafe.md`).
+Módulo `src/modules/sales/` (vista `sales`, menú Dinero y reportes → Ventas, solo administrador). Muestra cuánto se vende por producto, a partir del informe del POS, en cuatro pestañas: **Lubricantes**, **Cigarros**, **Energéticas** (productos de Tienda con categoría «Energéticas») y **Tienda**. Es independiente del stock: no descuenta ni modifica inventario. El café no entra aquí: se cuadra en «Máquinas de café» (`docs/maquinas-cafe.md`).
 
 ## Estado
 

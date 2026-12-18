@@ -1,6 +1,6 @@
 # Proveedores
 
-Módulo `src/modules/suppliers/`. Vista `suppliers` (menú Tienda → Proveedores, solo administrador).
+Módulo `src/modules/suppliers/`. Vista `suppliers` (menú Tienda y compras → Proveedores, solo administrador).
 
 ## Estado
 

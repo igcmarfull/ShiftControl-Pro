@@ -20,12 +20,14 @@
   // Menú del Centro (celular): mismos grupos que la barra lateral. El estado de los grupos y de la búsqueda
   // se guarda aquí porque render() se ejecuta cada 1,5 s y no debe perderlo.
   const MENU_GROUPS=[
-    ['Operación',[['daily-summary','Cierre del día'],['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['actual','Registro real'],['execution','Ejecución diaria'],['absences','Ausencias y cobertura'],['incidents','Incidencias'],['checklists','Checklist operativo'],['handoff','Entrega de turno']]],
-    ['Planificación',[['planning','Planificación'],['rolPlanning','Planificación rol'],['weekly','Vista semanal'],['employees','Trabajadores'],['evaluations','Evaluaciones']]],
-    ['Administración',[['additional','Jornadas adicionales'],['finance','Finanzas'],['fuel','Comisiones'],['team','Equipo de estación'],['reports','Reportes'],['documents','Documentos'],['salesAnalysis','Análisis de ventas'],['audit','Historial'],['settings','Configuración']]],
-    ['Tienda',[['invoices','Facturas y compras'],['invcost','Costo de facturas'],['suppliers','Proveedores'],['inventory','Inventarios'],['coffee','Máquinas de café'],['sales','Ventas']]]
+    ['Hoy',[['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['handoff','Entrega de turno'],['incidents','Incidencias'],['checklists','Checklist operativo'],['daily-summary','Cierre del día']]],
+    ['Turnos y asistencia',[['planning','Planificación'],['weekly','Vista semanal'],['rolPlanning','Planificación rol'],['absences','Ausencias y cobertura'],['actual','Registro real'],['execution','Ejecución diaria'],['additional','Jornadas adicionales']]],
+    ['Personas',[['employees','Trabajadores'],['team','Equipo de estación'],['evaluations','Evaluaciones'],['documents','Documentos']]],
+    ['Dinero y reportes',[['finance','Finanzas'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['reports','Reportes']]],
+    ['Tienda y compras',[['inventory','Inventarios'],['coffee','Máquinas de café'],['invoices','Facturas y compras'],['invcost','Costo de facturas'],['suppliers','Proveedores']]],
+    ['Sistema',[['audit','Historial'],['settings','Configuración']]]
   ];
-  const menuState={open:new Set(['Operación']),query:''};
+  const menuState={open:new Set(['Hoy']),query:''};
   let menuArgs=null;
   function syncMenuSig(){const root=$('v19PaneActions');if(root&&menuArgs)root.dataset.menuSig=buildMenu(...menuArgs)}
   const norm=text=>String(text||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
@@ -70,8 +72,11 @@
     const empty=$('v19MenuEmpty');
     if(empty)empty.hidden=!q||shown>0;
   }
+  // Un solo grupo abierto a la vez, igual que en la barra lateral.
   window.v19MenuToggle=function(title){
-    if(menuState.open.has(title))menuState.open.delete(title);else menuState.open.add(title);
+    const wasOpen=menuState.open.has(title);
+    menuState.open.clear();
+    if(!wasOpen)menuState.open.add(title);
     applyMenuFilter();
     syncMenuSig();
   };

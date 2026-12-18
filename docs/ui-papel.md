@@ -4,9 +4,11 @@
 
 - `src/ui-papel.css` se carga en `index.html` después de `src/v20-interface.css` y `src/modules/inventory/inventory.css`.
 - Define los mismos tokens (`--bg`, `--panel`, `--line`, `--text`, `--blue`, etc.) para claro (`body.light`) y oscuro (`body:not(.light)`). El tema sigue gestionándose con `applyTheme()` y `state.settings.theme`; no se añadió ningún ajuste nuevo.
-- `src/ui-papel.js` (IIFE, se carga después de `src/v20-interface.js`) hace solo dos cosas sobre la barra lateral:
+- `src/ui-papel.js` (IIFE, se carga después de `src/v20-interface.js`) hace tres cosas sobre la barra lateral:
   - reemplaza los glifos de texto de cada `.nav-btn[data-view]` por íconos SVG (mapa `data-view` → ícono; las vistas sin entrada usan el ícono de documento);
-  - convierte cada `.nav-group-title` en un encabezado plegable con contador de botones visibles. El grupo del botón activo siempre se abre; el estado plegado se guarda en `localStorage` (`shiftcontrol.nav.collapsed`) y, si no está disponible, la barra funciona igual.
+  - convierte cada `.nav-group-title` en un encabezado plegable con contador de botones visibles. Hay un solo grupo abierto a la vez: al cargar, el de la pantalla activa; al abrir otro, se cierran los demás, y al cambiar de pantalla se abre su grupo. Ya no se guarda qué grupos quedaron abiertos (la clave antigua `shiftcontrol.nav.collapsed` dejó de usarse);
+  - agrega a cada pantalla una estrella (`.mk-pin`, visible al pasar el mouse; oculta en la capa táctil del iPad) que la fija en el grupo «Fijados» (`.nav-group.mk-fav`), arriba del menú. Los fijados son copias (`.mk-fav-btn`) que abren la pantalla con un clic en el botón original; se guardan por navegador en `localStorage` (`shiftcontrol.nav.favorites`, lista de `data-view`). Estilos en `src/ui-ajustes.css`.
+- Grupos de la barra lateral (diciembre 2026): Hoy, Turnos y asistencia, Personas, Dinero y reportes, Tienda y compras y Sistema. Cada grupo se oculta si el rol no puede abrir ninguna de sus pantallas.
 - No cambia rutas, permisos, estado ni persistencia. Los `data-view`, ids y `onclick` existentes se conservan.
 
 ## Celular (≤ 820 px)
@@ -74,7 +76,7 @@ Verificación: capturas con datos simulados (claro/oscuro, escritorio y celular)
 `src/v20-interface.js` (`buildMenu`, `applyMenuFilter`) reemplaza la lista anterior de la pestaña **Acciones**:
 
 - Buscador de módulos (filtra por nombre sin tildes) y accesos de inicio (Bandeja ADMIN o Inicio operativo, según el rol).
-- Grupos plegables con los mismos módulos y orden que la barra lateral: Operación, Planificación, Administración y Tienda. Operación arranca abierto; al buscar se abren los grupos con coincidencias.
+- Grupos plegables con los mismos módulos y orden que la barra lateral (`MENU_GROUPS`): Hoy, Turnos y asistencia, Personas, Dinero y reportes, Tienda y compras y Sistema. Hoy arranca abierto y hay un solo grupo abierto a la vez; al buscar se abren los grupos con coincidencias. El celular no tiene «Fijados».
 - Íconos de `ShiftControlPapel.icon(view)` (`src/ui-papel.js`) y resaltado del módulo activo; el contador de Centro de trabajo se lee de `#workcenterNavBadge`.
 - Cada módulo se muestra solo si `ShiftControlPermissions.canOpenView(view)` lo permite; un grupo sin módulos permitidos no aparece.
 - `render()` se ejecuta cada 1,5 s: el estado de grupos y búsqueda se guarda en `menuState` y el panel solo se reescribe cuando cambia su contenido, para no perder el foco ni los grupos abiertos.

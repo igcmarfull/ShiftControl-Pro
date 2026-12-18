@@ -1,6 +1,6 @@
 # Máquinas de café (cuadratura del numeral)
 
-Módulo `src/modules/coffee/` (vista `coffee`, menú Tienda → Máquinas de café). Lo ve el administrador y la jefa de **tienda**; **solo el administrador anota el numeral**, configura máquinas y corrige lecturas (migración `20261018190000_coffee_reading_admin_only.sql`; antes también lo anotaba la jefa de tienda). La jefa de tienda sigue viendo la cuadratura y las lecturas, e importando las ventas del POS; en su pantalla el formulario del numeral se reemplaza por «El numeral lo anota el administrador».
+Módulo `src/modules/coffee/` (vista `coffee`, menú Tienda y compras → Máquinas de café). Lo ve el administrador y la jefa de **tienda**; **solo el administrador anota el numeral**, configura máquinas y corrige lecturas (migración `20261018190000_coffee_reading_admin_only.sql`; antes también lo anotaba la jefa de tienda). La jefa de tienda sigue viendo la cuadratura y las lecturas, e importando las ventas del POS; en su pantalla el formulario del numeral se reemplaza por «El numeral lo anota el administrador».
 
 ## Estado
 

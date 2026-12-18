@@ -73,3 +73,31 @@ body #employees .employees-desktop-table .row-actions .icon-btn:last-child:focus
    hueco abajo. clip recorta igual sin crear ese contenedor. Los navegadores
    que no conocen clip ignoran la regla y quedan como antes. */
 html,body{overflow-x:clip!important}
+
+/* 8. Menú lateral: estrella para fijar pantallas y grupo «Fijados». La
+   estrella aparece al pasar el mouse o enfocar; queda visible si está fijada. */
+.sidebar .nav-btn .mk-pin{
+  margin-left:auto;
+  display:inline-grid;
+  place-items:center;
+  width:22px;
+  height:22px;
+  flex:0 0 22px;
+  border-radius:6px;
+  color:var(--muted);
+  opacity:0;
+  transition:opacity .12s ease,color .12s ease;
+}
+.sidebar .nav-btn .mk-pin svg{width:13px;height:13px}
+.sidebar .nav-btn .v52-nav-badge+.mk-pin{margin-left:6px}
+.sidebar .nav-btn:hover .mk-pin,
+.sidebar .nav-btn .mk-pin:focus-visible{opacity:.75}
+.sidebar .nav-btn .mk-pin:hover{opacity:1;color:var(--text)}
+.sidebar .nav-btn .mk-pin.on{opacity:1;color:#f5b93a}
+.sidebar .nav-btn .mk-pin.on svg{fill:currentColor}
+.sidebar .mk-fav .mk-pin{opacity:0}
+.sidebar .mk-fav .nav-btn:hover .mk-pin{opacity:1}
+.sidebar .mk-fav .nav-group-title{cursor:default}
+@media (min-width:821px) and (max-width:1400px) and (pointer:coarse){
+  .sidebar .nav-btn .mk-pin{display:none}
+}

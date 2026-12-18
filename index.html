@@ -5975,51 +5975,59 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     
 <nav class="nav">
   <div class="nav-group">
-    <div class="nav-group-title">Operación</div>
+    <div class="nav-group-title">Hoy</div>
     <button class="nav-btn active role-chief-visible" data-view="operational-home"><span>◆</span>Inicio operativo</button>
     <button class="nav-btn role-admin-visible" data-view="admin-inbox"><span>▧</span>Bandeja ADMIN</button>
-    <button class="nav-btn role-admin-visible" data-view="daily-summary"><span>◈</span>Cierre del día</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="today"><span>◉</span>Operación del día</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="dashboard"><span>◫</span>Centro ejecutivo</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="workcenter"><span>▣</span>Centro de trabajo <span id="workcenterNavBadge" class="v52-nav-badge">0</span></button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="actual"><span>◷</span>Registro real</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="execution"><span>✓</span>Ejecución diaria</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="absences"><span>✚</span>Ausencias y cobertura</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="handoff"><span>⇄</span>Entrega de turno</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="incidents"><span>!</span>Incidencias</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="checklists"><span>✓</span>Checklist operativo</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="handoff"><span>⇄</span>Entrega de turno</button>
+    <button class="nav-btn role-admin-visible" data-view="daily-summary"><span>◈</span>Cierre del día</button>
   </div>
 
   <div class="nav-group">
-    <div class="nav-group-title">Planificación</div>
+    <div class="nav-group-title">Turnos y asistencia</div>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="planning"><span>▦</span>Planificación</button>
-    <button class="nav-btn role-admin-visible" data-view="rolPlanning"><span>↻</span>Planificación rol</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="weekly"><span>▤</span>Vista semanal</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="employees"><span>◉</span>Trabajadores</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="evaluations"><span>★</span>Evaluaciones mensuales</button>
-  </div>
-
-  <div class="nav-group">
-    <div class="nav-group-title">Administración</div>
+    <button class="nav-btn role-admin-visible" data-view="rolPlanning"><span>↻</span>Planificación rol</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="absences"><span>✚</span>Ausencias y cobertura</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="actual"><span>◷</span>Registro real</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="execution"><span>✓</span>Ejecución diaria</button>
     <button class="nav-btn role-admin-visible" data-view="additional"><span>＋</span>Jornadas adicionales</button>
-    <button class="nav-btn role-admin-visible" data-view="finance"><span>$</span>Finanzas</button>
-    <button class="nav-btn role-admin-visible" data-view="fuel"><span>%</span>Comisiones</button>
-    <button class="nav-btn role-admin-visible" data-view="team"><span>◍</span>Equipo de estación</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="reports"><span>↗</span>Reportes</button>
-    <button class="nav-btn role-admin-visible" data-view="documents"><span>🗎</span>Documentos</button>
-    <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="audit"><span>≡</span>Historial de actividad</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="settings"><span>⚙</span>Configuración</button>
   </div>
 
   <div class="nav-group">
-    <div class="nav-group-title">Tienda</div>
+    <div class="nav-group-title">Personas</div>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="employees"><span>◉</span>Trabajadores</button>
+    <button class="nav-btn role-admin-visible" data-view="team"><span>◍</span>Equipo de estación</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="evaluations"><span>★</span>Evaluaciones mensuales</button>
+    <button class="nav-btn role-admin-visible" data-view="documents"><span>🗎</span>Documentos</button>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Dinero y reportes</div>
+    <button class="nav-btn role-admin-visible" data-view="finance"><span>$</span>Finanzas</button>
+    <button class="nav-btn role-admin-visible" data-view="sales"><span>$</span>Ventas</button>
+    <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
+    <button class="nav-btn role-admin-visible" data-view="fuel"><span>%</span>Comisiones</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="reports"><span>↗</span>Reportes</button>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Tienda y compras</div>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="inventory"><span>▦</span>Inventarios</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="coffee"><span>☕</span>Máquinas de café</button>
     <button class="nav-btn role-admin-visible" data-view="invoices"><span>🧾</span>Facturas y compras</button>
     <button class="nav-btn role-admin-visible" data-view="invcost"><span>🧮</span>Costo de facturas</button>
     <button class="nav-btn role-admin-visible" data-view="suppliers"><span>🚚</span>Proveedores</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="inventory"><span>▦</span>Inventarios</button>
-    <button class="nav-btn role-admin-visible role-chief-visible" data-view="coffee"><span>☕</span>Máquinas de café</button>
-    <button class="nav-btn role-admin-visible" data-view="sales"><span>$</span>Ventas</button>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-title">Sistema</div>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="audit"><span>≡</span>Historial de actividad</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="settings"><span>⚙</span>Configuración</button>
   </div>
 </nav>
 
@@ -16648,7 +16656,7 @@ document.querySelectorAll('.nav-btn').forEach(button=>{
   function buildMobileMenuV142(){
     const list=document.getElementById('mobileMenuList');if(!list)return;
     const role=typeof getAppRole==='function'?getAppRole():'admin';
-    const buttons=[...document.querySelectorAll('.sidebar .nav-btn[data-view]')].filter(button=>{
+    const buttons=[...document.querySelectorAll('.sidebar .nav-btn[data-view]:not(.mk-fav-btn)')].filter(button=>{
       const allowed=typeof roleCanOpenView==='function'?roleCanOpenView(role,button.dataset.view):true;
       return allowed&&button.style.display!=='none';
     }).sort((a,b)=>{

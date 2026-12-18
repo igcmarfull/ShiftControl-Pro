@@ -30,13 +30,15 @@
   };
   const MAP={'operational-home':'home','admin-inbox':'inbox','daily-summary':'moon','today':'sun','dashboard':'layout','workcenter':'work','actual':'clock','execution':'check','absences':'plus','incidents':'alert','checklists':'list','handoff':'swap','planning':'cal','weekly':'week','employees':'users','evaluations':'star','additional':'plus','finance':'dollar','team':'team','reports':'chart','audit':'doc','settings':'gear','invoices':'receipt','invcost':'dollar','documents':'doc','salesAnalysis':'chart','rolPlanning':'cal','suppliers':'truck','coffee':'cup','sales':'chart','inventory':'box','fuel':'drop'};
   const SVG_ATTR='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-  const KEY='shiftcontrol.nav.collapsed';
+  const FAV_KEY='shiftcontrol.nav.favorites';
+  const STAR='<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>';
   const root=()=>document.querySelector('.sidebar .nav');
 
-  function readCollapsed(){
-    try{const raw=localStorage.getItem(KEY);const v=raw?JSON.parse(raw):null;return Array.isArray(v)?v:null}catch(_){return null}
+  // Pantallas fijadas por la persona en este navegador (lista de data-view).
+  function readFavs(){
+    try{const raw=localStorage.getItem(FAV_KEY);const v=raw?JSON.parse(raw):null;return Array.isArray(v)?v.filter(x=>typeof x==='string'):[]}catch(_){return []}
   }
-  function writeCollapsed(list){try{localStorage.setItem(KEY,JSON.stringify(list))}catch(_){}}
+  function writeFavs(list){try{localStorage.setItem(FAV_KEY,JSON.stringify(list))}catch(_){}}
 
   function icons(nav){
     nav.querySelectorAll('.nav-btn[data-view]').forEach(b=>{
@@ -56,8 +58,15 @@
     return n;
   }
 
+  function setCollapsed(group,collapsed){
+    group.classList.toggle('mk-collapsed',collapsed);
+    group.querySelector('.nav-group-title')?.setAttribute('aria-expanded',collapsed?'false':'true');
+  }
+  function collapseOthers(nav,keep){
+    nav.querySelectorAll('.nav-group:not(.mk-fav)').forEach(o=>{if(o!==keep&&!o.classList.contains('mk-collapsed'))setCollapsed(o,true)});
+  }
+
   function groups(nav){
-    const saved=readCollapsed();
     nav.querySelectorAll('.nav-group').forEach(g=>{
       const t=g.querySelector('.nav-group-title');
       if(!t||t.dataset.mkReady)return;
@@ -67,14 +76,13 @@
       t.setAttribute('role','button');
       t.setAttribute('tabindex','0');
       t.innerHTML=`<span>${label}</span><span class="mk-n"></span><svg class="mk-chev" ${SVG_ATTR}><path d="M6 9l6 6 6-6"/></svg>`;
-      const hasActive=!!g.querySelector('.nav-btn.active');
-      const startCollapsed=saved?saved.includes(label):true;
-      g.classList.toggle('mk-collapsed',startCollapsed&&!hasActive);
+      // Un solo grupo abierto a la vez: al cargar, el de la pantalla activa.
+      g.classList.toggle('mk-collapsed',!g.querySelector('.nav-btn.active'));
       t.setAttribute('aria-expanded',g.classList.contains('mk-collapsed')?'false':'true');
       const toggle=()=>{
-        g.classList.toggle('mk-collapsed');
-        t.setAttribute('aria-expanded',g.classList.contains('mk-collapsed')?'false':'true');
-        writeCollapsed([...nav.querySelectorAll('.nav-group.mk-collapsed .nav-group-title')].map(x=>x.dataset.label));
+        const opening=g.classList.contains('mk-collapsed');
+        if(opening)collapseOthers(nav,g);
+        setCollapsed(g,!opening);
       };
       t.addEventListener('click',toggle);
       t.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}});
@@ -89,15 +97,83 @@
     });
   }
 
+  // Estrella en cada pantalla para fijarla arriba, en «Fijados». Las copias
+  // fijadas abren la pantalla con un clic en el botón original del menú.
+  function pins(nav){
+    nav.querySelectorAll('.nav-group .nav-btn[data-view]').forEach(b=>{
+      if(b.querySelector('.mk-pin'))return;
+      const pin=document.createElement('span');
+      pin.className='mk-pin';
+      pin.setAttribute('role','button');
+      pin.setAttribute('tabindex','0');
+      pin.innerHTML=`<svg ${SVG_ATTR}>${STAR}</svg>`;
+      b.appendChild(pin);
+    });
+    const onPin=e=>{
+      const pin=e.target.closest('.mk-pin');
+      if(!pin)return;
+      if(e.type==='keydown'&&e.key!=='Enter'&&e.key!==' ')return;
+      e.preventDefault();
+      e.stopPropagation();
+      const view=pin.closest('.nav-btn')?.dataset.view;
+      if(!view)return;
+      const favs=readFavs();
+      writeFavs(favs.includes(view)?favs.filter(v=>v!==view):[...favs,view]);
+      renderFavs(nav);
+    };
+    nav.addEventListener('click',onPin,true);
+    nav.addEventListener('keydown',onPin,true);
+  }
+
+  function renderFavs(nav){
+    let g=nav.querySelector('.nav-group.mk-fav');
+    if(!g){
+      g=document.createElement('div');
+      g.className='nav-group mk-fav';
+      g.innerHTML='<div class="nav-group-title">Fijados</div>';
+      nav.prepend(g);
+    }
+    g.querySelectorAll('.nav-btn').forEach(b=>b.remove());
+    const favs=readFavs();
+    favs.forEach(view=>{
+      const original=nav.querySelector(`.nav-group:not(.mk-fav) .nav-btn[data-view="${view}"]`);
+      if(!original)return;
+      const copy=original.cloneNode(true);
+      copy.removeAttribute('id');
+      copy.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));
+      copy.querySelectorAll('.v52-nav-badge').forEach(x=>x.remove());
+      copy.classList.remove('active');
+      copy.classList.add('mk-fav-btn');
+      copy.addEventListener('click',()=>{
+        original.click();
+        nav.querySelectorAll('.nav-btn.active').forEach(x=>x.classList.remove('active'));
+        copy.classList.add('active');
+      });
+      g.appendChild(copy);
+    });
+    g.style.display=g.querySelector('.nav-btn')?'':'none';
+    nav.querySelectorAll('.mk-pin').forEach(pin=>{
+      const on=favs.includes(pin.closest('.nav-btn')?.dataset.view);
+      pin.classList.toggle('on',on);
+      pin.setAttribute('aria-pressed',on?'true':'false');
+      pin.setAttribute('aria-label',on?'Quitar de Fijados':'Fijar arriba');
+      pin.title=on?'Quitar de Fijados':'Fijar arriba';
+    });
+  }
+
   let lastActive=null;
   function expandActive(nav){
-    const a=nav.querySelector('.nav-btn.active');
-    const g=a&&a.closest('.nav-group');
-    if(g&&g.classList.contains('mk-collapsed')){
-      g.classList.remove('mk-collapsed');
-      g.querySelector('.nav-group-title')?.setAttribute('aria-expanded','true');
+    // Solo al cambiar de pantalla: abre su grupo y cierra los demás. Si la
+    // pantalla está entre las fijadas, el resto del menú no cambia.
+    const a=nav.querySelector('.mk-fav .nav-btn.active')||nav.querySelector('.nav-group:not(.mk-fav) .nav-btn.active');
+    if(!a||a===lastActive)return;
+    lastActive=a;
+    const g=a.closest('.nav-group');
+    if(g&&!g.classList.contains('mk-fav')&&g.classList.contains('mk-collapsed')){
+      collapseOthers(nav,g);
+      setCollapsed(g,false);
     }
-    if(a&&a!==lastActive){lastActive=a;if(typeof a.scrollIntoView==='function')a.scrollIntoView({block:'nearest'})}
+    if(typeof a.scrollIntoView==='function')a.scrollIntoView({block:'nearest'});
   }
 
   function init(){
@@ -106,6 +182,8 @@
     nav.dataset.mkPapel='1';
     icons(nav);
     groups(nav);
+    pins(nav);
+    renderFavs(nav);
     // counts() y expandActive() alteran clases del propio menú: se vacía la cola de cada observador
     // después de actuar para que esos cambios no vuelvan a dispararlo.
     const navObs=new MutationObserver(()=>{expandActive(nav);counts(nav);navObs.takeRecords()});
