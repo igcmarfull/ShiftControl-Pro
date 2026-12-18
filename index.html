@@ -5863,6 +5863,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
 <link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-arreglos">
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
+<link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
+<link rel="stylesheet" href="src/ui-dock.css?v=20261218-dock">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -7134,6 +7136,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <div class="card reports-v32-kpi reports-v32-kpi-absent"><span class="reports-v32-kpi-icon" aria-hidden="true">✕</span><div><div class="metric-value" id="rAbsent">1</div><div class="metric-label">Ausencias</div></div></div>
           <div class="card reports-v32-kpi reports-v32-kpi-extra"><span class="reports-v32-kpi-icon" aria-hidden="true">◷</span><div><div class="metric-value" id="rAdditional">3</div><div class="metric-label">Turnos extra</div></div></div>
         </div>
+
+        <section class="card report-charts" id="reportCharts" aria-label="Gráficos del mes"></section>
+        <div class="report-cards" id="reportCards"></div>
 
         <div class="table-wrap reports-v32-table" style="margin-bottom:16px">
           <table>
@@ -8632,13 +8637,44 @@ function renderPlanning(){updateSelectionBar();
     }
     body+=`<div class="cal-summary">A ${counts.A} · B ${counts.B} · C ${counts.C} · D ${counts.D}</div></div>`;
   });
-  document.getElementById('planningGrid').innerHTML=head+(
+  document.getElementById('planningGrid').innerHTML=head+(body?planningCoverageRow(visibleEmployees,year,month,days):'')+(
     body||`<div class="empty" style="padding:32px;grid-column:1/-1">
       No hay trabajadores activos para mostrar. Agrégalos en el módulo Trabajadores.
     </div>`
   );
   renderPlanningInsights(prefix,days);
   updateCalendarScrollHints();
+}
+// Fila «Cobertura diaria»: cuántas personas visibles hay en A, B y C cada día.
+// No cuenta a quien tiene una ausencia registrada ese día. Marca un turno vacío
+// solo si ese turno tiene gente otros días del mes en esta vista (así un área
+// que no trabaja de noche no aparece siempre en rojo).
+function planningCoverageRow(employees,year,month,days){
+  const ids=new Set(employees.map(e=>e.id));
+  const prefix=`${year}-${String(month).padStart(2,'0')}`;
+  const absent=(employeeId,date)=>state.absences.some(a=>a.employeeId===employeeId&&date>=a.from&&date<=a.to);
+  const perDay=[];
+  for(let d=1;d<=days;d++){
+    const date=`${prefix}-${String(d).padStart(2,'0')}`;
+    const counts={A:0,B:0,C:0};
+    state.plans.forEach(p=>{if(p.date===date&&ids.has(p.employeeId)&&counts[p.code]!=null&&!absent(p.employeeId,date))counts[p.code]++});
+    perDay.push({date,d,counts});
+  }
+  const used=['A','B','C'].filter(code=>perDay.some(day=>day.counts[code]>0));
+  const max=Math.max(1,...perDay.flatMap(day=>used.map(code=>day.counts[code])));
+  let gaps=0;
+  let cells='';
+  for(let d=1;d<=31;d++){
+    const day=perDay[d-1];
+    if(!day){cells+='<div></div>';continue}
+    const empty=used.filter(code=>!day.counts[code]);
+    if(empty.length)gaps++;
+    const label=`${day.d}: A ${day.counts.A} · B ${day.counts.B} · C ${day.counts.C}${empty.length?` · turno ${empty.join(', ')} sin nadie`:''}`;
+    const bars=['A','B','C'].map(code=>`<i class="cov-${code}" style="height:${3+Math.round(day.counts[code]/max*18)}px"></i>`).join('');
+    cells+=`<div class="cal-cov-day${empty.length?' gap':''}" title="${label}" aria-label="${label}">${bars}</div>`;
+  }
+  const summary=used.length?(gaps?`${gaps} día(s) con un turno sin nadie`:'Todos los turnos cubiertos'):'Sin turnos planificados';
+  return `<div class="cal-row cal-coverage"><div class="cal-name"><strong><span class="name-full">Cobertura diaria</span><span class="name-short">Cobertura</span></strong><span class="cal-cov-legend"><span><i class="cov-A"></i>A</span><span><i class="cov-B"></i>B</span><span><i class="cov-C"></i>C</span></span></div>${cells}<div class="cal-summary${gaps?' gap':''}">${summary}</div></div>`;
 }
 // Sombra en las columnas fijas de la grilla cuando hay días ocultos a un lado.
 function updateCalendarScrollHints(){
@@ -11928,6 +11964,8 @@ function renderReports(){
     </tr>`;
   }).join('')||'<tr><td colspan="13"><div class="empty">Sin datos para este período.</div></td></tr>';
 
+  renderReportCharts(plans,execs);
+
   const year=yearEl.value;
   annualBody.innerHTML=monthNames.map((month,index)=>{
     const prefix=`${year}-${String(index+1).padStart(2,'0')}`;
@@ -11959,6 +11997,48 @@ function renderReports(){
     switchReportTab('operational');
   }
   applyPermissionVisibility(document.getElementById('reports'));
+}
+
+// Gráficos del reporte operativo (escritorio) y tarjetas por trabajador
+// (celular). Usan los mismos turnos y registros del mes que la tabla.
+// Asistencia = presentes y atrasos sobre presentes, atrasos y ausencias;
+// licencias, vacaciones y permisos no cuentan.
+function renderReportCharts(plans,execs){
+  const chartsEl=document.getElementById('reportCharts');
+  const cardsEl=document.getElementById('reportCards');
+  if(!chartsEl||!cardsEl)return;
+  const rows=window.EmployeeModule.getAll().map(e=>{
+    const ep=plans.filter(x=>x.employeeId===e.id);
+    const ex=execs.filter(x=>x.employeeId===e.id);
+    const count=status=>ex.filter(x=>x.status===status).length;
+    const ok=count('Presente'),late=count('Atrasado'),absent=count('Ausente');
+    const done=ok+late+absent;
+    return {e,ok,late,absent,done,pct:done?Math.round((ok+late)/done*100):null,
+      A:ep.filter(x=>x.code==='A').length,B:ep.filter(x=>x.code==='B').length,C:ep.filter(x=>x.code==='C').length,D:ep.filter(x=>x.code==='D').length};
+  });
+  const track=r=>[['ok',r.ok],['late',r.late],['absent',r.absent]].filter(([,n])=>n>0).map(([key,n])=>`<i class="rc-${key}" style="flex:${n}"></i>`).join('');
+  const tip=r=>`${r.e.name}: ${r.ok} presente, ${r.late} atrasos y ${r.absent} ausencias de ${r.done} turnos registrados`;
+  const legend='<div class="rc-legend"><span><i class="rc-ok"></i>Presente</span><span><i class="rc-late"></i>Atrasado</span><span><i class="rc-absent"></i>Ausente</span></div>';
+  const recorded=rows.filter(r=>r.done).sort((a,b)=>a.pct-b.pct||b.absent-a.absent||b.late-a.late||a.e.name.localeCompare(b.e.name));
+  const totals={A:0,B:0,C:0,D:0};
+  plans.forEach(p=>{if(totals[p.code]!=null)totals[p.code]++});
+  const max=Math.max(1,...Object.values(totals));
+  const shifts=[['A','Turno A'],['B','Turno B'],['C','Turno C'],['D','Descanso']];
+  if(!recorded.length&&!plans.length){chartsEl.hidden=true;cardsEl.innerHTML='';return}
+  chartsEl.hidden=false;
+  chartsEl.innerHTML=`<div class="rc-grid">
+    <div class="rc-main"><div class="rc-head"><div><h3>Asistencia del mes por trabajador</h3><p>${recorded.length?'Turnos ya registrados, de menor a mayor asistencia':'Todavía no hay asistencia registrada este mes'}</p></div>${recorded.length?legend:''}</div>
+      <div class="rc-rows">${recorded.map(r=>`<div class="rc-row" title="${escapeHtml(tip(r))}"><strong>${escapeHtml(r.e.name)}</strong><div class="rc-track" aria-hidden="true">${track(r)}</div><b>${r.pct}%</b></div>`).join('')}</div></div>
+    <div class="rc-side"><h3>Turnos planificados</h3><p>${totals.A+totals.B+totals.C} turnos y ${totals.D} descansos</p>
+      <div class="rc-cols">${shifts.map(([code,label])=>`<div class="rc-col" title="${label}: ${totals[code]}"><b>${totals[code]}</b><i class="rc-shift-${code}" style="height:${Math.round(totals[code]/max*100)}%"></i><span>${label}</span></div>`).join('')}</div></div>
+  </div>`;
+  const byName=[...rows].filter(r=>r.done||r.A+r.B+r.C).sort((a,b)=>a.e.name.localeCompare(b.e.name));
+  cardsEl.innerHTML=byName.length?legend+byName.map(r=>`<article class="rc-card">
+    <header><span class="rc-avatar">${escapeHtml(initials(r.e.name))}</span><div><strong>${escapeHtml(r.e.name)}</strong><small>${escapeHtml(r.e.area||'')}${r.e.area?' · ':''}${r.done} turno${r.done===1?'':'s'} registrado${r.done===1?'':'s'}</small></div><b>${r.pct===null?'—':r.pct+'%'}</b></header>
+    ${r.done?`<div class="rc-track" title="${escapeHtml(tip(r))}">${track(r)}</div>`:''}
+    <ul><li><i class="rc-shift-A"></i>A <b>${r.A}</b></li><li><i class="rc-shift-B"></i>B <b>${r.B}</b></li><li><i class="rc-shift-C"></i>C <b>${r.C}</b></li><li><i class="rc-shift-D"></i>D <b>${r.D}</b></li><li>Atrasos <b>${r.late}</b></li><li>Ausencias <b>${r.absent}</b></li></ul>
+    <button type="button" class="rc-open" onclick="openWorkerDrawer('${r.e.id}')">Ver ficha</button>
+  </article>`).join(''):'<div class="empty">Sin datos para este período.</div>';
 }
 
 let selectedPayments=new Set();
@@ -15469,6 +15549,7 @@ function applyAppRole(forceView=true){
  applyPermissionVisibility();
  document.querySelectorAll('.nav-btn').forEach(btn=>{const allowed=roleCanOpenView(role,btn.dataset.view);btn.style.display=allowed?'flex':'none';btn.setAttribute('aria-hidden',allowed?'false':'true');btn.tabIndex=allowed?0:-1});
  document.querySelectorAll('.nav-group').forEach(group=>{const buttons=[...group.querySelectorAll('.nav-btn[data-view]')];if(buttons.length)group.style.display=buttons.some(btn=>btn.style.display!=='none')?'':'none'});
+ window.refreshMobileDock?.();
  document.querySelectorAll('.role-admin-only').forEach(el=>el.style.display=role==='admin'?'inline-flex':'none');
  document.querySelectorAll('.role-chief-only').forEach(el=>el.style.display=role==='chief'?'inline-flex':'none');
  fillEmployeeSelects();
@@ -18617,7 +18698,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>
 <script src="src/ui-tablet.js"></script>
-<script src="src/ui-executive.js"></script>
+<script src="src/ui-executive.js?v=20261218-asistencia"></script>
+<script src="src/ui-dock.js?v=20261218-dock"></script>
 <script src="src/ui-checklist.js"></script>
 <script src="src/ui-handoff.js"></script>
 <script src="src/ui-invoices.js"></script>

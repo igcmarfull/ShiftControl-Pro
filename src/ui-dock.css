@@ -1,0 +1,21 @@
+/* Dock del celular (diciembre 2026): cuatro pestañas según el rol y el botón
+   del Centro de acciones al medio. Reemplaza al botón ⊞ suelto; las reglas
+   base están en el bloque «v50-mobile-center-launcher» de index.html. */
+@media (max-width:767px){
+  :root{--v50-launcher-space:76px}
+  .v48-mobile-nav.has-dock{display:flex!important;align-items:center;gap:2px;padding:6px!important;border-radius:22px!important;background:color-mix(in srgb,var(--panel) 90%,transparent)!important;border:1px solid var(--line)!important;box-shadow:0 14px 34px -10px rgba(0,0,0,.5)!important;backdrop-filter:blur(18px) saturate(150%)!important;-webkit-backdrop-filter:blur(18px) saturate(150%)!important}
+  .v48-mobile-nav .mobile-nav-btn.dock-tab{display:grid!important;place-items:center;width:52px;height:46px;padding:0;border:0;border-radius:16px;background:transparent;color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .v48-mobile-nav .dock-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .v48-mobile-nav .dock-tab small{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .v48-mobile-nav .mobile-nav-btn.dock-tab.active{background:var(--soft-bg);color:var(--soft-fg)}
+  .v48-mobile-nav .dock-tab:active{transform:scale(.96)}
+  .v48-mobile-nav.has-dock .mobile-nav-center{width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;margin:0 4px!important;border:0!important;border-radius:15px!important;background:var(--text)!important;color:var(--panel)!important;box-shadow:none!important}
+  .v48-mobile-nav.has-dock .mobile-nav-center .mobile-nav-icon{color:var(--panel)!important}
+  body.v51-center-open .v48-mobile-nav.has-dock .mobile-nav-center{background:var(--blue)!important;color:#fff!important}
+  body.v51-center-open .v48-mobile-nav.has-dock .mobile-nav-center .mobile-nav-icon{color:#fff!important}
+}
+@media (max-width:360px){
+  .v48-mobile-nav .mobile-nav-btn.dock-tab{width:46px}
+}
+@media (prefers-reduced-motion:reduce){.v48-mobile-nav .dock-tab:active{transform:none}}
+@media print{.v48-mobile-nav{display:none!important}}

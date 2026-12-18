@@ -49,6 +49,17 @@ Correcciones puntuales sin cambiar datos, permisos ni cálculos. `src/ui-ajustes
   - Asistente de reemplazos: antes de analizar muestra «Presiona «Analizar operación» para revisar las ausencias del día.» en vez de una fecha fija de ejemplo.
 - Verificado con Playwright en escritorio (1440×900), celular (iPhone 13) y tema claro, con datos ficticios; no probado en un iPad físico.
 
+## Gráficos y dock del celular (diciembre 2026)
+
+Presentación sobre los mismos datos; no cambia datos, permisos ni cálculos guardados.
+
+- **Dock del celular** (`src/ui-dock.js`, `src/ui-dock.css`): hasta 767 px, el botón ⊞ suelto pasa a una barra flotante con cuatro pantallas y el Centro de acciones al medio. Administrador: Hoy, Turnos, Personal y Dinero. Jefas: Inicio, Hoy, Entrega y Checklist. Solo aparecen las pantallas que el rol puede abrir; `applyAppRole()` llama a `refreshMobileDock()`. El cambio de pantalla y la pestaña activa usan el manejador existente de `.mobile-nav-btn[data-mobile-view]`. Con el Centro abierto, la hoja lo cubre y se cierra con su ×, como antes.
+- **Centro ejecutivo, asistencia de 7 días** (`attendance()` en `src/ui-executive.js`): columnas con presentes, atrasos, ausencias y sin registrar, escala 0–100 % y línea de promedio. Antes el promedio contaba el día en curso como 0 % y salía más bajo; ahora hoy se marca «en curso» y no entra en el promedio.
+- **Reportes** (`renderReportCharts()` en `index.html`): en escritorio, sobre la tabla, asistencia del mes por trabajador (de menor a mayor) y turnos planificados por tipo. Asistencia = presentes y atrasos sobre presentes, atrasos y ausencias; licencias, vacaciones y permisos no cuentan. En celular (hasta 820 px) la tabla se reemplaza por una tarjeta por trabajador con su asistencia, turnos A/B/C/D, atrasos, ausencias y «Ver ficha». No se imprimen.
+- **Planificación, fila «Cobertura diaria»** (`planningCoverageRow()` en `index.html`): bajo los días, cuántas personas visibles hay en A, B y C cada día, sin contar a quien tiene una ausencia registrada. Marca en rojo con «!» el día en que un turno queda sin nadie, solo si ese turno tiene gente otros días del mes en esa vista. Respeta los filtros de área y trabajador. No se imprime.
+- **Colores** (`src/ui-graficos.css`): turnos A/B/C y estados presente/atrasado/ausente con tonos propios para claro y oscuro, revisados para que se distingan con daltonismo y contrasten con el fondo.
+- Verificado con Playwright: todas las vistas sin errores (escritorio, celular, tema claro y jefa); el dock navega a cada pestaña y abre/cierra el Centro; la fila de cobertura marca un turno vacío y la selección de celdas sigue funcionando; no se probó en un teléfono físico.
+
 ## Temas por equipo (diciembre 2026)
 
 Cinco temas a elegir; solo cambian colores. `src/ui-temas.css` se carga después de `ui-ajustes.css`.

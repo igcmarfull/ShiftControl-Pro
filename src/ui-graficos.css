@@ -1,0 +1,91 @@
+/* Gráficos (diciembre 2026): asistencia de 7 días en el Centro ejecutivo,
+   asistencia por trabajador en Reportes, tarjetas de Reportes en celular y
+   fila de cobertura en Planificación. Colores de turnos (A/B/C) y de estado
+   revisados para leerse con daltonismo, en tema claro y oscuro. */
+body:not(.light){--g-a:#5c9aea;--g-b:#e07a30;--g-c:#9076ec;--g-rest:#3a4252;--g-ok:#34c98a;--g-late:#e0a63a;--g-absent:#f26b7f;--g-none:#3a4252;--g-grid:#232a36;--g-ref:#93a0b8}
+body.light{--g-a:#2f6bc8;--g-b:#e0701b;--g-c:#7357e0;--g-rest:#dfe4ec;--g-ok:#1f9d63;--g-late:#c77d08;--g-absent:#d9455b;--g-none:#dfe4ec;--g-grid:#e8ecf2;--g-ref:#5d6b84}
+
+/* 1. Centro ejecutivo: asistencia de 7 días */
+.ex-att-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 10px;font-size:11.5px;color:var(--muted)}
+.ex-att-legend span{display:inline-flex;align-items:center;gap:6px}
+.ex-att-key{width:10px;height:10px;border-radius:3px;display:inline-block}
+.ex-att-key-ok{background:var(--g-ok)}.ex-att-key-late{background:var(--g-late)}.ex-att-key-absent{background:var(--g-absent)}
+.ex-att-key-none{background:var(--g-none);opacity:.8}
+.ex-att-chart{display:block;width:100%;height:auto;overflow:visible}
+.ex-att-grid{stroke:var(--g-grid);stroke-width:1}
+.ex-att-ref{stroke:var(--g-ref);stroke-width:1.5;stroke-dasharray:6 4}
+.ex-att-axis{font-size:11px;fill:var(--muted)}
+.ex-att-axis.today{fill:var(--text);font-weight:700}
+.ex-att-ok{fill:var(--g-ok)}.ex-att-late{fill:var(--g-late)}.ex-att-absent{fill:var(--g-absent)}
+.ex-att-none{fill:var(--g-none);fill-opacity:.55}
+.ex-att-empty{fill:var(--g-grid)}
+.ex-att-hit{fill:transparent}
+.ex-att-day:hover .ex-att-hit{fill:color-mix(in srgb,var(--text) 5%,transparent)}
+
+/* 2. Reportes: gráfico por trabajador y turnos del mes */
+#reports .report-charts{padding:18px 20px;margin-bottom:16px}
+#reports .report-charts[hidden]{display:none}
+#reports .rc-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px}
+#reports .rc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+#reports .report-charts h3{margin:0;font-size:15px}
+#reports .report-charts p{margin:3px 0 0;font-size:12px;color:var(--muted)}
+#reports .rc-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11.5px;color:var(--muted)}
+#reports .rc-legend span{display:inline-flex;align-items:center;gap:6px}
+#reports .rc-legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
+#reports .rc-ok{background:var(--g-ok)}#reports .rc-late{background:var(--g-late)}#reports .rc-absent{background:var(--g-absent)}
+#reports .rc-shift-A{background:var(--g-a)}#reports .rc-shift-B{background:var(--g-b)}#reports .rc-shift-C{background:var(--g-c)}#reports .rc-shift-D{background:var(--g-rest)}
+#reports .rc-rows{display:grid;gap:7px}
+#reports .rc-row{display:grid;grid-template-columns:150px minmax(0,1fr) 46px;align-items:center;gap:12px;font-size:12.5px}
+#reports .rc-row strong{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#reports .rc-row b{text-align:right;font-variant-numeric:tabular-nums}
+#reports .rc-track{display:flex;gap:2px;height:14px}
+#reports .rc-track i{display:block;height:100%}
+#reports .rc-track i:first-child{border-radius:4px 0 0 4px}
+#reports .rc-track i:last-child{border-radius:0 4px 4px 0}
+#reports .rc-track i:only-child{border-radius:4px}
+#reports .rc-side{display:flex;flex-direction:column}
+#reports .rc-cols{flex:none;height:170px;display:flex;gap:14px;margin-top:auto;padding:0 4px;border-bottom:1px solid var(--g-grid)}
+#reports .rc-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;position:relative;font-size:12px;padding-bottom:0}
+#reports .rc-col b{font-variant-numeric:tabular-nums}
+#reports .rc-col i{width:24px;max-height:110px;min-height:2px;border-radius:4px 4px 0 0;display:block}
+#reports .rc-col span{position:absolute;bottom:-22px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+#reports .rc-side{padding-bottom:22px}
+#reports .report-cards{display:none}
+
+/* 3. Reportes en celular: una tarjeta por trabajador en vez de la tabla */
+@media (max-width:820px){
+  #reports .report-charts{display:none!important}
+  #reports .reports-v32-table{display:none!important}
+  #reports .report-cards{display:grid;gap:10px;margin-bottom:16px}
+  #reports .report-cards>.rc-legend{margin:2px 2px 0}
+  #reports .rc-card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:14px 15px}
+  #reports .rc-card header{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  #reports .rc-avatar{width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;background:var(--panel3);font-size:12px;font-weight:700}
+  #reports .rc-card header div{flex:1;min-width:0}
+  #reports .rc-card header strong{display:block;font-size:14px}
+  #reports .rc-card header small{color:var(--muted);font-size:11.5px}
+  #reports .rc-card header b{font-size:20px;font-variant-numeric:tabular-nums}
+  #reports .rc-card .rc-track{height:10px;margin-bottom:10px}
+  #reports .rc-card ul{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+  #reports .rc-card li{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:8px;background:var(--panel2);font-size:11.5px;color:var(--muted)}
+  #reports .rc-card li b{color:var(--text);font-variant-numeric:tabular-nums}
+  #reports .rc-card li i{width:8px;height:8px;border-radius:2px;display:inline-block}
+  #reports .rc-open{margin-top:10px;width:100%;min-height:36px;border:1px solid var(--line);border-radius:11px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+}
+
+/* 4. Planificación: fila «Cobertura diaria» bajo los días */
+#planningGrid .cal-coverage{background:var(--panel2)}
+#planningGrid .cal-coverage .cal-name{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:6px 12px;font-size:11px;color:var(--muted)}
+#planningGrid .cal-coverage .cal-name strong{color:var(--text);font-size:12px}
+.cal-cov-legend{display:flex;gap:10px}
+.cal-cov-legend span{display:inline-flex;align-items:center;gap:4px}
+.cal-cov-legend i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.cov-A{background:var(--g-a)}.cov-B{background:var(--g-b)}.cov-C{background:var(--g-c)}
+#planningGrid .cal-cov-day{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:2px;min-height:40px;padding:6px 0 5px}
+#planningGrid .cal-cov-day i{display:block;width:6px;border-radius:2px 2px 0 0}
+#planningGrid .cal-cov-day.gap{background:color-mix(in srgb,var(--g-absent) 14%,transparent)}
+#planningGrid .cal-cov-day.gap::after{content:"!";position:absolute;top:2px;right:3px;font-size:9px;font-weight:800;color:var(--red)}
+#planningGrid .cal-coverage .cal-summary{display:flex;align-items:center;font-size:11px;color:var(--muted)}
+#planningGrid .cal-coverage .cal-summary.gap{color:var(--red);font-weight:600}
+
+@media print{.report-charts,.report-cards,.cal-coverage{display:none!important}}

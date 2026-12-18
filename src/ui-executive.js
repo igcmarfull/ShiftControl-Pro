@@ -89,17 +89,64 @@
     return `<section class="abx-panel"><div class="ex-h"><h4>Cobertura por turno</h4><small>Presentes / planificados</small></div><div class="ex-shifts">${cards}</div></section>`;
   }
 
+  // Asistencia de 7 días: una columna por día con presentes, atrasos, ausencias
+  // y turnos sin registrar sobre lo planificado. Hoy (o un día futuro) va como
+  // «en curso» y no entra en el promedio, para no bajarlo mientras el turno sigue.
   function attendance(state,date){
+    const today=todayIso();
     const days=Array.from({length:7},(_,i)=>addDays(date,i-6));
     const rows=days.map(day=>{
-      const {planned,present}=dayStats(state,day);
-      return {day,planned:planned.length,pct:planned.length?Math.min(1,present.length/planned.length):null};
+      const {planned,execs}=dayStats(state,day);
+      const counts={ok:0,late:0,absent:0,none:0};
+      planned.forEach(plan=>{
+        const status=execs.find(item=>item.employeeId===plan.employeeId)?.status;
+        if(status==='Presente')counts.ok++;
+        else if(status==='Atrasado')counts.late++;
+        else if(status)counts.absent++;
+        else counts.none++;
+      });
+      return {day,total:planned.length,open:day>=today,...counts};
     });
-    const valid=rows.filter(r=>r.pct!==null);
-    const avg=valid.length?Math.round(valid.reduce((s,r)=>s+r.pct,0)/valid.length*100):null;
+    const closed=rows.filter(r=>!r.open&&r.total);
+    const avg=closed.length?Math.round(closed.reduce((sum,r)=>sum+(r.ok+r.late)/r.total,0)/closed.length*100):null;
     const wd=['Do','Lu','Ma','Mi','Ju','Vi','Sa'];
-    const bars=rows.map(r=>`<div class="ex-b" title="${dm(r.day)}: ${r.pct===null?'sin turnos':Math.round(r.pct*100)+'%'}"><i style="height:${r.pct===null?3:Math.max(4,Math.round(r.pct*100))}%" class="${r.pct===null?'off':''}"></i><span>${wd[new Date(r.day+'T12:00:00').getDay()]}</span></div>`).join('');
-    return `<section class="abx-panel"><div class="ex-h"><h4>Asistencia · 7 días</h4><small>${avg===null?'Sin datos':`Promedio ${avg}%`}</small></div><div class="ex-chart">${bars}</div></section>`;
+    const W=460,H=176,L=36,T=10,B=24,plotH=H-T-B,step=(W-L)/7,barW=24;
+    const y=pct=>T+plotH-plotH*pct/100;
+    let svg='';
+    [0,50,100].forEach(v=>{svg+=`<line class="ex-att-grid" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text class="ex-att-axis" x="${L-8}" y="${y(v)+4}" text-anchor="end">${v}%</text>`});
+    const SEGMENTS=[['ok','Presente'],['late','Atrasado'],['absent','Ausente'],['none','Sin registrar']];
+    rows.forEach((r,i)=>{
+      const x=L+step*i+(step-barW)/2;
+      const label=`${dm(r.day)}${r.day===today?' (hoy, en curso)':''}: ${r.total?`${r.ok} presentes, ${r.late} atrasos, ${r.absent} ausencias y ${r.none} sin registrar de ${r.total} planificados`:'sin turnos planificados'}`;
+      let parts='';
+      if(r.total){
+        let base=T+plotH;
+        const live=SEGMENTS.filter(([key])=>r[key]>0);
+        live.forEach(([key],index)=>{
+          const h=plotH*r[key]/r.total;
+          const top=base-h;
+          const gap=index<live.length-1?2:0;
+          const height=Math.max(0,h-gap);
+          const segTop=top+gap;
+          if(index===live.length-1&&height>4){
+            parts+=`<path class="ex-att-${key}" d="M${x},${base} V${segTop+4} Q${x},${segTop} ${x+4},${segTop} H${x+barW-4} Q${x+barW},${segTop} ${x+barW},${segTop+4} V${base} Z"/>`;
+          }else if(height>0){
+            parts+=`<rect class="ex-att-${key}" x="${x}" y="${segTop}" width="${barW}" height="${height}"/>`;
+          }
+          base=top;
+        });
+      }else{
+        parts=`<rect class="ex-att-empty" x="${x}" y="${T+plotH-3}" width="${barW}" height="3"/>`;
+      }
+      const name=r.day===today?'Hoy':wd[new Date(r.day+'T12:00:00').getDay()];
+      svg+=`<g class="ex-att-day"><title>${esc(label)}</title>${parts}<rect class="ex-att-hit" x="${L+step*i}" y="${T}" width="${step}" height="${plotH}"/></g><text class="ex-att-axis${r.day===today?' today':''}" x="${x+barW/2}" y="${H-6}" text-anchor="middle">${name}</text>`;
+    });
+    if(avg!==null){
+      svg+=`<line class="ex-att-ref" x1="${L}" x2="${W}" y1="${y(avg)}" y2="${y(avg)}"/><text class="ex-att-axis" x="${W}" y="${y(avg)-6}" text-anchor="end">Promedio ${avg}%</text>`;
+    }
+    const summary=rows.map(r=>`${dm(r.day)}: ${r.total?Math.round((r.ok+r.late)/r.total*100)+'%':'sin turnos'}`).join(', ');
+    const legend=SEGMENTS.map(([key,text])=>`<span><i class="ex-att-key ex-att-key-${key}"></i>${text}</span>`).join('');
+    return `<section class="abx-panel ex-att"><div class="ex-h"><h4>Asistencia · 7 días</h4><small>${avg===null?'Sin días cerrados':`Promedio ${avg}%`}</small></div><div class="ex-att-legend">${legend}</div><svg class="ex-att-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Asistencia de los últimos 7 días. ${esc(summary)}">${svg}</svg></section>`;
   }
 
   function absences(state,date){
