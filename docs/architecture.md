@@ -202,7 +202,7 @@ nuevo. Los botones que pasan textos a `onclick` usan
 
 ### Estado principal
 
-- local: clave `shiftcontrol_pro_v2_all_replacement_candidates`;
+- local: clave `shiftcontrol_pro_v2_all_replacement_candidates` (copia general, solo del administrador) y la clave de empresa `…:company:<id>`, con `:area:<ISLA|TIENDA>` para una jefa. Una sesión de jefa no escribe la copia general (su estado es parcial) y, al iniciar, borra la que hubieran dejado versiones anteriores;
 - remoto: tabla `app_state`, escrita con control de concurrencia por `updated_at`;
 - identidad remota: valor `stateKey` de `src/config.js`;
 - contenido remoto: objeto JSON en `data`;

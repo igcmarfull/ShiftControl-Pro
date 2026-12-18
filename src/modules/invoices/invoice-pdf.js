@@ -84,6 +84,18 @@ const toInt=text=>{
   const digits=String(text||'').replace(/[^\d]/g,'');
   return digits?parseInt(digits,10):null;
 };
+// Cantidad en formato chileno: «1.000» son mil y «1.250,5» mil doscientos
+// cincuenta y medio. «1.500» también puede ser uno y medio: se elige la lectura
+// con la que precio × cantidad se acerca más al total de la línea.
+function toQty(text,price,amount){
+  const raw=String(text||'');
+  if(raw.includes(','))return Number(raw.replace(/\./g,'').replace(',','.'));
+  const plain=Number(raw);
+  if(!/^\d{1,3}(\.\d{3})+$/.test(raw))return plain;
+  const grouped=Number(raw.replace(/\./g,''));
+  if(price&&amount&&Math.abs(plain*price-amount)<Math.abs(grouped*price-amount))return plain;
+  return grouped;
+}
 function toIso(text){
   const match=/(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/.exec(text||'');
   if(match){
@@ -129,7 +141,7 @@ function parse(text){
     if(tail<3)return;
     const amount=toInt(tokens[tokens.length-1]);
     const qtyIndex=tail>=5?tokens.length-5:tokens.length-3;
-    const qty=Number(String(tokens[qtyIndex]).replace(',','.'));
+    const qty=toQty(tokens[qtyIndex],toInt(tokens[qtyIndex+1]),amount);
     // Código del proveedor: primer número largo entre el ítem y el nombre (la columna «Tipo Cod.» se salta).
     let start=1;
     if(/^[A-Za-z]{2,5}\d?$/.test(tokens[start])&&/^\d{4,}$/.test(tokens[start+1]||''))start++;

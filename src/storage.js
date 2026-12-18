@@ -289,7 +289,9 @@
 
     try {
       localStorage.setItem(getTenantLocalKey(companyId), serialized);
-      localStorage.setItem(getBaseLocalKey(), serialized);
+      // La copia general solo guarda el estado completo del administrador:
+      // la de una jefa es parcial (su área) y no debe pasar por completa.
+      if (!sessionArea()) localStorage.setItem(getBaseLocalKey(), serialized);
       localStorage.setItem(ACTIVE_COMPANY_KEY, companyId);
       localStorage.setItem(getTenantSyncKey(companyId), timestamp);
       localStorage.setItem(LOCAL_SYNC_KEY, timestamp);
@@ -672,6 +674,10 @@
       activeCompanyId = context.companyId;
       activeArea = sessionArea();
       areaRpcAvailable = true;
+      // Versiones anteriores dejaban aquí la copia parcial de la jefa.
+      if (activeArea) {
+        try { localStorage.removeItem(getBaseLocalKey()); } catch (_error) {}
+      }
       const storedBase = readJson(getTenantBaseKey(context.companyId));
       baseState = storedBase?.data || null;
       remoteUpdatedAt = storedBase?.updatedAt || null;
@@ -780,7 +786,8 @@
 
   if (typeof originalSave === 'function') {
     window.save = function () {
-      originalSave.apply(this, arguments);
+      // La jefa guarda solo en su caché de área (writeTenantState).
+      if (!sessionArea()) originalSave.apply(this, arguments);
 
       const context = window.AuthContext?.get?.() || null;
       const companyId = context?.companyId;
