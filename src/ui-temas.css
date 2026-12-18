@@ -1,0 +1,67 @@
+/* Temas por equipo (diciembre 2026).
+   El tema base sigue siendo body.light / body[data-theme]; las variantes
+   Grafito, Marino Prosercom y Claro Prosercom se activan con
+   body[data-palette] y solo cambian colores. La elección se guarda en el
+   navegador (shiftcontrol.theme), no en los datos de la empresa. */
+
+/* 1. Paletas */
+body[data-palette=grafito]:not(.light){--bg:#0f1012;--panel:#17181b;--panel2:#1d1f23;--panel3:#26282d;--line:#2b2d33;--text:#ededf0;--muted:#9b9da6;--ico-bg:#26282d;--ico-fg:#a7a9b2;--shadow:0 1px 2px rgba(0,0,0,.5)}
+body[data-palette=grafito]:not(.light) .sidebar{background:#131416!important;border-right:1px solid #24262b!important}
+body[data-palette=marino]:not(.light){--bg:#081224;--panel:#0e1b33;--panel2:#13223d;--panel3:#1a2c4d;--line:#1f3155;--text:#eef3fb;--muted:#93a3c0;--ico-bg:#1a2c4d;--ico-fg:#a9bbdb}
+body[data-palette=prosercom].light{--bg:#f2f5fa;--panel:#ffffff;--panel2:#f6f8fc;--panel3:#edf1f8;--line:#e1e7f0;--text:#0f1b33;--muted:#5d6b84;--shadow:0 1px 2px rgba(12,59,130,.06),0 10px 24px -16px rgba(12,59,130,.22)}
+
+/* 2. Menú lateral azul marino (Marino Prosercom y Claro Prosercom) */
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar{background:linear-gradient(180deg,#0c3b82 0%,#0a2f68 55%,#082554 100%)!important;border-right:0!important;color:#fff!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .brand h1{color:#fff!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar :is(.brand p,.nav-group-title,.nav-group-title *,.save-status,.save-status span:last-child){color:rgba(255,255,255,.62)!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar :is(.nav-group,.sidebar-foot){border-color:rgba(255,255,255,.12)!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .role-card{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.14)!important;box-shadow:none!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .role-card strong{color:#fff!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .role-card span{color:rgba(255,255,255,.7)!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .role-avatar{background:#fff!important;color:#0c3b82!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .nav-btn{color:rgba(255,255,255,.84)!important;background:transparent!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .nav-btn:hover{background:rgba(255,255,255,.08)!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .nav-btn .mk-ico{background:rgba(255,255,255,.10)!important;color:rgba(255,255,255,.85)!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .nav-btn.active{background:rgba(255,255,255,.16)!important;color:#fff!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .nav-btn.active .mk-ico{background:#fff!important;color:#0c3b82!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .v52-nav-badge{background:#fff!important;color:#0c3b82!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .logout-button{background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.16)!important;color:#fff!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .logout-button *{color:#fff!important}
+body:is([data-palette=marino]:not(.light),[data-palette=prosercom].light) .sidebar .theme-trigger{background:rgba(255,255,255,.10)!important;border-color:rgba(255,255,255,.18)!important;color:#fff!important}
+
+/* 3. Miniaturas de cada tema (lateral / fondo / tarjetas / acento) */
+.theme-prev-dark{--tp-side:#141922;--tp-bg:#0c0f15;--tp-card:#1a202b;--tp-acc:#5c9aea}
+.theme-prev-grafito{--tp-side:#131416;--tp-bg:#0f1012;--tp-card:#1d1f23;--tp-acc:#5c9aea}
+.theme-prev-marino{--tp-side:#0c3b82;--tp-bg:#081224;--tp-card:#13223d;--tp-acc:#5c9aea}
+.theme-prev-light{--tp-side:#ffffff;--tp-bg:#f5f6fa;--tp-card:#e6eaf2;--tp-acc:#0f4c9c}
+.theme-prev-prosercom{--tp-side:#0c3b82;--tp-bg:#f2f5fa;--tp-card:#ffffff;--tp-acc:#0f4c9c}
+
+/* 4. Selector en Configuración → Apariencia */
+body #settings .appearance-options.theme-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+body #settings .theme-options .appearance-option{padding:8px}
+body #settings .theme-options .theme-prev{display:flex;height:64px;border-radius:9px;overflow:hidden;border:1px solid var(--line);background:var(--tp-bg)}
+body #settings .theme-options .theme-prev i{all:unset;display:block;width:30%;background:var(--tp-side);border-right:1px solid rgba(127,127,127,.18)}
+body #settings .theme-options .theme-prev u{all:unset;flex:1;display:flex;flex-direction:column;gap:5px;padding:8px}
+body #settings .theme-options .theme-prev b{display:block;height:9px;border-radius:4px;background:var(--tp-card)}
+body #settings .theme-options .theme-prev b:first-child{width:60%;background:var(--tp-acc)}
+body #settings .theme-options strong{margin-top:8px;font-size:13px}
+body #settings .theme-options small{font-size:11px;line-height:1.3}
+body #settings .theme-options .appearance-option > i{top:12px;right:12px}
+
+/* 5. Botón de tema en la tarjeta del usuario y en el centro móvil */
+.role-card .theme-trigger{width:30px;height:30px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--panel3);color:var(--muted);font-size:15px;line-height:1;cursor:pointer}
+.role-card .theme-trigger:hover,.role-card .theme-trigger[aria-expanded="true"]{color:var(--text);border-color:var(--muted)}
+.v523-mobile-session .theme-trigger-mobile{width:100%;min-height:44px;margin:0 0 8px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel2);color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+
+/* 6. Menú flotante con los cinco temas */
+.theme-menu{position:fixed;z-index:4000;width:214px;padding:8px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);box-shadow:0 18px 40px -12px rgba(0,0,0,.45)}
+.theme-menu[hidden]{display:none}
+.theme-menu > strong{display:block;padding:4px 8px 8px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.theme-menu button{width:100%;display:grid;grid-template-columns:30px 1fr 16px;align-items:center;gap:10px;padding:7px 8px;border:0;border-radius:9px;background:transparent;color:var(--text);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.theme-menu button:hover,.theme-menu button:focus-visible{background:var(--panel2);outline:none}
+.theme-menu button.active{background:color-mix(in srgb,var(--blue) 12%,transparent);font-weight:700}
+.theme-menu button > i{font-style:normal;color:var(--blue);opacity:0}
+.theme-menu button.active > i{opacity:1}
+.theme-menu .theme-dot{display:flex;width:30px;height:22px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:var(--tp-bg)}
+.theme-menu .theme-dot i{all:unset;display:block;width:40%;background:var(--tp-side)}
+.theme-menu .theme-dot u{all:unset;display:block;margin:6px 4px;flex:1;height:4px;border-radius:2px;background:var(--tp-acc)}

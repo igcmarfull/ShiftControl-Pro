@@ -3,7 +3,7 @@
 ## Comportamiento activo
 
 - `src/ui-papel.css` se carga en `index.html` después de `src/v20-interface.css` y `src/modules/inventory/inventory.css`.
-- Define los mismos tokens (`--bg`, `--panel`, `--line`, `--text`, `--blue`, etc.) para claro (`body.light`) y oscuro (`body:not(.light)`). El tema sigue gestionándose con `applyTheme()` y `state.settings.theme`; no se añadió ningún ajuste nuevo.
+- Define los mismos tokens (`--bg`, `--panel`, `--line`, `--text`, `--blue`, etc.) para claro (`body.light`) y oscuro (`body:not(.light)`). El tema se gestiona con `applyTheme()`: primero la elección de este equipo (`shiftcontrol.theme`) y, si no hay, `state.settings.theme`. Las variantes de color (Grafito, Marino Prosercom, Claro Prosercom) están en `src/ui-temas.css`; ver `docs/marca-prosercom.md`, «Temas por equipo».
 - `src/ui-papel.js` (IIFE, se carga después de `src/v20-interface.js`) hace tres cosas sobre la barra lateral:
   - reemplaza los glifos de texto de cada `.nav-btn[data-view]` por íconos SVG (mapa `data-view` → ícono; las vistas sin entrada usan el ícono de documento);
   - convierte cada `.nav-group-title` en un encabezado plegable con contador de botones visibles. Hay un solo grupo abierto a la vez: al cargar, el de la pantalla activa; al abrir otro, se cierran los demás, y al cambiar de pantalla se abre su grupo. Ya no se guarda qué grupos quedaron abiertos (la clave antigua `shiftcontrol.nav.collapsed` dejó de usarse);

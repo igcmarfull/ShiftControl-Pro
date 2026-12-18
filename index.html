@@ -5862,6 +5862,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-evaluaciones.css?v=20261103-eval">
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
 <link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-ajustes">
+<link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -5936,6 +5937,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 </div>
 
 
+<div id="themeMenu" class="theme-menu" role="group" aria-label="Tema de este equipo" hidden><strong>Tema de este equipo</strong><button type="button" data-theme-option="dark" aria-pressed="false" onclick="setTheme('dark')"><span class="theme-dot theme-prev-dark" aria-hidden="true"><i></i><u></u></span><span>Oscuro</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="grafito" aria-pressed="false" onclick="setTheme('grafito')"><span class="theme-dot theme-prev-grafito" aria-hidden="true"><i></i><u></u></span><span>Grafito</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="marino" aria-pressed="false" onclick="setTheme('marino')"><span class="theme-dot theme-prev-marino" aria-hidden="true"><i></i><u></u></span><span>Marino Prosercom</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="light" aria-pressed="false" onclick="setTheme('light')"><span class="theme-dot theme-prev-light" aria-hidden="true"><i></i><u></u></span><span>Claro</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="prosercom" aria-pressed="false" onclick="setTheme('prosercom')"><span class="theme-dot theme-prev-prosercom" aria-hidden="true"><i></i><u></u></span><span>Claro Prosercom</span><i aria-hidden="true">✓</i></button></div>
+
 <button id="v19CommandFab" class="v19-command-fab" onclick="v19OpenCommandCenter()" title="Abrir centro de acciones" aria-label="Abrir centro de acciones">⌘<span id="v19CommandBadge" class="v19-badge">0</span></button>
 <div id="v19CommandBackdrop" class="v19-command-backdrop" onclick="v19CloseCommandCenter()"></div>
 <aside id="v19CommandCenter" class="v19-command-center" aria-label="Centro de acciones">
@@ -5954,6 +5957,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <span id="v523MobileUserRole">Sesión iniciada</span>
         </div>
       </div>
+      <button type="button" class="theme-trigger theme-trigger-mobile" onclick="toggleThemeMenu(this)" aria-haspopup="true" aria-expanded="false">
+        <span>Tema de este equipo</span><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg>
+      </button>
       <button type="button" class="v523-mobile-logout" onclick="v19CloseCommandCenter(); logoutShiftControl();" aria-label="Cerrar sesión">
         <span>Cerrar sesión</span><span aria-hidden="true">↪</span>
       </button>
@@ -5971,6 +5977,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
         <strong id="roleName">Usuario</strong>
         <span id="roleTitle">Administrador</span>
       </div>
+      <button type="button" class="theme-trigger" onclick="toggleThemeMenu(this)" aria-haspopup="true" aria-expanded="false" aria-label="Cambiar tema" title="Tema de este equipo"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.75a6.25 6.25 0 0 1 0 12.5z" fill="currentColor"/></svg></button>
     </div>
     
 <nav class="nav">
@@ -7667,19 +7674,34 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
             </div>
             <div class="appearance-card-icon" aria-hidden="true">◐</div>
           </div>
-          <div class="appearance-options" role="group" aria-label="Tema de la aplicación">
-            <button type="button" id="themeOptionLight" class="appearance-option" onclick="setTheme('light')">
-              <span class="appearance-option-icon cf-prev light" aria-hidden="true"><b></b><b></b></span>
-              <span><strong>Claro</strong><small>Mayor luminosidad</small></span>
+          <div class="appearance-options theme-options" role="group" aria-label="Tema de la aplicación">
+            <button type="button" class="appearance-option" data-theme-option="dark" aria-pressed="false" onclick="setTheme('dark')">
+              <span class="theme-prev theme-prev-dark" aria-hidden="true"><i></i><u><b></b><b></b><b></b></u></span>
+              <span><strong>Oscuro</strong><small>Azul noche</small></span>
               <i>✓</i>
             </button>
-            <button type="button" id="themeOptionDark" class="appearance-option" onclick="setTheme('dark')">
-              <span class="appearance-option-icon cf-prev dark" aria-hidden="true"><b></b><b></b></span>
-              <span><strong>Oscuro</strong><small>Menor brillo y contraste nocturno</small></span>
+            <button type="button" class="appearance-option" data-theme-option="grafito" aria-pressed="false" onclick="setTheme('grafito')">
+              <span class="theme-prev theme-prev-grafito" aria-hidden="true"><i></i><u><b></b><b></b><b></b></u></span>
+              <span><strong>Grafito</strong><small>Gris neutro, sobrio</small></span>
+              <i>✓</i>
+            </button>
+            <button type="button" class="appearance-option" data-theme-option="marino" aria-pressed="false" onclick="setTheme('marino')">
+              <span class="theme-prev theme-prev-marino" aria-hidden="true"><i></i><u><b></b><b></b><b></b></u></span>
+              <span><strong>Marino Prosercom</strong><small>Menú azul marino</small></span>
+              <i>✓</i>
+            </button>
+            <button type="button" class="appearance-option" data-theme-option="light" aria-pressed="false" onclick="setTheme('light')">
+              <span class="theme-prev theme-prev-light" aria-hidden="true"><i></i><u><b></b><b></b><b></b></u></span>
+              <span><strong>Claro</strong><small>Blanco luminoso</small></span>
+              <i>✓</i>
+            </button>
+            <button type="button" class="appearance-option" data-theme-option="prosercom" aria-pressed="false" onclick="setTheme('prosercom')">
+              <span class="theme-prev theme-prev-prosercom" aria-hidden="true"><i></i><u><b></b><b></b><b></b></u></span>
+              <span><strong>Claro Prosercom</strong><small>Claro con menú marino</small></span>
               <i>✓</i>
             </button>
           </div>
-          <p class="cf-note">El cambio se aplica al instante y solo afecta a este dispositivo.</p>
+          <p class="cf-note">El cambio se aplica al instante y solo afecta a este dispositivo. Cada persona puede elegir el suyo.</p>
         </div>
 
         <div class="card">
@@ -9401,23 +9423,77 @@ function loadTodayBaseSchedule(){
 }
 
 
-function applyTheme(){
-  const light=state.settings.theme==='light';
-  document.body.classList.toggle('light',light);
-  document.body.dataset.theme=light?'light':'dark';
-  document.getElementById('themeOptionLight')?.classList.toggle('active',light);
-  document.getElementById('themeOptionDark')?.classList.toggle('active',!light);
+// El tema es una preferencia de cada equipo: se guarda solo en este navegador
+// y no se sincroniza. Sin elección local se usa el tema de la empresa.
+const THEME_DEVICE_KEY='shiftcontrol.theme';
+const THEME_OPTIONS={
+  dark:{mode:'dark',palette:'',label:'Oscuro'},
+  grafito:{mode:'dark',palette:'grafito',label:'Grafito'},
+  marino:{mode:'dark',palette:'marino',label:'Marino Prosercom'},
+  light:{mode:'light',palette:'',label:'Claro'},
+  prosercom:{mode:'light',palette:'prosercom',label:'Claro Prosercom'}
+};
+function currentThemeId(){
+  let id='';
+  try{id=localStorage.getItem(THEME_DEVICE_KEY)||''}catch(_error){}
+  if(Object.prototype.hasOwnProperty.call(THEME_OPTIONS,id))return id;
+  let companyTheme='';
+  try{companyTheme=state?.settings?.theme||''}catch(_error){}
+  return companyTheme==='light'?'light':'dark';
 }
-function setTheme(theme){
-  if(!requireAppPermission('settings.manage'))return;
-  if(theme!=='light'&&theme!=='dark')return;
-  SettingsModule.set('theme',theme,{save:false});
-  save();applyTheme();
-  toast(theme==='light'?'Tema claro activado':'Tema oscuro activado');
+function applyTheme(){
+  const id=currentThemeId();
+  const theme=THEME_OPTIONS[id];
+  document.body.classList.toggle('light',theme.mode==='light');
+  document.body.dataset.theme=theme.mode;
+  if(theme.palette)document.body.dataset.palette=theme.palette;
+  else delete document.body.dataset.palette;
+  document.querySelectorAll('[data-theme-option]').forEach(button=>{
+    const active=button.dataset.themeOption===id;
+    button.classList.toggle('active',active);
+    button.setAttribute('aria-pressed',active?'true':'false');
+  });
+}
+function setTheme(id){
+  if(!Object.prototype.hasOwnProperty.call(THEME_OPTIONS,id))return;
+  try{localStorage.setItem(THEME_DEVICE_KEY,id)}catch(_error){}
+  applyTheme();
+  closeThemeMenu();
+  toast(`Tema ${THEME_OPTIONS[id].label} activado`);
 }
 function toggleTheme(){
-  setTheme(state.settings.theme==='light'?'dark':'light');
+  setTheme(document.body.classList.contains('light')?'dark':'light');
 }
+function closeThemeMenu(){
+  const menu=document.getElementById('themeMenu');
+  if(!menu||menu.hidden)return;
+  menu.hidden=true;
+  document.querySelectorAll('.theme-trigger[aria-expanded="true"]').forEach(button=>button.setAttribute('aria-expanded','false'));
+}
+function toggleThemeMenu(trigger){
+  const menu=document.getElementById('themeMenu');
+  if(!menu)return;
+  if(!menu.hidden&&menu.dataset.owner===trigger.className){closeThemeMenu();return}
+  closeThemeMenu();
+  applyTheme();
+  menu.dataset.owner=trigger.className;
+  menu.hidden=false;
+  const box=trigger.getBoundingClientRect();
+  const width=menu.offsetWidth,height=menu.offsetHeight;
+  const left=Math.max(8,Math.min(box.left,window.innerWidth-width-8));
+  const below=box.bottom+6;
+  const top=below+height>window.innerHeight-8?Math.max(8,box.top-height-6):below;
+  menu.style.left=`${left}px`;
+  menu.style.top=`${top}px`;
+  trigger.setAttribute('aria-expanded','true');
+  menu.querySelector('button.active,button')?.focus();
+}
+document.addEventListener('click',event=>{
+  if(event.target.closest?.('#themeMenu,.theme-trigger'))return;
+  closeThemeMenu();
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')closeThemeMenu()});
+window.addEventListener('resize',closeThemeMenu);
 function renderTodayIntelligence(date,rows,execs){
   const coverage=document.getElementById('todayCoverage');
   const problems=document.getElementById('todayProblems');
@@ -16884,6 +16960,7 @@ const LOGOUT_KEEP_KEYS=[
   /_migrated$/,
   /_legacy_company$/,
   /^shiftcontrol\.nav\./,
+  /^shiftcontrol\.theme$/,
   /^shiftcontrol\.(salesAnalysis|rolPlanning)\.prefs$/,
   /^shiftcontrol_v17_(tasks|reviewed|audit)$/,
   /^shiftcontrol_activity_v12$/,

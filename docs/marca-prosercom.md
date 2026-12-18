@@ -44,3 +44,13 @@ Correcciones puntuales sin cambiar datos, permisos ni cálculos. `src/ui-ajustes
   - Cifras en cero ($0, 0, —) se muestran atenuadas para que resalten las que tienen valor (clase `.mk-zero`).
   - Centro de pagos en celular: filtros completos en dos columnas y el total pendiente en una línea, sin montarse sobre el aviso.
 - Verificado con Playwright en escritorio (1440×900), celular (iPhone 13) y tema claro, con datos ficticios; no probado en un iPad físico.
+
+## Temas por equipo (diciembre 2026)
+
+Cinco temas a elegir; solo cambian colores. `src/ui-temas.css` se carga después de `ui-ajustes.css`.
+
+- **Temas:** Oscuro (el de siempre), Grafito (gris neutro), Marino Prosercom (oscuro con menú lateral azul marino `#0c3b82`), Claro (el de siempre) y Claro Prosercom (claro con menú lateral azul marino). Las variantes usan `body[data-palette=grafito|marino|prosercom]` sobre el modo base (`body.light` / `body[data-theme]`), que no cambia.
+- **Por equipo:** la elección se guarda en el navegador (`localStorage`, clave `shiftcontrol.theme`) y no en los datos de la empresa, así que no se sincroniza ni cambia el tema de otras personas. Se conserva al cerrar sesión (`LOGOUT_KEEP_KEYS`). Sin elección guardada se usa `state.settings.theme` (claro u oscuro), como antes.
+- **Dónde se elige:** Configuración → Apariencia (cinco tarjetas con miniatura) y, para cualquier rol incluidas las jefas, el botón ◐ de la tarjeta del usuario en el menú lateral; en celular, «Tema de este equipo» en el centro de acciones. Ya no pide el permiso de administrar configuración.
+- **Código:** `THEME_OPTIONS`, `currentThemeId()`, `applyTheme()`, `setTheme(id)` y el menú flotante `#themeMenu` (`toggleThemeMenu`, `closeThemeMenu`) en `index.html`.
+- Verificado con Playwright: los cinco temas en escritorio, tablet (1024 y 820 px) y celular, como administrador y como jefa; todas las vistas sin errores en Grafito, Marino Prosercom y Claro Prosercom; recargar conserva el tema y el estado remoto no cambia.
