@@ -16849,13 +16849,57 @@ async function loginShiftControl(event){
 
   return false;
 }
+// Al cerrar sesión se borran de este equipo los datos de la empresa que ya
+// están en el servidor: el estado con sus copias por empresa y área, y las
+// copias locales de los módulos (finanzas, incidencias, documentos...). Así
+// quien use después el equipo no puede leerlos. Se conservan la sesión (la
+// maneja auth.js), las marcas de migración, las preferencias del menú y de
+// configuración, y lo que solo existe en este equipo: pendientes agregados a
+// mano, avisos de asistencia y actividad local.
+const LOGOUT_KEEP_KEYS=[
+  /^shiftcontrol_auth_/,
+  /_migrated$/,
+  /_legacy_company$/,
+  /^shiftcontrol\.nav\./,
+  /^shiftcontrol\.(salesAnalysis|rolPlanning)\.prefs$/,
+  /^shiftcontrol_v17_(tasks|reviewed|audit)$/,
+  /^shiftcontrol_activity_v12$/,
+  /^shiftcontrol_attendant_notices_/
+];
+const LOGOUT_MESSAGE_KEY='shiftcontrol_logout_message';
+function clearLocalCompanyData(){
+  const keys=[];
+  for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i);
+    if(key&&key.startsWith('shiftcontrol')&&!LOGOUT_KEEP_KEYS.some(rule=>rule.test(key)))keys.push(key);
+  }
+  keys.forEach(key=>{try{localStorage.removeItem(key)}catch(_error){}});
+}
+function hasUnsyncedChanges(){
+  const storage=window.ShiftControlStorage;
+  const companyId=storage?.getActiveCompanyId?.();
+  if(!companyId||typeof storage.getTenantLocalKey!=='function')return false;
+  return localStorage.getItem(`${storage.getTenantLocalKey(companyId)}:pending`)==='true';
+}
 async function logoutShiftControl(){
+  // Primero se intenta subir lo pendiente; si no se puede (sin conexión), se
+  // pregunta antes de borrarlo.
+  if(hasUnsyncedChanges()){
+    try{
+      await Promise.race([
+        window.ShiftControlStorage.pushState(),
+        new Promise(resolve=>setTimeout(resolve,8000))
+      ]);
+    }catch(_error){}
+    if(hasUnsyncedChanges()&&!confirm('Hay cambios que todavía no se suben al servidor (puede faltar conexión). Si cierras sesión ahora, se borrarán de este equipo.\n\n¿Cerrar sesión igual?'))return;
+  }
   try{
     await window.ShiftControlAuth?.signOut();
   }catch(_error){}
-  const password=document.getElementById('loginPassword');
-  if(password)password.value='';
-  showLoginScreen('Sesión cerrada correctamente.');
+  clearLocalCompanyData();
+  // Se recarga para descartar también lo que quedó en memoria y en pantalla.
+  try{sessionStorage.setItem(LOGOUT_MESSAGE_KEY,'Sesión cerrada correctamente.')}catch(_error){}
+  location.reload();
 }
 async function acceptShiftControlInvitation(event){
   event?.preventDefault();
@@ -16961,7 +17005,14 @@ async function initializeShiftControlAuth(){
       await window.ShiftControlStorage?.bootstrap();
       applyAuthenticatedIdentity(user);
     }
-    else showLoginScreen();
+    else{
+      let message='';
+      try{
+        message=sessionStorage.getItem(LOGOUT_MESSAGE_KEY)||'';
+        sessionStorage.removeItem(LOGOUT_MESSAGE_KEY);
+      }catch(_error){}
+      showLoginScreen(message);
+    }
   }catch(error){
     const message=String(error?.code||'').startsWith('AUTH_')
       ?error.message

@@ -243,6 +243,26 @@ El monolito mantiene además claves separadas para:
 - depósitos;
 - tareas, auditoría auxiliar y notificaciones revisadas.
 
+### Cierre de sesión
+
+`logoutShiftControl()` (`index.html`) borra de este equipo las claves que
+empiezan con `shiftcontrol` y guardan datos de la empresa que ya están en el
+servidor: el estado principal con sus copias por empresa y área (`:base`,
+`:pending`), las copias locales de finanzas, depósitos, incidencias,
+checklists, entregas y evaluaciones, la última sincronización y los campos
+recordados de Documentos. Después recarga la página para descartar el estado en
+memoria y la pantalla ya dibujada, y muestra «Sesión cerrada correctamente.».
+
+Conserva (`LOGOUT_KEEP_KEYS`): las claves de sesión de `auth.js`, las marcas de
+migración (`*_migrated`, `*_legacy_company`), las preferencias del menú y de
+Análisis de ventas y Planificación rol, y lo que solo existe en este equipo
+(pendientes agregados a mano, auditoría auxiliar, notificaciones revisadas,
+actividad V12 y avisos de asistencia).
+
+Si quedan cambios sin subir (`:pending`), primero intenta subirlos (hasta 8 s).
+Si no puede, pregunta antes de cerrar: al cancelar, la sesión y los cambios
+siguen en el equipo.
+
 Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincronizado por esa capa, salvo los datos que también estén copiados expresamente al estado principal.
 
 ## Renderizado y navegación
