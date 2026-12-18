@@ -230,10 +230,37 @@ El valor publicable de Supabase está en código cliente. Debe tratarse según e
 - `supabase/tests/`: scripts SQL manuales para la fase 2 (`fase2_local.sql` sobre
   una base local desechable y `fase2_produccion.sql` de solo verificación, que
   deshace todo lo que escribe). No son una suite automatizada ni se ejecutan en CI.
-- `supabase/rollback/`: reversión manual de la fase 2. No es una migración y no
-  debe colocarse en `supabase/migrations/`.
+- `supabase/rollback/`: reversiones manuales (fase 2 y migraciones
+  posteriores). No son migraciones y no deben colocarse en `supabase/migrations/`.
 
 El procedimiento completo de la fase 2 está en `docs/fase2-aislamiento-app-state.md`.
+
+### Textos seguros en el servidor (`20261218120000_app_state_safe_text.sql`)
+
+**Estado: escrita y probada en una base local; pendiente de aplicar en
+producción** (excepción a la regla de arriba hasta que se aplique).
+
+- Un trigger antes de insertar o actualizar `app_state.data` aplica la misma
+  regla que `sanitizeState` del cliente (`< > " '` y el `&` de una entidad
+  pasan a `‹ › ” ’ ＆`; las claves no se tocan). Cubre la escritura directa del
+  administrador y `save_area_app_state`: nadie deja código guardado aunque llame
+  a la API sin la app.
+- Limpia una vez lo ya guardado (solo sube `updated_at` de las filas que
+  cambian) y antes lo respalda en
+  `shiftcontrol_backup.app_state_before_safe_text`. La limpieza corrige además
+  que la jefa, al enviar textos ya limpios, hacía volver a «pendiente de
+  aprobación» una factura rechazada o pendiente de su área con `'`, `"`, `<`
+  o `>` en algún texto.
+- Pruebas: `supabase/tests/texto_seguro_local.sql` (7 comprobaciones). Con la
+  migración aplicada pasan también las demás pruebas `*_local.sql`. La regla
+  coincide con la del cliente en 3000 textos al azar; en un estado de 53 kB
+  (40 trabajadores, 8000 turnos) el trigger agrega unos 8 ms por guardado.
+- Reversión: `supabase/rollback/20261218120000_app_state_safe_text.rollback.sql`
+  (quita trigger y funciones; los textos limpios quedan así).
+- Para aplicarla: ejecutar el archivo completo en el editor SQL de Supabase (es
+  una sola transacción). Comprobar después:
+  `select count(*) from pg_trigger where tgname = 'app_state_safe_text';` (debe
+  dar 1).
 
 ### Almacenes paralelos observados
 
