@@ -8046,7 +8046,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 
 const KEYS={data:'shiftcontrol_pro_v2_all_replacement_candidates'};
 const today=new Date();
-const isoToday=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+// let: refreshIsoToday() lo avanza si la app queda abierta pasada la medianoche.
+let isoToday=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
 // Fecha local (YYYY-MM-DD) de una marca de tiempo. toISOString() da la fecha UTC,
 // que en Chile pasa al día siguiente desde las 20:00 o 21:00.
 function localIsoDate(value){
@@ -8103,6 +8104,28 @@ function setAppPeriod(date,{render=true,toastMessage=''}={}){
   if(render&&typeof renderAll==='function')renderAll();
   if(toastMessage&&typeof toast==='function')toast(toastMessage);
 }
+
+// Si la app queda abierta pasada la medianoche, «hoy» avanza al nuevo día.
+// Si se estaba mirando el día que terminó, la app pasa al nuevo; si se había
+// elegido otra fecha, se respeta y solo se vuelve a dibujar. Mientras hay un
+// formulario abierto o un campo en uso se espera, para no interrumpir.
+let pendingDayChange=null;
+function refreshIsoToday(){
+  const current=localIsoDate(new Date());
+  if(current!==isoToday){
+    pendingDayChange=pendingDayChange||isoToday;
+    isoToday=current;
+  }
+  if(!pendingDayChange)return;
+  const active=document.activeElement;
+  if(document.querySelector('.modal.open')||active?.matches?.('input, select, textarea, [contenteditable="true"]'))return;
+  const previous=pendingDayChange;
+  pendingDayChange=null;
+  if(appPeriod.date===previous)setAppPeriod(isoToday);
+  else if(typeof renderAll==='function')renderAll();
+}
+setInterval(refreshIsoToday,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshIsoToday()});
 
 function setAppMonth(year,month,{render=true}={}){
   const currentDay=Math.min(

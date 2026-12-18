@@ -144,6 +144,7 @@ mínimo de empleados que no reemplaza el módulo ya cargado y se carga
 Hay más de un listener de inicialización:
 
 - el bloque principal conecta `state` a `ShiftControlState`, llama a `renderAll()`, restaura el período activo solo si se eligió el mismo día (si no, parte en hoy) y abre la vista diaria;
+- `isoToday` es `let`: `refreshIsoToday()` (cada minuto y al volver a la pestaña) lo avanza si la app queda abierta pasada la medianoche; si se miraba el día que terminó pasa al nuevo, si se había elegido otra fecha la respeta, y espera mientras haya un formulario abierto o un campo en uso;
 - otro listener llama a `initApp()`;
 - `initApp()` vuelve a invocar `ShiftControlStorage.bootstrap()`, sincroniza la referencia legacy y marca `AppState.initialized`.
 
