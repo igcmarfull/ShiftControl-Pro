@@ -1,0 +1,48 @@
+# Pruebas automáticas en cada push y pull request.
+# - cliente: sintaxis de src/, pruebas *.test.js y referencias de index.html.
+# - base: todas las migraciones sobre PostgreSQL 16 vacío y supabase/tests/*_local.sql.
+# No despliega nada ni toca Supabase de producción.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cliente:
+    name: Cliente
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node herramientas/verificar-app.js
+
+  base:
+    name: Base de datos
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: pruebas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: pruebas
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash herramientas/verificar-supabase.sh

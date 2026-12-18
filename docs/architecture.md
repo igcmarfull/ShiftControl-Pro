@@ -227,9 +227,10 @@ El valor publicable de Supabase está en código cliente. Debe tratarse según e
   la crea ninguna migración: existía antes y las migraciones solo la modifican,
   así que la base no se puede reconstruir desde cero solo con este directorio.
 - `supabase/functions/assign-chief/`: Edge Function desplegada.
-- `supabase/tests/`: scripts SQL manuales para la fase 2 (`fase2_local.sql` sobre
-  una base local desechable y `fase2_produccion.sql` de solo verificación, que
-  deshace todo lo que escribe). No son una suite automatizada ni se ejecutan en CI.
+- `supabase/tests/`: scripts SQL. Los `*_local.sql` (base desechable con datos
+  ficticios) se ejecutan en CI con `herramientas/verificar-supabase.sh`, sobre
+  la capa mínima `compat_supabase_local.sql`. `fase2_produccion.sql` es de solo
+  verificación en producción y se ejecuta a mano.
 - `supabase/rollback/`: reversiones manuales (fase 2 y migraciones
   posteriores). No son migraciones y no deben colocarse en `supabase/migrations/`.
 

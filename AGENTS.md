@@ -12,7 +12,7 @@ Estas reglas aplican a todo el repositorio.
 ## Arquitectura que se debe preservar
 
 - La aplicación se ejecuta directamente en el navegador desde `index.html`.
-- No hay proceso de build, gestor de paquetes, framework, linter ni suite de pruebas configurados.
+- No hay proceso de build, gestor de paquetes, framework ni linter. Las pruebas automáticas se describen en «Verificación mínima».
 - `index.html` continúa siendo el núcleo histórico.
 - El estado principal nace como `state`, se expone mediante `window.state` y se conecta a `window.ShiftControlState`.
 - `save()` persiste el estado principal y `src/storage.js` añade la sincronización con Supabase.
@@ -62,7 +62,12 @@ Según el alcance del cambio:
 - revisar `git diff --check`, `git diff --name-only` y `git status --short`;
 - dejar constancia de cualquier validación que no pueda ejecutarse.
 
-Actualmente no existe una suite automatizada en el repositorio; no afirmar que “las pruebas pasan” si solo se realizó una comprobación manual o sintáctica.
+Pruebas automáticas (`.github/workflows/pruebas.yml`, en cada push y pull request):
+
+- `node herramientas/verificar-app.js`: sintaxis de todo `src/`, pruebas `*.test.js` y referencias locales de `index.html`;
+- `herramientas/verificar-supabase.sh`: todas las migraciones sobre un PostgreSQL 16 vacío y las pruebas `supabase/tests/*_local.sql`.
+
+Cubren la lógica con pruebas y la base de datos, no las pantallas: un cambio de interfaz sigue necesitando revisión en el navegador. No afirmar que “las pruebas pasan” si solo se realizó una comprobación manual o sintáctica.
 
 ## Git y alcance
 
