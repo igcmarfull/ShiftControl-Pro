@@ -88,3 +88,16 @@ Reglas en `src/ui-pulido.css` (se carga al final) y cierre de menús en `src/ui-
 - **Esqueletos de carga**: `window.uiSkeleton(texto, {tabs, chart, rows})` en `src/ui-pulido.js` (se carga antes de los módulos) devuelve la forma de la página con brillo suave. Lo usan Ventas, Máquinas de café, Comisiones, Control de efectivo y Proveedores; Inventarios ya tenía el suyo. Sin el helper, cada módulo vuelve a su «Cargando…».
 - **Acceso**: formulario en tarjeta con «ShiftControl Pro», ojo para ver la contraseña, «¿Olvidaste tu contraseña?» (ver `docs/architecture.md`) y, en el celular, banda azul con el logo.
 - **App instalable**: `manifest.webmanifest` en la raíz, íconos en `src/assets/app/` (192, 512, 512 enmascarable y 180 para iPhone) y metadatos en el `<head>`. Sin service worker: no guarda datos sin conexión, solo se instala y abre a pantalla completa. `applyTheme` copia el fondo del tema a `<meta name="theme-color">`.
+
+### Paneles «relieve suave» (diciembre 2026)
+
+- Sección 10 de `src/ui-pulido.css`: todos los paneles de las vistas (`.abx-panel`, `.dashboard-panel`, `.ops-panel`, `.card`, `.chief-home-*`, `.fv-card`, `.ic-cp`, tablas, etc.) llevan un brillo sutil arriba, borde superior más claro, esquinas de 18 px y una línea fina bajo el título del panel. Los títulos de panel pasan a 15 px.
+- Las cajas vacías (`.ops-empty`, `.task-empty`, `.ic-empty`, notas) ya no usan borde punteado: son cajas suaves.
+- Quedan fuera los paneles con fondo propio: la alerta roja de Cierre del día (`.cd-block`), las tarjetas KPI y la tabla de Facturas, la lista de Evaluaciones y los indicadores de Planificación. Si un panel nuevo trae su propio fondo de color, agrégalo como excepción ahí.
+
+### Impresión de reportes
+
+- La regla general `table{min-width:900px}` hacía la tabla más ancha que la hoja A4 y cortaba «Ausente» y «Total turnos»; en impresión `#printPortal .print-report-table` usa `min-width:0`.
+- El número de página va en el margen de la hoja (`@page @bottom-right`), porque `counter(pages)` dentro del contenido daba «Página 0 de 0». Chrome y Edge lo muestran; Safari no dibuja ese margen y la hoja sale sin número.
+- El degradado inferior del celular (`body::after`) no se imprime.
+- «Generar liquidación mensual» lleva su hoja (`#payrollPrintSheet`) a `#printPortal`; antes imprimía el reporte operativo en su lugar.

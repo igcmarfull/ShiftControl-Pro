@@ -5053,6 +5053,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
   #printPortal .report-print-sheet{display:none!important;position:static!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important;box-sizing:border-box!important}
   body.print-operational #printPortal #operationalPrintSheet{display:block!important}
   body.print-accounting #printPortal #accountingPrintSheet{display:block!important}
+  body.print-payroll #printPortal #payrollPrintSheet{display:block!important}
   #printPortal,#printPortal *{visibility:visible!important}
   #printPortal .print-doc-header{margin-bottom:10px!important;padding-bottom:8px!important}
   #printPortal .print-title-block{margin-bottom:9px!important}
@@ -5074,6 +5075,13 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
   #printPortal .print-observations{margin-top:8px!important}
   #printPortal .print-line{height:11px!important}
   #printPortal .print-bottom{margin-top:12px!important}
+  /* La regla global table{min-width:900px} hacía la tabla más ancha que la hoja A4 y cortaba las últimas columnas */
+  #printPortal .print-report-table{min-width:0!important}
+  /* El degradado inferior del celular (body::after) no debe salir en la hoja */
+  body::after{display:none!important}
+  /* counter(pages) solo funciona en el margen de la página: dentro del contenido salía "Página 0 de 0" */
+  .print-page-number{display:none!important}
+  @page{@bottom-right{content:"Página " counter(page) " de " counter(pages);font-family:Arial,Helvetica,sans-serif;font-size:7.5px;color:#667085}}
 }
 </style>
 <script id="v36-print-isolation-script">
@@ -5086,7 +5094,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
       portal.setAttribute('aria-hidden','true');
       document.body.appendChild(portal);
     }
-    ['operationalPrintSheet','accountingPrintSheet'].forEach(id=>{
+    ['operationalPrintSheet','accountingPrintSheet','payrollPrintSheet'].forEach(id=>{
       const sheet=document.getElementById(id);
       if(sheet && sheet.parentElement!==portal) portal.appendChild(sheet);
     });
@@ -5099,6 +5107,8 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
   }
   function preparePrint(){
     ensurePrintPortal();
+    // La liquidación de remuneraciones ya dejó su propia clase: no reemplazarla por el reporte operativo
+    if(document.body.classList.contains('print-payroll'))return;
     const tab=resolvePrintTab();
     document.body.classList.toggle('print-accounting',tab==='accounting');
     document.body.classList.toggle('print-operational',tab==='operational');
@@ -5872,7 +5882,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261218-pulido">
-<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-pulido2">
+<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-paneles">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -11938,6 +11948,7 @@ function generatePayrollLiquidation(){
   window.print();
 }
 window.addEventListener('beforeprint',()=>{
+  if(document.body.classList.contains('print-payroll'))return;
   document.body.classList.toggle('print-operational',activeReportTab==='operational');
   document.body.classList.toggle('print-accounting',activeReportTab==='accounting');
   renderProfessionalPrintReports();

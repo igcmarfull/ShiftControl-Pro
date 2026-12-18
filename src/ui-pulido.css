@@ -154,3 +154,30 @@ body #employees .employees-desktop-table .row-actions .icon-btn.row-icon-danger:
   .login-screen .login-card-head{justify-content:flex-start;text-align:left}
   .login-screen .login-card h2{font-size:26px}
 }
+
+/* 10. Paneles «relieve suave» en toda la app: brillo sutil arriba, borde superior
+   más claro, línea fina bajo el título y cajas vacías sin borde punteado.
+   Quedan fuera los paneles que tienen fondo propio (alerta roja del cierre,
+   KPI y tabla de Facturas, lista de Evaluaciones e indicadores de Planificación). */
+.view :is(.abx-panel,.abx-kpi,.dashboard-panel,.ops-panel:not(.evaluation-list-panel),.chief-home-panel,.chief-home-card,.chief-home-work,.chief-home-secondary,.chief-home-shift-panel,.fv-card,.card:not(.invoices-kpi-card),.ic-cp,.ex-hero,.od-hero,.ev-hero,.su-card,.dc-card,.rolp-card,.fu-card,.fu-k,.ab-k,.inv-box,.table-wrap:not(.invoices-table-card .table-wrap),.calendar-shell,.today-desktop-shift-card,.od-cc){
+  background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,0) 150px),var(--panel)!important;
+  border:1px solid rgba(255,255,255,.065)!important;border-top-color:rgba(255,255,255,.1)!important;
+  box-shadow:0 1px 2px rgba(0,0,0,.35),0 22px 44px -28px rgba(0,0,0,.95)!important;border-radius:18px!important}
+.view :is(.ex-h,.dashboard-panel-head,.ops-panel-head,.chief-home-panel-head,.fv-card>header,.card-head,.ic-ch){
+  padding-bottom:13px!important;margin-bottom:15px!important;border-bottom:1px solid rgba(255,255,255,.06)!important}
+.view :is(.ex-h,.dashboard-panel-head,.ops-panel-head,.chief-home-panel-head,.fv-card>header,.card-head,.ic-ch) :is(h3,h4){
+  font-size:15px!important;font-weight:700!important;letter-spacing:-.01em}
+.view :is(.ops-empty,.task-empty,.ic-empty,.od-quiet,.cf-note,.dc-note,.sv-note){
+  border:1px solid rgba(255,255,255,.05)!important;background:rgba(255,255,255,.022)!important;border-radius:14px!important;color:var(--muted)!important}
+.view :is(.ex-sh,.ev-st,.chief-home-secondary-card,.ops-incident,.ops-history-row,.ops-check-item:not(.done)){
+  border-color:rgba(255,255,255,.06)!important;background:rgba(255,255,255,.025)!important}
+body.light .view :is(.abx-panel,.abx-kpi,.dashboard-panel,.ops-panel:not(.evaluation-list-panel),.chief-home-panel,.chief-home-card,.chief-home-work,.chief-home-secondary,.chief-home-shift-panel,.fv-card,.card:not(.invoices-kpi-card),.ic-cp,.ex-hero,.od-hero,.ev-hero,.su-card,.dc-card,.rolp-card,.fu-card,.fu-k,.ab-k,.inv-box,.table-wrap:not(.invoices-table-card .table-wrap),.calendar-shell,.today-desktop-shift-card,.od-cc){
+  background:linear-gradient(180deg,rgba(15,27,51,.012),rgba(15,27,51,0) 150px),var(--panel)!important;
+  border-color:rgba(15,27,51,.08)!important;border-top-color:rgba(15,27,51,.06)!important;
+  box-shadow:0 1px 2px rgba(15,27,51,.05),0 16px 32px -24px rgba(15,27,51,.25)!important}
+body.light .view :is(.ex-h,.dashboard-panel-head,.ops-panel-head,.chief-home-panel-head,.fv-card>header,.card-head,.ic-ch){border-bottom-color:rgba(15,27,51,.07)!important}
+body.light .view :is(.ops-empty,.task-empty,.ic-empty,.od-quiet,.cf-note,.dc-note,.sv-note),
+body.light .view :is(.ex-sh,.ev-st,.chief-home-secondary-card,.ops-incident,.ops-history-row,.ops-check-item:not(.done)){
+  border-color:rgba(15,27,51,.07)!important;background:rgba(15,27,51,.025)!important}
+.view .chief-home-secondary-card:hover{background:rgba(255,255,255,.06)!important}
+body.light .view .chief-home-secondary-card:hover{background:rgba(15,27,51,.05)!important}
