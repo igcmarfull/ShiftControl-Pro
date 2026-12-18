@@ -26,7 +26,6 @@
 .login-brand-panel .s2{width:170px;height:360px;left:52%;top:22%;background:linear-gradient(180deg,#9aa9bd,#c5cedb);opacity:.9}
 .login-brand-panel .s3{width:150px;height:320px;left:72%;top:40%;background:linear-gradient(180deg,#45b957,#2f9e44)}
 .login-card>.login-shape{display:none}
-.login-mobile-brand{display:none}
 
 .login-card{position:relative;justify-content:center;padding:56px 64px;color:#141b2d;background:#fff}
 .login-card-head{margin-bottom:26px}
@@ -54,9 +53,6 @@
   .login-card .s1{width:90px;height:240px;right:-40px;top:-120px;background:linear-gradient(180deg,#1d6fd6,#0a2a63)}
   .login-card .s2{width:70px;height:190px;right:-100px;top:-100px;background:linear-gradient(180deg,#9aa9bd,#c5cedb)}
   .login-card .s3{width:54px;height:140px;right:-130px;top:-70px;background:linear-gradient(180deg,#45b957,#2f9e44)}
-  .login-mobile-brand{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;margin-bottom:26px}
-  .login-mobile-brand img{display:block;height:112px;width:auto;max-width:100%}
-  .login-mobile-brand span{margin-top:6px;font-size:11.5px;font-weight:800;letter-spacing:.2em;color:#2f9e44}
   .login-card-head{position:relative;z-index:2;justify-content:center;text-align:center}
   .login-card h2{font-size:28px}
   .login-form,.login-security-note{position:relative;z-index:2}

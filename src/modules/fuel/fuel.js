@@ -178,7 +178,7 @@ function render(){
     `<div class="fu-btns"><button type="button" class="fu-btn" data-fu="import">Importar informe</button><button type="button" class="fu-btn pri" data-fu="load">+ Cargar litros</button></div></div></div>`;
   if(S.status==='unavailable'){root.innerHTML=`${head}<div class="fu-card"><div class="fu-note">${esc(S.message)}</div></div>`;return}
   if(S.status==='error'){root.innerHTML=`${head}<div class="fu-card"><div class="fu-err">${esc(S.message)}</div><button type="button" class="fu-btn" data-fu="reload">Reintentar</button></div>`;return}
-  if(S.status!=='ready'){root.innerHTML=`${head}<div class="fu-card"><div class="fu-note">${S.loading?'Cargando…':'Sin datos.'}</div></div>`;return}
+  if(S.status!=='ready'){root.innerHTML=S.loading&&window.uiSkeleton?head+window.uiSkeleton('Cargando comisiones…',{tabs:false}):`${head}<div class="fu-card"><div class="fu-note">${S.loading?'Cargando…':'Sin datos.'}</div></div>`;return}
   if(!window.FuelCalc){root.innerHTML=`${head}<div class="fu-card"><div class="fu-err">No se cargó el cálculo de comisiones.</div></div>`;return}
   const s=summary();
   const warn=[];

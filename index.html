@@ -5,7 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Prosercom · Operaciones</title>
 <link rel="icon" type="image/png" href="src/assets/prosercom-icon.png">
-<link rel="apple-touch-icon" href="src/assets/prosercom-icon.png">
+<!-- App instalable en el celular y el computador (pantalla de inicio, pantalla completa) -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="src/assets/app/apple-touch-icon.png">
+<meta name="theme-color" content="#0b0e14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ShiftControl">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <style>
 /* ShiftControl Pro · estilos extraídos del archivo original */
 
@@ -5858,14 +5865,14 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
   .v523-mobile-logout:active{transform:scale(.985)}
 }
 </style>
-<link rel="stylesheet" href="src/brand-prosercom.css?v=20261016-prosercom">
+<link rel="stylesheet" href="src/brand-prosercom.css?v=20261218-login">
 <link rel="stylesheet" href="src/ui-evaluaciones.css?v=20261103-eval">
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
 <link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-pulido">
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261218-pulido">
-<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-pulido">
+<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-pulido2">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -5875,12 +5882,21 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
       <div class="login-logo"><img src="src/assets/prosercom-logo.png" alt="Prosercom"></div>
       <div>
         <h1>Toda la estación,<br>en un solo lugar.</h1>
+        <div class="login-feats">
+          <span><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>Turnos y asistencia</span>
+          <span><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="M17 6.5C16 5 14.3 4.5 12 4.5c-2.8 0-4.5 1.2-4.5 3.2 0 4.8 9.5 2.3 9.5 7.1 0 2-1.8 3.4-5 3.4-2.4 0-4.2-.7-5.3-2.3"/></svg>Caja y finanzas</span>
+          <span><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>Tienda e inventario</span>
+        </div>
       </div>
     </section>
 
     <section class="login-card">
-      <span class="login-shape s1"></span><span class="login-shape s2"></span><span class="login-shape s3"></span>
-      <div class="login-mobile-brand"><img src="src/assets/prosercom-logo.png" alt="Prosercom"><span>OPERACIONES</span></div>
+      <div class="login-band" aria-hidden="true">
+        <span class="login-shape s1"></span><span class="login-shape s2"></span><span class="login-shape s3"></span>
+        <div class="login-band-logo"><img src="src/assets/prosercom-logo.png" alt=""></div>
+      </div>
+      <div class="login-box">
+      <div class="login-product"><img src="src/assets/prosercom-mark.png" alt=""><span>ShiftControl Pro</span><i></i></div>
       <div class="login-card-head">
         <div>
           <h2 id="loginTitle">Iniciar sesión</h2>
@@ -5897,14 +5913,18 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <span>Contraseña</span>
           <div class="password-field">
             <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required>
-            <button type="button" id="toggleLoginPassword" aria-label="Mostrar contraseña">Ver</button>
+            <button type="button" id="toggleLoginPassword" aria-label="Mostrar contraseña" title="Mostrar contraseña"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
           </div>
         </label>
-        <label class="login-remember">
-          <input id="loginRemember" type="checkbox" checked>
-          <span>Mantener sesión iniciada en este dispositivo</span>
-        </label>
+        <div class="login-row">
+          <label class="login-remember">
+            <input id="loginRemember" type="checkbox" checked>
+            <span>Mantener sesión iniciada</span>
+          </label>
+          <button type="button" id="loginForgot" class="login-forgot">¿Olvidaste tu contraseña?</button>
+        </div>
         <div id="loginError" class="login-error" role="alert"></div>
+        <div id="loginNotice" class="login-notice" role="status"></div>
         <button class="login-submit" type="submit">Ingresar</button>
       </form>
 
@@ -5935,6 +5955,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
       </form>
 
       <p class="login-security-note">Tu cuenta es personal. Si no puedes entrar, pide ayuda al administrador.</p>
+      <p class="login-foot">Prosercom · Operaciones de estación</p>
+      </div>
     </section>
   </div>
 </div>
@@ -6803,12 +6825,12 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
       </div>
 
       <div class="finance-tabs">
-        <button class="finance-tab active" data-finance-tab="summary" onclick="switchFinanceTab('summary')"><span>◫</span>Resumen</button>
-        <button class="finance-tab" data-finance-tab="shortages" onclick="switchFinanceTab('shortages')"><span>!</span>Faltantes de caja</button>
-        <button class="finance-tab" data-finance-tab="reconciliations" onclick="switchFinanceTab('reconciliations')"><span>✓</span>Cuadraturas</button>
-        <button class="finance-tab" data-finance-tab="expenses" onclick="switchFinanceTab('expenses')"><span>↘</span>Gastos</button>
-        <button class="finance-tab" data-finance-tab="deposits" onclick="switchFinanceTab('deposits')"><span>▣</span>Depósitos y arqueo</button>
-        <button class="finance-tab" data-finance-tab="approvals" onclick="switchFinanceTab('approvals')"><span>◎</span>Aprobaciones</button>
+        <button class="finance-tab active" data-finance-tab="summary" onclick="switchFinanceTab('summary')"><span class="ft-ico"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>Resumen</button>
+        <button class="finance-tab" data-finance-tab="shortages" onclick="switchFinanceTab('shortages')"><span class="ft-ico"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg></span>Faltantes de caja</button>
+        <button class="finance-tab" data-finance-tab="reconciliations" onclick="switchFinanceTab('reconciliations')"><span class="ft-ico"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 21h10"/><path d="M5 7h14"/><path d="m5 7-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/></svg></span>Cuadraturas</button>
+        <button class="finance-tab" data-finance-tab="expenses" onclick="switchFinanceTab('expenses')"><span class="ft-ico"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span>Gastos</button>
+        <button class="finance-tab" data-finance-tab="deposits" onclick="switchFinanceTab('deposits')"><span class="ft-ico"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span>Depósitos y arqueo</button>
+        <button class="finance-tab" data-finance-tab="approvals" onclick="switchFinanceTab('approvals')"><span class="ft-ico"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 12l2 2 4-4"/><path d="M12 3l2.4 1.8 3-.2.9 2.9 2.5 1.7-1 2.8 1 2.8-2.5 1.7-.9 2.9-3-.2L12 21l-2.4-1.8-3 .2-.9-2.9-2.5-1.7 1-2.8-1-2.8 2.5-1.7.9-2.9 3 .2z"/></svg></span>Aprobaciones</button>
       </div>
 
       <div id="financeSummaryPanel" class="finance-panel active" data-finance-panel="summary">
@@ -8048,6 +8070,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 </nav>
 
 <script src="src/app/state-manager.js?v=20261218-estado"></script>
+<script src="src/ui-pulido.js?v=20261218-pulido2"></script>
 <script src="src/modules/employees/employees.js"></script>
 <script src="src/modules/settings/settings.js"></script>
 <script src="src/modules/additional/additional.js"></script>
@@ -9494,6 +9517,12 @@ function applyTheme(){
     button.classList.toggle('active',active);
     button.setAttribute('aria-pressed',active?'true':'false');
   });
+  // La barra del sistema (app instalada o Chrome en el celular) toma el color del fondo del tema.
+  const themeColor=document.querySelector('meta[name="theme-color"]');
+  if(themeColor){
+    const bg=getComputedStyle(document.body).backgroundColor;
+    if(bg&&bg!=='rgba(0, 0, 0, 0)')themeColor.setAttribute('content',bg);
+  }
 }
 function setTheme(id){
   if(!Object.prototype.hasOwnProperty.call(THEME_OPTIONS,id))return;
@@ -16960,6 +16989,8 @@ function showLoginScreen(message=''){
   if(subtitle)subtitle.textContent='Accede con tu cuenta de Prosercom.';
   const error=document.getElementById('loginError');
   if(error)error.textContent=message;
+  const notice=document.getElementById('loginNotice');
+  if(notice)notice.textContent='';
   setTimeout(()=>document.getElementById('loginUsername')?.focus(),80);
 }
 function showInvitationScreen(message=''){
@@ -17005,6 +17036,33 @@ function showRecoveryScreen(message=''){
   const error=document.getElementById('recoveryPasswordError');
   if(error)error.textContent=message;
   setTimeout(()=>document.getElementById('recoveryPassword')?.focus(),80);
+}
+// «¿Olvidaste tu contraseña?»: el mensaje es el mismo exista o no la cuenta,
+// para no revelar qué correos están registrados.
+async function requestShiftControlPasswordReset(){
+  const button=document.getElementById('loginForgot');
+  const error=document.getElementById('loginError');
+  const notice=document.getElementById('loginNotice');
+  const email=(document.getElementById('loginUsername')?.value||'').trim();
+  if(error)error.textContent='';
+  if(notice)notice.textContent='';
+  if(!email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    if(error)error.textContent='Escribe tu correo arriba y vuelve a presionar «¿Olvidaste tu contraseña?».';
+    document.getElementById('loginUsername')?.focus();
+    return;
+  }
+  if(button)button.disabled=true;
+  try{
+    await window.ShiftControlAuth.requestPasswordReset(email);
+    if(notice)notice.textContent='Si ese correo tiene una cuenta, te llegará un enlace para crear una contraseña nueva. Revisa también la carpeta de spam.';
+  }catch(err){
+    const status=Number(err?.status||0);
+    if(err?.code==='AUTH_RESET_EMAIL_REQUIRED'){if(error)error.textContent=err.message}
+    else if(status===429){if(error)error.textContent='Ya se pidió un enlace hace poco. Espera unos minutos antes de pedir otro.'}
+    else if(error)error.textContent='No se pudo enviar el enlace. Revisa tu conexión e inténtalo de nuevo.';
+  }finally{
+    if(button)setTimeout(()=>{button.disabled=false},30000);
+  }
 }
 async function loginShiftControl(event){
   event?.preventDefault();
@@ -17172,9 +17230,11 @@ async function initializeShiftControlAuth(){
     if(!input||!button)return;
     const visible=input.type==='text';
     input.type=visible?'password':'text';
-    button.textContent=visible?'Ver':'Ocultar';
+    button.classList.toggle('is-on',!visible);
     button.setAttribute('aria-label',visible?'Mostrar contraseña':'Ocultar contraseña');
+    button.title=visible?'Mostrar contraseña':'Ocultar contraseña';
   });
+  document.getElementById('loginForgot')?.addEventListener('click',requestShiftControlPasswordReset);
   try{
     await window.ShiftControlAuth.initialize();
     if(window.ShiftControlAuth.isInvitationPending()){
@@ -17924,7 +17984,7 @@ function renderFinanceApprovals(rows){
   const root=document.getElementById('financeApprovalList');
   if(!root)return;
   const approvalsTab=document.querySelector('[data-finance-tab="approvals"]');
-  if(approvalsTab)approvalsTab.innerHTML=`<span>◎</span>Aprobaciones${rows.length?` <em class="inv-count">${rows.length}</em>`:''}`;
+  if(approvalsTab)approvalsTab.innerHTML=`${approvalsTab.querySelector('.ft-ico')?.outerHTML||''}Aprobaciones${rows.length?` <em class="inv-count">${rows.length}</em>`:''}`;
   root.innerHTML=rows.length?rows.map(row=>`
     <article class="finance-approval-card">
       ${financePendingCard(row)}
@@ -18691,16 +18751,16 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <!-- Versión fija y huella: el navegador no ejecuta el archivo si el CDN entrega otro. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="src/config.js"></script>
-<script src="src/auth.js?v=20261218-recuperacion"></script>
+<script src="src/auth.js?v=20261218-olvide"></script>
 <script src="src/app/permissions.js"></script>
 <script src="src/app/areas.js"></script>
 <script src="src/modules/inventory/inventory-api.js"></script>
 <script src="src/modules/inventory/inventory.js"></script>
 <script src="src/modules/inventory/inventory-sales.js"></script>
-<script src="src/modules/coffee/coffee.js?v=20261218-pulido"></script>
+<script src="src/modules/coffee/coffee.js?v=20261218-pulido2"></script>
 <script src="src/modules/fuel/fuel-calc.js"></script>
 <script src="src/modules/fuel/fuel-import.js"></script>
-<script src="src/modules/fuel/fuel.js"></script>
+<script src="src/modules/fuel/fuel.js?v=20261218-pulido2"></script>
 <script src="src/modules/cash-control/cash-calc.js?v=20261211c-efectivo"></script>
 <script src="src/modules/cash-control/cash-import.js?v=20261216a-ident"></script>
 <script src="src/modules/cash-control/cash-charts.js?v=20261218a-paginas"></script>
@@ -18709,7 +18769,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/cash-control/cash-control-hoy.js?v=20261216a-efectivo"></script>
 <script src="src/modules/cash-control/cash-control-importar.js?v=20261218b-ident"></script>
 <script src="src/modules/cash-control/cash-control-ficha.js?v=20261218c-ficha"></script>
-<script src="src/modules/cash-control/cash-control.js?v=20261219a-faltantes"></script>
+<script src="src/modules/cash-control/cash-control.js?v=20261219b-iconos"></script>
 <script src="src/modules/invoice-cost/invoice-cost-calc.js"></script>
 <script src="src/modules/invoice-cost/invoice-cost.js"></script>
 <script src="src/modules/documents/documents-data.js"></script>
@@ -18719,14 +18779,14 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/sales-analysis/sales-analysis.js"></script>
 <script src="src/modules/rol-planning/rol-planning-calc.js?v=20261210-pacto"></script>
 <script src="src/modules/rol-planning/rol-planning.js?v=20261210-pacto"></script>
-<script src="src/modules/sales/sales.js?v=20261218-pulido"></script>
+<script src="src/modules/sales/sales.js?v=20261218-pulido2"></script>
 <script src="src/modules/suppliers/suppliers.js"></script>
-<script src="src/modules/suppliers/suppliers-ui.js"></script>
+<script src="src/modules/suppliers/suppliers-ui.js?v=20261218-pulido2"></script>
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
 <script src="src/modules/invoices/invoice-pdf.js?v=20261218-cantidad"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
 <script src="src/v20-interface.js?v=20261218-render"></script>
-<script src="src/ui-papel.js?v=20261218-papel"></script>
+<script src="src/ui-papel.js?v=20261218-iconos"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>
@@ -18741,7 +18801,6 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/ui-audit.js"></script>
 <script src="src/modules/exports/report-excel.js"></script>
 <script src="src/ui-report-export.js?v=20261218-pulido"></script>
-<script src="src/ui-pulido.js?v=20261218-pulido"></script>
 <script src="src/ui-inbox.js"></script>
 <script src="src/storage.js?v=20261218-cache-jefe"></script>
 

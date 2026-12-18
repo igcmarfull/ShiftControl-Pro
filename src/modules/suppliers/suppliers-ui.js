@@ -125,7 +125,7 @@ function render(){
   }else if(M.state.status==='error'){
     html=`${head}<div class="su-card su-empty"><strong>No se pudieron cargar los proveedores</strong><small>${esc(M.state.error?.message||'Inténtalo de nuevo.')}</small><button type="button" class="su-btn pri" data-su="reload">Reintentar</button></div>`;
   }else if(M.state.status!=='ready'&&!M.list().length){
-    html=`${head}<div class="su-card su-empty"><small>Cargando proveedores…</small></div>`;
+    html=head+(window.uiSkeleton?.('Cargando proveedores…',{tabs:false,chart:false})||'<div class="su-card su-empty"><small>Cargando proveedores…</small></div>');
   }else if(!M.list().length){
     html=`${head}<div class="su-card su-empty"><strong>Aún no hay proveedores</strong><small>${admin?'Puedes crearlos a partir de las facturas que ya tienes o agregar uno nuevo.':'El administrador los crea desde esta pantalla.'}</small>${admin?'<div class="su-hbtns"><button type="button" class="su-btn" data-su="import">Importar desde facturas</button><button type="button" class="su-btn pri" data-su="new">＋ Nuevo proveedor</button></div>':''}</div>`;
   }else{

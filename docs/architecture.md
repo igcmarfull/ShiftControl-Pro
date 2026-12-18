@@ -303,6 +303,14 @@ Supabase (`access_token` o `code`). Con solo `type=…`, un navegador con la
 sesión de otra persona abierta permitía fijarle una contraseña nueva sin pasar
 por el correo.
 
+«¿Olvidaste tu contraseña?» en el acceso llama a
+`ShiftControlAuth.requestPasswordReset(email)`, que usa
+`auth.resetPasswordForEmail` con `redirectTo` igual a la página actual. El
+enlace del correo vuelve a esa página y cae en el modo recuperación de arriba.
+El mensaje en pantalla es el mismo exista o no la cuenta. Requisito en
+Supabase (Authentication → URL Configuration): la dirección de la app debe estar
+en «Redirect URLs»; si no, Supabase manda al «Site URL».
+
 Si quedan cambios sin subir (`:pending`), primero intenta subirlos (hasta 8 s).
 Si no puede, pregunta antes de cerrar: al cancelar, la sesión y los cambios
 siguen en el equipo.

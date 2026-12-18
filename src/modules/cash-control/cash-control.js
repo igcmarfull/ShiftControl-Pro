@@ -657,7 +657,7 @@ function render(){
   if(!S.date)S.date=todayOp();
   if(!window.CashCalc||!window.CashCharts||partsError){root.innerHTML='<div class="cc-card"><p class="cc-err">No se cargó el módulo de control de efectivo. Recarga la página.</p></div>';return}
   if(S.status==='unavailable'||S.status==='error'||S.status==='idle'||!S.data){
-    root.innerHTML=`<div class="cc-root">${head(null)}<div class="cc-card">${S.loading||S.status==='idle'?'<div class="cc-empty">Cargando…</div>':`<p class="cc-err">${esc(S.message)}</p>${S.status==='error'?'<button class="cc-btn" data-cc="reload">Reintentar</button>':''}`}</div></div>`;
+    root.innerHTML=(S.loading||S.status==='idle')&&window.uiSkeleton?`<div class="cc-root">${head(null)}${window.uiSkeleton('Cargando control de efectivo…',{tabs:false})}</div>`:`<div class="cc-root">${head(null)}<div class="cc-card">${S.loading||S.status==='idle'?'<div class="cc-empty">Cargando…</div>':`<p class="cc-err">${esc(S.message)}</p>${S.status==='error'?'<button class="cc-btn" data-cc="reload">Reintentar</button>':''}`}</div></div>`;
     return;
   }
   const x=compute();S.last=x;
@@ -1050,7 +1050,7 @@ function mount(){
   [...panel.childNodes].forEach(n=>legacy.appendChild(n));
   panel.appendChild(root);panel.appendChild(legacy);
   const tab=document.querySelector('[data-finance-tab="deposits"]');
-  if(tab)tab.innerHTML='<span>▣</span>Control de efectivo';
+  if(tab)tab.innerHTML=(tab.querySelector('.ft-ico')?.outerHTML||'')+'Control de efectivo';
 }
 function onTab(){
   const panel=document.querySelector('[data-finance-panel="deposits"]');

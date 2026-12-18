@@ -217,7 +217,7 @@ function render(){
   const head=`<div class="cf-head"><div><h1>Máquinas de café</h1><p>El numeral de cada máquina contra los vasos vendidos en el POS, día a día.</p></div><div class="cf-acts"><button type="button" class="cf-btn ghost" data-act="sales-import">Importar ventas</button>${isAdmin()?'<button type="button" class="cf-btn ghost" data-cf="new">+ Nueva máquina</button>':''}</div></div>`;
   if(S.status==='unavailable'){root.innerHTML=`${head}<div class="cf-note">Las máquinas de café todavía no están habilitadas en el servidor.</div>`;return}
   if(S.status==='error'){root.innerHTML=`${head}<div class="cf-err">${esc(S.message)}</div><button type="button" class="cf-btn" data-cf="reload">Reintentar</button>`;return}
-  if(S.status!=='ready'){root.innerHTML=`${head}<div class="cf-note">${S.loading?'Cargando…':'Esperando la sesión…'}</div>`;return}
+  if(S.status!=='ready'){root.innerHTML=head+(window.uiSkeleton?.('Cargando máquinas de café…',{tabs:false})||`<div class="cf-note">${S.loading?'Cargando…':'Esperando la sesión…'}</div>`);return}
   if(!S.machines.length){root.innerHTML=head+emptyState();return}
   const m=machine();
   const tabs=S.machines.filter(item=>item.active||isAdmin()).map(item=>`<button type="button" class="${item.id===S.selected?'on':''}" data-cf="tab" data-id="${esc(item.id)}">${esc(item.name)}${item.active?'':' (inactiva)'}</button>`).join('');

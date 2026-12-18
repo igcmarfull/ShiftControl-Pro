@@ -81,3 +81,10 @@ Reglas en `src/ui-pulido.css` (se carga al final) y cierre de menús en `src/ui-
 - **Páginas vacías**: Ventas (sin inventarios) y Máquinas de café (sin máquinas) muestran primeros pasos numerados y botones directos (`.ui-empty`).
 - **Trabajadores**: Editar y Eliminar son íconos de lápiz y papelero con nombre al pasar el mouse; el papelero se pone rojo solo al pasar el mouse.
 - **Celular**: los botones flotantes «+» de Trabajadores y Facturas van sobre el dock (antes el de Trabajadores lo tapaba).
+
+### Segunda pasada (diciembre 2026)
+
+- **Íconos sin repetir**: en el menú lateral (`src/ui-papel.js`) Planificación rol, Ausencias, Jornadas adicionales, Ventas, Análisis de ventas, Reportes, Costo de facturas e Historial tienen su propio ícono. Las pestañas de Finanzas usan íconos de línea (`.ft-ico`); al reescribir una pestaña (Aprobaciones, Control de efectivo) se conserva su ícono.
+- **Esqueletos de carga**: `window.uiSkeleton(texto, {tabs, chart, rows})` en `src/ui-pulido.js` (se carga antes de los módulos) devuelve la forma de la página con brillo suave. Lo usan Ventas, Máquinas de café, Comisiones, Control de efectivo y Proveedores; Inventarios ya tenía el suyo. Sin el helper, cada módulo vuelve a su «Cargando…».
+- **Acceso**: formulario en tarjeta con «ShiftControl Pro», ojo para ver la contraseña, «¿Olvidaste tu contraseña?» (ver `docs/architecture.md`) y, en el celular, banda azul con el logo.
+- **App instalable**: `manifest.webmanifest` en la raíz, íconos en `src/assets/app/` (192, 512, 512 enmascarable y 180 para iPhone) y metadatos en el `<head>`. Sin service worker: no guarda datos sin conexión, solo se instala y abre a pantalla completa. `applyTheme` copia el fondo del tema a `<meta name="theme-color">`.

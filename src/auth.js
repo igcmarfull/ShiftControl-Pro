@@ -465,6 +465,23 @@
     };
   }
 
+  // «¿Olvidaste tu contraseña?»: Supabase envía el enlace de recuperación al
+  // correo. El enlace vuelve a esta misma página y la pantalla «Restablece tu
+  // contraseña» (captureRecoveryCallback) termina el cambio.
+  async function requestPasswordReset(email){
+    const address=String(email||'').trim().toLowerCase();
+    if(!address){
+      throw accessError(
+        'Escribe tu correo arriba y vuelve a presionar «¿Olvidaste tu contraseña?».',
+        'AUTH_RESET_EMAIL_REQUIRED'
+      );
+    }
+
+    const redirectTo=`${window.location.origin}${window.location.pathname}`;
+    const {error}=await getClient().auth.resetPasswordForEmail(address,{redirectTo});
+    if(error)throw error;
+  }
+
   window.AuthContext=Object.freeze({
     get:()=>currentContext,
     isReady:()=>initialized,
@@ -480,6 +497,7 @@
     signOut,
     acceptInvitation,
     completeRecovery,
+    requestPasswordReset,
     isInvitationPending:()=>invitationPending,
     isRecoveryPending:()=>recoveryPending,
     legacyUser

@@ -280,11 +280,11 @@ function render(){
   const root=$('salesRoot');
   if(!root)return;
   const head=`<div class="sl-head"><div><h1>Ventas</h1><p>Lo que vendes por producto, según el POS. El stock está en Inventarios y el control de los vasos en Máquinas de café.</p></div><div class="sl-acts"><button type="button" class="sl-btn ghost" data-act="sales-import">Importar ventas</button></div></div>`;
-  if(S.status==='idle'){root.innerHTML=head+'<div class="sl-note">Cargando…</div>';return}
+  if(S.status==='idle'){root.innerHTML=head+(window.uiSkeleton?.('Cargando ventas del POS…')||'<div class="sl-note">Cargando…</div>');return}
   if(S.status==='unavailable'||S.status==='error'){root.innerHTML=head+`<div class="sl-note">${esc(S.message||'No se pudo cargar.')} <button type="button" class="sl-link" data-sl="reload">Reintentar</button></div>`;return}
   if(S.status==='missing'){root.innerHTML=head+emptyState();return}
   const tabs=`<div class="sl-tabs top" role="tablist">${visibleTabs().map(tab=>`<button type="button" role="tab" data-sl="tab" data-v="${tab.key}" class="${S.tab===tab.key?'on':''}">${esc(tab.label)}</button>`).join('')}</div>`;
-  if(!S.cache[cacheKey(tabDef())]){root.innerHTML=head+`<div class="sl-bar">${tabs}</div><div class="sl-note">Cargando…</div>`;return}
+  if(!S.cache[cacheKey(tabDef())]){root.innerHTML=head+`<div class="sl-bar">${tabs}</div>${window.uiSkeleton?.('Cargando ventas del POS…',{tabs:false})||'<div class="sl-note">Cargando…</div>'}`;return}
   const data=tabData();
   const rg=ranges(data);
   const cur=aggregate(data.rows,rg.from,rg.to);
