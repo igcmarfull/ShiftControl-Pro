@@ -1,10 +1,42 @@
 (function(){
 
+// Muchas pantallas de index.html arman HTML con los textos del estado sin
+// escaparlos, y el estado puede llegar del servidor con datos escritos por
+// otra cuenta. Antes de usarlo se cambian por equivalentes tipográficos los
+// caracteres que permiten inyectar HTML o salir de un atributo o de un
+// argumento de onclick: < > " ' y las entidades (&quot;, &#39;...).
+const UNSAFE_TEXT = /[<>"']|&(?=#?[a-z0-9]+;)/i;
+const SAFE_CHAR = { '<':'‹', '>':'›', '"':'”', "'":'’', '&':'＆' };
+
+function sanitizeText(value){
+  return UNSAFE_TEXT.test(value)
+    ? value.replace(/[<>"']|&(?=#?[a-z0-9]+;)/gi, char => SAFE_CHAR[char])
+    : value;
+}
+
+function sanitizeState(node){
+  if(!node || typeof node !== 'object')return;
+  const stack = [node];
+  while(stack.length){
+    const current = stack.pop();
+    for(const key of Object.keys(current)){
+      const value = current[key];
+      if(typeof value === 'string'){
+        if(UNSAFE_TEXT.test(value))current[key] = sanitizeText(value);
+      }else if(value && typeof value === 'object'){
+        stack.push(value);
+      }
+    }
+  }
+}
+
 window.ShiftControlState = {
 
   data:null,
 
   replace(nextState){
+
+    sanitizeState(nextState);
 
     state = nextState;
 

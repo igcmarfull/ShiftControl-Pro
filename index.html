@@ -8015,7 +8015,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
   </button>
 </nav>
 
-<script src="src/app/state-manager.js"></script>
+<script src="src/app/state-manager.js?v=20261218-sanitize"></script>
 <script src="src/modules/employees/employees.js"></script>
 <script src="src/modules/settings/settings.js"></script>
 <script src="src/modules/additional/additional.js"></script>
@@ -8047,6 +8047,14 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 const KEYS={data:'shiftcontrol_pro_v2_all_replacement_candidates'};
 const today=new Date();
 const isoToday=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+// Fecha local (YYYY-MM-DD) de una marca de tiempo. toISOString() da la fecha UTC,
+// que en Chile pasa al día siguiente desde las 20:00 o 21:00.
+function localIsoDate(value){
+  if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+  const d=value instanceof Date?value:new Date(value||'');
+  if(Number.isNaN(d.getTime()))return '';
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
 
 const appPeriod={
   date:isoToday,
@@ -8090,6 +8098,7 @@ function setAppPeriod(date,{render=true,toastMessage=''}={}){
   });
 
   localStorage.setItem('shiftcontrol_active_period',date);
+  localStorage.setItem('shiftcontrol_active_period_day',localIsoDate(new Date()));
 
   if(render&&typeof renderAll==='function')renderAll();
   if(toastMessage&&typeof toast==='function')toast(toastMessage);
@@ -12635,7 +12644,7 @@ function openInvoiceModal(id){
   if(saveBtn){saveBtn.style.display=readOnly?'none':'';saveBtn.textContent=isChief?'Enviar a aprobación':'Guardar';}
   if(deleteBtn&&readOnly)deleteBtn.style.display='none';
   const attachment=document.getElementById('invoiceAdjuntoActual');
-  if(attachment)attachment.innerHTML=inv?.adjunto?.path?`<button type="button" class="btn small" onclick="openEvidenceFile(${JSON.stringify(inv.adjunto.path).replace(/"/g,'&quot;')})">Ver respaldo: ${escapeHtml(inv.adjunto.name||'archivo')}</button>`:'';
+  if(attachment)attachment.innerHTML=inv?.adjunto?.path?`<button type="button" class="btn small" onclick="openEvidenceFile(${escapeHtml(JSON.stringify(inv.adjunto.path))})">Ver respaldo: ${escapeHtml(inv.adjunto.name||'archivo')}</button>`:'';
   const info=document.getElementById('invoiceApprovalInfo');
   if(info){
     const approval=invoiceApproval(inv);
@@ -14280,7 +14289,7 @@ function renderAdminInbox(){
   if(!root)return;
   const snapshot=v14DailySnapshot();
   const esc=v14Esc;
-  const jsArg=value=>JSON.stringify(String(value||'')).replace(/"/g,'&quot;');
+  const jsArg=value=>escapeHtml(JSON.stringify(String(value||'')));
   const checklistStore=v14ChecklistStore();
   const checklistEntries=Object.entries(checklistStore).filter(([,item])=>
     item.completed&&item.reviewStatus!=='reviewed'&&(
@@ -14433,7 +14442,7 @@ function renderDailySummaryContent(root){
   const lateCount=snapshot.executions.filter(x=>x.status==='Atrasado').length;
   const uncoveredCount=snapshot.uncovered.length;
   const checklistDone=!!snapshot.completedChecklist;
-  const openIncidentsCount=snapshot.openIncidents.filter(item=>(item.createdAt||'').slice(0,10)===date).length;
+  const openIncidentsCount=snapshot.openIncidents.filter(item=>localIsoDate(item.createdAt)===date).length;
 
   const operationalIssues=uncoveredCount+openIncidentsCount+(checklistDone?0:1);
   const general=closed&&operationalIssues===0
@@ -14481,7 +14490,7 @@ function renderDailySummaryContent(root){
   if(!financeChips.length)financeChips.push({tone:'ok',label:'Sin pendientes financieros',view:'finance'});
 
   const reviewedCount=snapshot.rows.length-pendingCount;
-  const incidentsToday=snapshot.openIncidents.filter(item=>(item.createdAt||'').slice(0,10)===date);
+  const incidentsToday=snapshot.openIncidents.filter(item=>localIsoDate(item.createdAt)===date);
   const steps=[
     pendingCount>0
       ?{state:'warn',title:'Revisar asistencia',detail:`${pendingCount} trabajador(es) sin marcar`,view:'today',action:'Revisar'}
@@ -14561,7 +14570,7 @@ function dailySummaryClose(){
   const snapshot=v14DailySnapshot();
   const warnings=[];
   if(!snapshot.completedChecklist)warnings.push('el checklist de hoy no se envió');
-  const incidents=snapshot.openIncidents.filter(item=>(item.createdAt||'').slice(0,10)===date).length;
+  const incidents=snapshot.openIncidents.filter(item=>localIsoDate(item.createdAt)===date).length;
   if(incidents)warnings.push(`hay ${incidents} incidencia(s) abierta(s) de hoy`);
   const reconciliations=(window.FinanceReconciliationModule?.getAll?.()||[]).filter(r=>r.date===date);
   if(!reconciliations.length)warnings.push('no se registró la cuadratura de caja');
@@ -15017,8 +15026,11 @@ try{
 
   renderAll();
 
+  // La fecha elegida se conserva al recargar el mismo día; al abrir otro día
+  // la app parte en hoy, para no registrar asistencia en una fecha pasada.
   const savedPeriod=localStorage.getItem('shiftcontrol_active_period');
-  const initialPeriod=/^\d{4}-\d{2}-\d{2}$/.test(savedPeriod||'')
+  const savedOn=localStorage.getItem('shiftcontrol_active_period_day');
+  const initialPeriod=/^\d{4}-\d{2}-\d{2}$/.test(savedPeriod||'')&&savedOn===isoToday
     ?savedPeriod
     :isoToday;
 
@@ -15050,6 +15062,7 @@ function recoverLocalStartupState(){
 
   const temporaryExactKeys=[
     'shiftcontrol_active_period',
+    'shiftcontrol_active_period_day',
     'shiftcontrol_local_state_company_v1'
   ];
 
@@ -15417,7 +15430,7 @@ function exportOpsIncidentsCSV(){
   const all=[['Fecha','Título','Tipo','Prioridad','Turno','Estado','Reportada por','Asignada a','Fecha compromiso','Descripción'],...rows];
   const csv='\ufeff'+all.map(row=>row.map(value=>'"'+String(value??'').replace(/"/g,'""')+'"').join(';')).join('\n');
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=url;a.download='incidencias_operativas_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);
+  a.href=url;a.download='incidencias_operativas_'+localIsoDate(new Date())+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),500);
   if(typeof showToast==='function')showToast('Incidencias exportadas');
 }
 document.addEventListener('keydown',event=>{if(event.key==='Escape')closeIncidentActionsSheet()});
@@ -16127,7 +16140,7 @@ function resolveChecklistFollowUp(key,id){
 function invoiceApprovalSection(){
   const items=(window.InvoiceModule?.getAll?.()||[]).filter(inv=>invoiceApproval(inv)==='pendiente_aprobacion');
   if(!items.length)return '';
-  const jsArg=value=>JSON.stringify(String(value||'')).replace(/"/g,'&quot;');
+  const jsArg=value=>escapeHtml(JSON.stringify(String(value||'')));
   return `<section class="admin-room-panel admin-room-invoice-approvals">
     <div class="admin-room-panel-head"><h4>Facturas por aprobar</h4><span>${items.length}</span></div>
     <div class="admin-room-all-list">
@@ -16140,7 +16153,7 @@ function storeChecklistFollowUpSection(){
   if(!items.length)return '';
   const open=items.filter(item=>item.status==='open');
   const resolved=items.filter(item=>item.status==='resolved').slice(0,5);
-  const jsArg=value=>JSON.stringify(String(value||'')).replace(/"/g,'&quot;');
+  const jsArg=value=>escapeHtml(JSON.stringify(String(value||'')));
   const row=item=>{
     const photos=(item.detail.evidence||[]).length;
     const meta=[fmt(item.entry.date),item.detail.responsible||item.entry.completedBy||'Sin responsable',photos?`${photos} foto(s)`:'Sin fotos'].join(' · ');
@@ -18117,7 +18130,7 @@ window.addEventListener('DOMContentLoaded',()=>{
     ['today','Operación del día','Asistencia, confirmación y excepciones','◉'],['dashboard','Centro ejecutivo','Resumen general de la estación','◫'],['actual','Registro real','Asistencia real del personal','◷'],['execution','Ejecución diaria','Seguimiento de la jornada','✓'],['absences','Ausencias y cobertura','Licencias, permisos y reemplazos','✚'],['incidents','Incidencias','Eventos y problemas operativos','!'],['checklists','Checklist operativo','Control ejecutado por Jefa de Isla','✓'],['handoff','Entrega de turno','Cierre y traspaso operacional','⇄'],['planning','Planificación','Turnos y descansos mensuales','▦'],['weekly','Vista semanal','Cobertura semanal','▤'],['employees','Trabajadores','Fichas 360 del equipo','◉'],['evaluations','Evaluaciones','Desempeño mensual','★'],['additional','Jornadas adicionales','Turnos extra y pagos','＋'],['finance','Finanzas','Ventas, depósitos y conciliaciones','$'],['reports','Reportes','Informes y exportaciones','↗'],['audit','Historial de actividad','Registro de movimientos','≡'],['settings','Configuración','Preferencias del sistema','⚙']
   ];
   function esc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
-  function activeDate(){return document.getElementById('todayDate')?.value||window.isoToday||new Date().toISOString().slice(0,10)}
+  function activeDate(){return document.getElementById('todayDate')?.value||localIsoDate(new Date())}
   function getNotices(){
     const st=window.state||{}; const date=activeDate(); const notices=[];
     const ex=(st.executions||[]).filter(x=>x.date===date);
@@ -18337,7 +18350,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
   const REVIEW_KEY='shiftcontrol_v17_reviewed';
   let currentFilter='all', lastUndo=null;
   const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-  const date=()=>typeof window.getSelectedDate==='function'?window.getSelectedDate():(window.selectedDate||new Date().toISOString().slice(0,10));
+  const date=()=>document.getElementById('todayDate')?.value||localIsoDate(new Date());
   const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
   const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
   const st=()=>window.state||{};

@@ -143,7 +143,7 @@ mínimo de empleados que no reemplaza el módulo ya cargado y se carga
 
 Hay más de un listener de inicialización:
 
-- el bloque principal conecta `state` a `ShiftControlState`, llama a `renderAll()`, restaura el período activo y abre la vista diaria;
+- el bloque principal conecta `state` a `ShiftControlState`, llama a `renderAll()`, restaura el período activo solo si se eligió el mismo día (si no, parte en hoy) y abre la vista diaria;
 - otro listener llama a `initApp()`;
 - `initApp()` vuelve a invocar `ShiftControlStorage.bootstrap()`, sincroniza la referencia legacy y marca `AppState.initialized`.
 
@@ -182,6 +182,16 @@ state === window.state === ShiftControlState.get()
 ```
 
 Undo, redo, importación de respaldo y recuperación remota usan esta operación.
+
+Antes de conectar el objeto, `replace()` recorre sus textos y cambia `<`, `>`,
+`"`, `'` y las entidades HTML (`&quot;`, `&#39;`…) por equivalentes
+tipográficos (`‹ › ” ’ ＆`). Muchas pantallas de `index.html` arman HTML con
+esos textos sin escaparlos, y el estado puede venir del servidor con datos de
+otra cuenta: así ningún nombre, motivo, nota ni `id` puede inyectar HTML ni
+salir de un atributo `onclick`. El cambio queda guardado en el siguiente
+`save()`. Es un respaldo, no un reemplazo de `escapeHtml()` en el código
+nuevo. Los botones que pasan textos a `onclick` usan
+`escapeHtml(JSON.stringify(valor))`.
 
 ### Estado nominal no canónico
 
