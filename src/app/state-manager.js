@@ -30,11 +30,36 @@ function sanitizeState(node){
   }
 }
 
+// Un estado que no es un objeto (texto, lista, número) o al que le faltan
+// las colecciones básicas dejaba la app sin abrir. Lo que no es objeto se
+// ignora y a un objeto se le completan las colecciones que faltan.
+const LIST_KEYS = ['employees','plans','executions','additional','holidays','absences','closedMonths','audit'];
+
+function isPlainObject(value){
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function completeState(node){
+  LIST_KEYS.forEach(key => {
+    if(!Array.isArray(node[key]))node[key] = [];
+  });
+  if(!isPlainObject(node.settings))node.settings = {};
+  return node;
+}
+
 window.ShiftControlState = {
 
   data:null,
 
   replace(nextState){
+
+    if(!isPlainObject(nextState)){
+      console.warn('[ShiftControl] Se ignoró un estado con formato no válido.');
+      if(isPlainObject(this.data))return this.data;
+      nextState = {};
+    }
+
+    completeState(nextState);
 
     sanitizeState(nextState);
 

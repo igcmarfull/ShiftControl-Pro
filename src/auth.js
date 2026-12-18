@@ -26,6 +26,13 @@
     return params.get('type')==='invite';
   }
 
+  // Un enlace real de Supabase trae sus credenciales (access_token o code).
+  // Solo «type=…» en la URL no basta: con la sesión ya abierta de otra
+  // persona permitiría fijarle una contraseña nueva sin el correo.
+  function hasAuthTokens(...lists){
+    return lists.some(params=>params.has('access_token')||params.has('code'));
+  }
+
   function captureInvitationCallback(){
     try{
       const searchParams=new URLSearchParams(window.location.search||'');
@@ -33,8 +40,8 @@
         String(window.location.hash||'').replace(/^#/,'')
       );
       const detected=
-        hasInvitationType(searchParams)||
-        hasInvitationType(hashParams);
+        (hasInvitationType(searchParams)||hasInvitationType(hashParams))&&
+        hasAuthTokens(searchParams,hashParams);
 
       if(detected){
         sessionStorage.setItem(INVITATION_PENDING_KEY,'true');
@@ -107,8 +114,8 @@
         String(window.location.hash||'').replace(/^#/,'')
       );
       const detected=
-        hasRecoveryType(searchParams)||
-        hasRecoveryType(hashParams);
+        (hasRecoveryType(searchParams)||hasRecoveryType(hashParams))&&
+        hasAuthTokens(searchParams,hashParams);
 
       if(detected){
         sessionStorage.setItem(RECOVERY_PENDING_KEY,'true');

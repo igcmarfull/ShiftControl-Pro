@@ -85,9 +85,13 @@
     applyMenuFilter();
     syncMenuSig();
   };
+  // render() corre cada 1,5 s: solo se toca el DOM si algo cambió, para no
+  // despertar a los observadores de la página ni gastar batería.
+  const setText=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+  const setHtml=(el,html)=>{if(el.dataset.renderSig!==html){el.innerHTML=html;el.dataset.renderSig=html}};
   function render(){
-    const n=noticeCount(),t=taskCount(),total=n+t,badge=$('v19CommandBadge');if(badge){badge.textContent=total;badge.style.display=total?'grid':'none'}
-    const title=$('v50CenterTitle');if(title){const h=new Date().getHours();const greeting=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches';const name=($('roleName')?.textContent||'').trim().split(' ')[0];title.textContent=name?`${greeting}, ${name}`:greeting}
+    const n=noticeCount(),t=taskCount(),total=n+t,badge=$('v19CommandBadge');if(badge){setText(badge,String(total));badge.style.display=total?'grid':'none'}
+    const title=$('v50CenterTitle');if(title){const h=new Date().getHours();const greeting=h<12?'Buenos días':h<19?'Buenas tardes':'Buenas noches';const name=($('roleName')?.textContent||'').trim().split(' ')[0];setText(title,name?`${greeting}, ${name}`:greeting)}
     const role=window.ShiftControlPermissions?.getRole?.();
     const home=role==='ADMIN'
       ?{view:'admin-inbox',label:'Bandeja ADMIN',description:'Pendientes críticos y revisión operacional'}
@@ -104,13 +108,14 @@
       const html=buildMenu(...menuArgs);
       if(actions.dataset.menuSig!==html){actions.innerHTML=html;actions.dataset.menuSig=html;applyMenuFilter()}
     }
-    const notices=$('v19PaneNotices');if(notices)notices.innerHTML=`<div class="v19-section-title">Resumen</div><div class="v19-summary-list"><div class="v19-summary-item" onclick="v19Action('notifications')"><span class="v19-summary-icon">🔔</span><div><strong>${n?n+' asunto(s) por revisar':'Todo al día'}</strong><small>${n?'Abrir el centro completo de notificaciones':'No hay alertas relevantes'}</small></div><span>↗</span></div><div class="v19-summary-item" onclick="v19Action('task')"><span class="v19-summary-icon">☑</span><div><strong>${t?t+' pendiente(s)':'Sin pendientes manuales'}</strong><small>Crear o revisar tareas operativas</small></div><span>↗</span></div></div>`;
-    const nav=$('v19PaneNavigate');if(nav){const links=[[role==='ADMIN'?'▧':'◆',home.label,home.view],...(showOperationalHome?[['◆','Inicio operativo','operational-home']]:[]),['◉','Operación del día','today'],['◫','Centro ejecutivo','dashboard'],['▣','Centro de trabajo','workcenter'],['◷','Registro real','actual'],['▦','Planificación','planning'],['◉','Trabajadores','employees'],['$','Finanzas','finance'],['↗','Reportes','reports'],['≡','Historial de actividad','audit'],['⚙','Configuración','settings'],['🧾','Facturas y compras','invoices'],['▦','Inventarios','inventory']].filter(x=>canOpen(x[2]));nav.innerHTML=`<div class="v19-section-title">Accesos rápidos</div><div class="v19-nav-list">${links.map(x=>`<div class="v19-nav-item" onclick="v19Go('${x[2]}')"><span class="v19-summary-icon">${x[0]}</span><div><strong>${esc(x[1])}</strong><small>Abrir módulo</small></div><span>↗</span></div>`).join('')}</div>`}
+    const notices=$('v19PaneNotices');if(notices)setHtml(notices,`<div class="v19-section-title">Resumen</div><div class="v19-summary-list"><div class="v19-summary-item" onclick="v19Action('notifications')"><span class="v19-summary-icon">🔔</span><div><strong>${n?n+' asunto(s) por revisar':'Todo al día'}</strong><small>${n?'Abrir el centro completo de notificaciones':'No hay alertas relevantes'}</small></div><span>↗</span></div><div class="v19-summary-item" onclick="v19Action('task')"><span class="v19-summary-icon">☑</span><div><strong>${t?t+' pendiente(s)':'Sin pendientes manuales'}</strong><small>Crear o revisar tareas operativas</small></div><span>↗</span></div></div>`);
+    const nav=$('v19PaneNavigate');if(nav){const links=[[role==='ADMIN'?'▧':'◆',home.label,home.view],...(showOperationalHome?[['◆','Inicio operativo','operational-home']]:[]),['◉','Operación del día','today'],['◫','Centro ejecutivo','dashboard'],['▣','Centro de trabajo','workcenter'],['◷','Registro real','actual'],['▦','Planificación','planning'],['◉','Trabajadores','employees'],['$','Finanzas','finance'],['↗','Reportes','reports'],['≡','Historial de actividad','audit'],['⚙','Configuración','settings'],['🧾','Facturas y compras','invoices'],['▦','Inventarios','inventory']].filter(x=>canOpen(x[2]));setHtml(nav,`<div class="v19-section-title">Accesos rápidos</div><div class="v19-nav-list">${links.map(x=>`<div class="v19-nav-item" onclick="v19Go('${x[2]}')"><span class="v19-summary-icon">${x[0]}</span><div><strong>${esc(x[1])}</strong><small>Abrir módulo</small></div><span>↗</span></div>`).join('')}</div>`)}
   }
   window.v19Go=go;
   function installWorkerSearch(){const sec=$('employees');if(!sec||sec.querySelector('.v19-worker-toolbar'))return;const input=$('employeeSearch');if(!input)return;const wrap=document.createElement('div');wrap.className='v19-worker-toolbar';const toggle=document.createElement('button');toggle.className='v19-search-toggle';toggle.type='button';toggle.title='Buscar trabajador';toggle.setAttribute('aria-label','Buscar trabajador');toggle.textContent='⌕';toggle.onclick=()=>{wrap.classList.toggle('search-open');if(wrap.classList.contains('search-open'))setTimeout(()=>input.focus(),20);else{input.value='';if(typeof window.renderEmployees==='function')window.renderEmployees()}};input.parentNode.insertBefore(wrap,input);wrap.appendChild(input);wrap.appendChild(toggle)}
   document.addEventListener('keydown',e=>{if(e.key==='Escape')window.v19CloseCommandCenter();if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();window.v19OpenCommandCenter()}});
-  function init(){document.querySelector('.v18-station-context')?.remove();document.querySelector('.v18-notification-fab')?.remove();installWorkerSearch();render();setInterval(render,1500)}
+  let renderTimer=null;
+  function init(){document.querySelector('.v18-station-context')?.remove();document.querySelector('.v18-notification-fab')?.remove();installWorkerSearch();render();if(!renderTimer)renderTimer=setInterval(render,1500)}
   document.addEventListener('DOMContentLoaded',()=>setTimeout(init,120));setTimeout(init,700);
 })();
 

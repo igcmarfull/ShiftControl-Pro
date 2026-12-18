@@ -184,6 +184,13 @@ state === window.state === ShiftControlState.get()
 
 Undo, redo, importación de respaldo y recuperación remota usan esta operación.
 
+Si lo recibido no es un objeto (texto, lista, número), `replace` lo ignora y
+mantiene el estado actual (o parte de `{}` si no hay ninguno). A un objeto le
+completa con `[]` las colecciones básicas que falten o no sean listas
+(`employees`, `plans`, `executions`, `additional`, `holidays`, `absences`,
+`closedMonths`, `audit`) y con `{}` `settings`. Antes, un estado así dejaba la
+app sin abrir.
+
 Antes de conectar el objeto, `replace()` recorre sus textos y cambia `<`, `>`,
 `"`, `'` y las entidades HTML (`&quot;`, `&#39;`…) por equivalentes
 tipográficos (`‹ › ” ’ ＆`). Muchas pantallas de `index.html` arman HTML con
@@ -259,6 +266,14 @@ migración (`*_migrated`, `*_legacy_company`), las preferencias del menú y de
 Análisis de ventas y Planificación rol, y lo que solo existe en este equipo
 (pendientes agregados a mano, auditoría auxiliar, notificaciones revisadas,
 actividad V12 y avisos de asistencia).
+
+### Invitación y recuperación de contraseña
+
+`auth.js` entra en modo invitación o recuperación (pide una contraseña nueva)
+solo si la URL trae `type=invite|recovery` **y** las credenciales del enlace de
+Supabase (`access_token` o `code`). Con solo `type=…`, un navegador con la
+sesión de otra persona abierta permitía fijarle una contraseña nueva sin pasar
+por el correo.
 
 Si quedan cambios sin subir (`:pending`), primero intenta subirlos (hasta 8 s).
 Si no puede, pregunta antes de cerrar: al cancelar, la sesión y los cambios
