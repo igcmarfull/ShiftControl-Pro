@@ -6,6 +6,8 @@
 // lo entrega InvoicePdf.extractText y el cálculo está en invoice-cost-calc.js.
 
 const EXCELJS_URL='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+// Huella del archivo: el navegador no lo ejecuta si el CDN entrega otro.
+const EXCELJS_SRI='sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';
 const LOGO_URL='src/assets/prosercom-logo.png';
 const MAX_BYTES=8*1024*1024;
 const $=id=>document.getElementById(id);
@@ -109,6 +111,8 @@ function loadExcel(){
     libPromise=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.src=EXCELJS_URL;
+      script.integrity=EXCELJS_SRI;
+      script.crossOrigin='anonymous';
       script.onload=()=>resolve(window.ExcelJS);
       script.onerror=()=>{libPromise=null;reject(new Error('No se pudo cargar el generador de Excel. Revisa tu conexión.'))};
       document.head.appendChild(script);

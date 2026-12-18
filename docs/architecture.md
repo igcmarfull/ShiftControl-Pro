@@ -11,7 +11,7 @@ ShiftControl Pro es una aplicación web de una sola página, ejecutada directame
 - documento de entrada: `index.html`;
 - JavaScript: scripts clásicos, sin módulos ESM ni transpilación;
 - estilos: CSS inline en `index.html` y `src/v20-interface.css`;
-- dependencia externa: `@supabase/supabase-js@2`, cargada desde jsDelivr;
+- dependencia externa: `@supabase/supabase-js@2.120.1`, cargada desde jsDelivr con versión fija y huella SRI (ver ADR-010 en `decisions.md`);
 - persistencia: almacenamiento del navegador más sincronización del estado principal a Supabase;
 - despliegue, empaquetado y servidor: no están definidos en el repositorio.
 

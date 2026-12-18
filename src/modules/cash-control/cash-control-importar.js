@@ -5,14 +5,14 @@
    Sección de cash-control.js en su propio archivo (se carga antes que él): recibe en X las utilidades y el estado
    comunes, y devuelve sus funciones. */
 (window.CashControlParts=window.CashControlParts||{}).importar=function(X){
-const {$,C,I,MAX_BYTES,S,SHEETJS_URL,activeEmployees,aliases,client,companyId,depositTimes,dmy,empOptions,err,esc,
+const {$,C,I,MAX_BYTES,S,SHEETJS_URL,SHEETJS_SRI,activeEmployees,aliases,client,companyId,depositTimes,dmy,empOptions,err,esc,
   foot,head,layer,money,nameOf,pages,people,planned,q,rpc,run,suggestions,toast,todayOp,userName,val}=X;
 
 /* ------------------------------------------------------------------ importación */
 let libPromise=null;
 function loadLib(){
   if(window.XLSX)return Promise.resolve(window.XLSX);
-  if(!libPromise)libPromise=new Promise((res,rej)=>{const s=document.createElement('script');s.src=SHEETJS_URL;s.onload=()=>res(window.XLSX);
+  if(!libPromise)libPromise=new Promise((res,rej)=>{const s=document.createElement('script');s.src=SHEETJS_URL;s.integrity=SHEETJS_SRI;s.crossOrigin='anonymous';s.onload=()=>res(window.XLSX);
     s.onerror=()=>{libPromise=null;rej(new Error('No se pudo cargar el lector de Excel. Revisa tu conexión.'))};document.head.appendChild(s)});
   return libPromise;
 }

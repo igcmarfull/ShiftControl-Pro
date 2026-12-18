@@ -7,6 +7,8 @@
 // en documents-render.js. Solo recuerda en este navegador quién firma por la empresa (localStorage).
 
 const DOCX_URL='https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';
+// Huella del archivo: el navegador no lo ejecuta si el CDN entrega otro.
+const DOCX_SRI='sha384-4xaIisuLEy2lo2HkB2C4rEf7v8jbTb2kuogX6TkuEt9feTWKBSFSOzsqNNbV+sKh';
 const LOGO_URL='src/assets/prosercom-logo.png';
 const PREFS_KEY='shiftcontrol.documents.prefs';
 const $=id=>document.getElementById(id);
@@ -173,6 +175,8 @@ function loadDocx(){
     libPromise=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.src=DOCX_URL;
+      script.integrity=DOCX_SRI;
+      script.crossOrigin='anonymous';
       script.onload=()=>resolve(window.docx);
       script.onerror=()=>{libPromise=null;reject(new Error('No se pudo cargar el generador de Word. Revisa tu conexión.'))};
       document.head.appendChild(script);

@@ -88,9 +88,11 @@ Estas entradas documentan decisiones inferidas directamente del código y del hi
 ## ADR-010 — Dependencia de Supabase desde CDN
 
 - Estado: vigente.
-- Contexto: `index.html` carga `@supabase/supabase-js@2` desde jsDelivr.
+- Contexto: `index.html` carga `@supabase/supabase-js` desde jsDelivr.
 - Decisión observada: no empaquetar la librería dentro del repositorio.
 - Consecuencia: la sincronización remota depende de conectividad y disponibilidad del CDN; la ruta local sigue disponible.
+- Actualización (diciembre 2026): la versión queda fija (`2.120.1`, archivo `dist/umd/supabase.js`) con huella SRI (`integrity` + `crossorigin`). Lo mismo para las librerías que se cargan al usarlas: SheetJS `xlsx@0.18.5`, ExcelJS 4.4.0 y docx 8.5.0 (constantes `*_SRI` junto a cada `*_URL`). Si el CDN entrega otro archivo, el navegador no lo ejecuta. Para actualizar una librería hay que cambiar la URL **y** su huella a la vez (`curl -s URL | openssl dgst -sha384 -binary | openssl base64 -A`). pdf.js queda sin huella porque además carga un *worker*.
+- SheetJS se mantiene en 0.18.5 a propósito: 0.20.3 lee distinto los `.xls` de tipo HTML/CSV que exportan algunos POS (fechas `dd-mm-aaaa hh:mm` como año 1924, horas corridas 3 h). Subirla requiere probar antes con archivos reales de cada importación.
 
 ## ADR-011 — Documentar antes de ampliar la arquitectura
 

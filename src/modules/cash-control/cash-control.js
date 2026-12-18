@@ -20,6 +20,8 @@ const dmy=iso=>iso?String(iso).slice(0,10).split('-').reverse().join('-'):'—';
 const hm=ts=>ts?String(ts).slice(11,16):'';
 const MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const SHEETJS_URL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+// Huella del archivo: el navegador no lo ejecuta si el CDN entrega otro.
+const SHEETJS_SRI='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
 const MAX_BYTES=8*1024*1024;
 const KIND_LABEL={trabajadora:'Trabajadora',custodia:'Transferencia de custodia',otro:'No es venta de isla',sin_atribuir:'Sin atribuir'};
 const ENV_LABEL={recibido:'Recibido',verificado:'Verificado',observado:'Observado',anulado:'Anulado'};
@@ -1075,7 +1077,7 @@ function init(){
 /* ------------------------------------------------------------------ partes */
 // Cada sección recibe lo común (y lo de las secciones anteriores) en X y devuelve sus funciones. Si falta un archivo,
 // la pestaña lo dice en vez de fallar a medias.
-const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MONTHS,SHEETJS_URL,MAX_BYTES,KIND_LABEL,
+const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MONTHS,SHEETJS_URL,SHEETJS_SRI,MAX_BYTES,KIND_LABEL,
   ENV_LABEL,MESSAGES,nowLocal,todayOp,S,toError,rpc,q,PAGE,MAX_ROWS,pages,range,prevRange,monthRange,TREND_MAX,
   trendRange,periodLabel,periodShort,shiftPeriod,employees,activeEmployees,nameOf,people,areaOf,inArea,
   AREA_LABEL,withArea,planned,depositTimes,aliases,load,calcInput,storedDay,dayRows,custodyCalc,compute,delta,

@@ -8,6 +8,8 @@
 // El cálculo está en sales-analysis-calc.js.
 
 const SHEETJS_URL='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+// Huella del archivo: el navegador no lo ejecuta si el CDN entrega otro.
+const SHEETJS_SRI='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
 const MAX_BYTES=8*1024*1024;
 const PREFS_KEY='shiftcontrol.salesAnalysis.prefs';
 const $=id=>document.getElementById(id);
@@ -48,6 +50,8 @@ function loadLib(){
     libPromise=new Promise((resolve,reject)=>{
       const script=document.createElement('script');
       script.src=SHEETJS_URL;
+      script.integrity=SHEETJS_SRI;
+      script.crossOrigin='anonymous';
       script.onload=()=>resolve(window.XLSX);
       script.onerror=()=>{libPromise=null;reject(new Error('No se pudo cargar el lector de Excel. Revisa tu conexión.'))};
       document.head.appendChild(script);

@@ -12,7 +12,7 @@ Módulo `src/modules/exports/report-excel.js` (`window.ReportExcel`) y menú `sr
 - Cada descarga queda en el historial (`log`, `save`, `renderAudit`).
 
 ## Dependencias
-- **ExcelJS 4.4.0** desde `cdnjs.cloudflare.com`, cargada solo al exportar (igual que SheetJS en la importación de ventas). Sin conexión a esa CDN el Excel no se genera y se avisa; el CSV sigue funcionando.
+- **ExcelJS 4.4.0** desde `cdnjs.cloudflare.com` con huella SRI, cargada solo al exportar (igual que SheetJS en la importación de ventas). Sin conexión a esa CDN el Excel no se genera y se avisa; el CSV sigue funcionando.
 - El logo se lee de `src/assets/prosercom-logo.png`; si falla, el libro se genera sin logo.
 
 ## Verificación hecha y pendiente
