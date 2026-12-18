@@ -1,6 +1,6 @@
 (function(){
   'use strict';
-  // Menú «Exportar» de la página Reportes: Excel (ReportExcel) o el CSV de siempre.
+  // Menú «Exportar o imprimir» de la página Reportes: Excel (ReportExcel), el CSV de siempre o imprimir.
   // Los botones siguen siendo los de index.html; aquí solo se abre el menú junto a ellos.
   let menu=null;
 
@@ -25,7 +25,8 @@
     menu.setAttribute('role','menu');
     menu.innerHTML=`<button type="button" class="rx-it" role="menuitem" data-rx="xlsx"><i class="x">XLSX</i><span><b>Excel (.xlsx)</b><small>Formato Prosercom, con filtros y totales</small></span></button>`+
       `<button type="button" class="rx-it" role="menuitem" data-rx="csv"><i>CSV</i><span><b>CSV</b><small>Texto plano, como hasta ahora</small></span></button>`+
-      `<div class="rx-note">El archivo queda registrado en el historial.</div>`;
+      `<button type="button" class="rx-it" role="menuitem" data-rx="print"><i class="p">PDF</i><span><b>Imprimir o guardar PDF</b><small>Abre la vista de impresión del navegador</small></span></button>`+
+      `<div class="rx-note">Excel y CSV quedan registrados en el historial.</div>`;
     button.setAttribute('data-rx-open','1');
     document.body.appendChild(menu);
     const rect=button.getBoundingClientRect();
@@ -36,7 +37,8 @@
       if(!item)return;
       const choice=item.dataset.rx;
       close();
-      if(choice==='xlsx')window.ReportExcel?.download?.(accounting?'accounting':'operational');
+      if(choice==='print')window.print();
+      else if(choice==='xlsx')window.ReportExcel?.download?.(accounting?'accounting':'operational');
       else if(accounting)window.exportAccountingCSV?.();
       else window.exportMonthlyCSV?.();
     });

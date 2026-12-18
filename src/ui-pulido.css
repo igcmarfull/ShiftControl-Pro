@@ -1,0 +1,84 @@
+/* Pulido visual (diciembre 2026): íconos de línea en vez de símbolos sueltos,
+   menú «Herramientas» en Planificación, «Exportar o imprimir» en Reportes,
+   mes y año en español en Finanzas, páginas vacías con primeros pasos y
+   acciones con ícono en Trabajadores. Se carga al final. */
+
+/* 1. Íconos de línea (mismo trazo que el dock) */
+.ui-ico{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px}
+.global-period-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#planning .planning-tool-icon .ui-ico{width:18px;height:18px;vertical-align:middle}
+
+/* 2. Planificación: en escritorio, Deshacer y Rehacer solo con ícono y el
+   resto de las herramientas dentro de «Herramientas ▾». En el celular sigue
+   la fila de botones con ícono de siempre. */
+.planning-tools-menu{display:none}
+@media (min-width:768px){
+  #planning .topbar>.planning-actions,#reports .topbar>.reports-v32-actions{max-width:none}
+  #planning .planning-tool-extra{display:none!important}
+  #planning .planning-tool-iconic{display:inline-grid;place-items:center;width:40px;min-width:40px;padding:0!important}
+  #planning .planning-tool-iconic .planning-tool-icon{display:grid;place-items:center}
+  #planning .planning-tool-iconic .planning-tool-desktop{display:none!important}
+  #planning .planning-tools-menu{display:block}
+}
+.ui-menu{position:relative}
+.ui-menu>summary{list-style:none;display:inline-flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap;user-select:none}
+.ui-menu>summary::-webkit-details-marker{display:none}
+.ui-menu .ui-chev{width:14px;height:14px;transition:transform .15s ease}
+.ui-menu[open] .ui-chev{transform:rotate(180deg)}
+.ui-menu-panel{position:absolute;right:0;top:calc(100% + 6px);z-index:60;min-width:260px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 18px 40px -12px rgba(0,0,0,.45)}
+.ui-menu-panel button{display:flex;align-items:flex-start;gap:11px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.ui-menu-panel button .ui-ico{width:18px;height:18px;margin-top:1px;color:var(--muted)}
+.ui-menu-panel button:hover,.ui-menu-panel button:focus-visible{background:var(--panel2);outline:none}
+.ui-menu-panel button:hover .ui-ico,.ui-menu-panel button:focus-visible .ui-ico{color:var(--text)}
+.ui-menu-panel b{display:block;font-size:13.5px;font-weight:600}
+.ui-menu-panel small{display:block;margin-top:1px;color:var(--muted);font-size:11.5px;line-height:1.35}
+
+/* 3. Reportes: un botón «Exportar o imprimir» y KPI con ícono en un cuadrito de color */
+#reports .report-export-btn{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+#reports .report-export-btn .ui-chev{width:14px;height:14px}
+#reports .reports-v32-kpi-icon .ui-ico{width:18px;height:18px;vertical-align:middle}
+#reports .reports-v32-kpi .reports-v32-kpi-icon{display:grid!important;place-items:center;width:34px!important;height:34px!important;border-radius:10px!important;font-size:0!important}
+#reports .reports-v32-kpi-planned .reports-v32-kpi-icon{background:var(--soft-bg)!important;color:var(--soft-fg)!important}
+#reports .reports-v32-kpi-present .reports-v32-kpi-icon{background:var(--ok-bg)!important;color:var(--ok-fg)!important}
+#reports .reports-v32-kpi-absent .reports-v32-kpi-icon{background:var(--dan-bg)!important;color:var(--dan-fg)!important}
+#reports .reports-v32-kpi-extra .reports-v32-kpi-icon{background:color-mix(in srgb,var(--purple) 16%,transparent)!important;color:var(--purple)!important}
+@media (max-width:767px){
+  #reports .reports-v32-kpi .reports-v32-kpi-icon{width:28px!important;height:28px!important;border-radius:9px!important}
+  #reports .reports-v32-kpi-icon .ui-ico{width:16px;height:16px}
+}
+
+/* 4. Finanzas: mes y año en español (el control nativo sale en inglés) */
+#financeMonth[hidden]{display:none!important}
+.finance-period-combo{display:flex;gap:8px;align-items:center;min-width:0}
+.finance-period-combo .select{min-width:0}
+@media (max-width:767px){
+  #finance .finance-actions{grid-template-columns:auto minmax(0,1fr) 42px!important}
+  #finance .finance-period-combo{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:7px}
+  #finance .finance-period-combo .select{width:100%;height:38px;min-height:38px;padding-top:0;padding-bottom:0}
+}
+
+/* 5. Páginas vacías (Ventas, Máquinas de café): primeros pasos con botón directo */
+.ui-empty{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center;margin:12px 0;padding:32px 34px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(135deg,var(--panel) 0%,color-mix(in srgb,var(--blue) 7%,var(--panel)) 100%)}
+.ui-empty-icon{display:grid;place-items:center;width:52px;height:52px;margin-bottom:16px;border-radius:15px;background:var(--soft-bg);color:var(--soft-fg)}
+.ui-empty-icon .ui-ico{width:26px;height:26px}
+.ui-empty h3{margin:0 0 6px;color:var(--text);font-size:20px;letter-spacing:-.01em}
+.ui-empty p{max-width:46ch;margin:0 0 18px;color:var(--muted);font-size:14px;line-height:1.5}
+.ui-empty-cta{display:flex;flex-wrap:wrap;gap:10px}
+.ui-empty-steps{display:grid;gap:10px;margin:0;padding:0;list-style:none;counter-reset:ui-step}
+.ui-empty-steps li{counter-increment:ui-step;display:grid;grid-template-columns:30px 1fr;column-gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--panel2) 70%,transparent)}
+.ui-empty-steps li::before{content:counter(ui-step);grid-row:span 2;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--panel3);color:var(--text);font-size:13px;font-weight:700}
+.ui-empty-steps b{color:var(--text);font-size:13.5px}
+.ui-empty-steps span{color:var(--muted);font-size:12.5px}
+@media (max-width:767px){
+  .ui-empty{grid-template-columns:1fr;gap:18px;padding:22px}
+}
+
+/* 6. Trabajadores: Editar y Eliminar con ícono (el nombre sale al pasar el mouse) */
+#employees .row-actions .row-icon{display:inline-grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted)}
+#employees .row-actions .row-icon .ui-ico{width:18px;height:18px}
+#employees .row-actions .row-icon:hover,#employees .row-actions .row-icon:focus-visible{border-color:var(--line);background:var(--panel2);color:var(--text)}
+body #employees .employees-desktop-table .row-actions .icon-btn.row-icon-danger:last-child{border-color:transparent;background:transparent;color:var(--muted)}
+body #employees .employees-desktop-table .row-actions .icon-btn.row-icon-danger:last-child:hover,
+body #employees .employees-desktop-table .row-actions .icon-btn.row-icon-danger:last-child:focus-visible{border-color:transparent;background:var(--dan-bg);color:var(--dan-fg)}
+
+@media print{.ui-menu{display:none!important}}

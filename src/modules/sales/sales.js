@@ -269,13 +269,20 @@ function rangeOptions(data,rg){
   const items=[['7','Últimos 7 días'],['30','Últimos 30 días'],...monthsOf(data.rows).map(ym=>['m:'+ym,monthName(ym)[0].toUpperCase()+monthName(ym).slice(1)]),['all','Todo el período']];
   return items.map(([key,label])=>`<option value="${esc(key)}"${rg.key===key?' selected':''}>${esc(label)}</option>`).join('');
 }
+// Sin inventarios activos: primeros pasos en vez de una sola línea de texto.
+function emptyState(){
+  const go=typeof window.showView==='function'&&window.roleCanOpenView?.(null,'inventory')!==false
+    ?'<button type="button" class="btn primary" onclick="showView(\'inventory\')">Ir a Inventarios</button>':'';
+  return `<div class="ui-empty"><div class="ui-empty-main"><div class="ui-empty-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></div><h3>Aún no hay ventas para mostrar</h3><p>Ventas se arma con tus inventarios y el archivo del POS. Son dos pasos y quedan guardados.</p><div class="ui-empty-cta">${go}<button type="button" class="btn" data-act="sales-import">Importar ventas</button></div></div>`+
+    '<ol class="ui-empty-steps"><li><b>Crea un inventario</b><span>Productos de la tienda o de la isla</span></li><li><b>Importa el archivo del POS</b><span>Excel o CSV del cierre del día</span></li><li><b>Revisa las ventas por producto</b><span>Aparecen aquí automáticamente</span></li></ol></div>';
+}
 function render(){
   const root=$('salesRoot');
   if(!root)return;
   const head=`<div class="sl-head"><div><h1>Ventas</h1><p>Lo que vendes por producto, según el POS. El stock está en Inventarios y el control de los vasos en Máquinas de café.</p></div><div class="sl-acts"><button type="button" class="sl-btn ghost" data-act="sales-import">Importar ventas</button></div></div>`;
   if(S.status==='idle'){root.innerHTML=head+'<div class="sl-note">Cargando…</div>';return}
   if(S.status==='unavailable'||S.status==='error'){root.innerHTML=head+`<div class="sl-note">${esc(S.message||'No se pudo cargar.')} <button type="button" class="sl-link" data-sl="reload">Reintentar</button></div>`;return}
-  if(S.status==='missing'){root.innerHTML=head+'<div class="sl-note">No encuentro inventarios activos. Créalos en Inventarios para ver sus ventas aquí.</div>';return}
+  if(S.status==='missing'){root.innerHTML=head+emptyState();return}
   const tabs=`<div class="sl-tabs top" role="tablist">${visibleTabs().map(tab=>`<button type="button" role="tab" data-sl="tab" data-v="${tab.key}" class="${S.tab===tab.key?'on':''}">${esc(tab.label)}</button>`).join('')}</div>`;
   if(!S.cache[cacheKey(tabDef())]){root.innerHTML=head+`<div class="sl-bar">${tabs}</div><div class="sl-note">Cargando…</div>`;return}
   const data=tabData();

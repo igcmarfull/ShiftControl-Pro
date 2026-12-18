@@ -4,6 +4,7 @@
 .rx-it:hover,.rx-it:focus-visible{background:color-mix(in srgb,var(--blue,#0f4c9c) 10%,transparent);outline:none}
 .rx-it i{flex:none;width:38px;height:36px;border-radius:10px;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:10.5px;color:#fff;background:#667085}
 .rx-it i.x{background:#1f7a4a}
+.rx-it i.p{background:var(--blue,#0f4c9c)}
 .rx-it b{display:block;font-size:14px}
 .rx-it small{display:block;color:var(--muted,#667085);font-size:12px;margin-top:1px}
 .rx-note{border-top:1px solid var(--line,#edf0f7);margin-top:6px;padding:10px 12px 4px;color:var(--muted,#667085);font-size:11.5px}

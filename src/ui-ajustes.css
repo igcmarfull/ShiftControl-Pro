@@ -26,17 +26,7 @@
   .v37-employee-fab{bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;z-index:1160!important}
 }
 
-/* 5. Trabajadores: «Eliminar» deja de ser rojo en cada fila; se pone rojo
-   solo al pasar el mouse o enfocarlo. */
-body #employees .employees-desktop-table .row-actions .icon-btn:last-child{
-  border-color:var(--line);
-  color:var(--muted);
-}
-body #employees .employees-desktop-table .row-actions .icon-btn:last-child:hover,
-body #employees .employees-desktop-table .row-actions .icon-btn:last-child:focus-visible{
-  border-color:color-mix(in srgb,var(--red) 45%,var(--line));
-  color:var(--red);
-}
+/* 5. Trabajadores: las acciones de cada fila ahora son íconos (ver ui-pulido.css). */
 
 /* 6. Planificación: un solo nombre por fila (completo en escritorio, nombre
    de pila en el celular) y sombra en las columnas fijas cuando hay días

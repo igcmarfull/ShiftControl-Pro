@@ -204,6 +204,13 @@ function formHtml(m){
     <div class="cf-kp"><div><small>Tolerancia por tramo</small><b>±${m.tolerance} vasos</b></div><div><small>Numeral del día</small><b>El más alto</b></div></div>
     ${isAdmin()?'<button type="button" class="cf-btn ghost" data-cf="config">Configurar máquina</button>':''}${saved}</div></aside>`;
 }
+// Sin máquinas: primeros pasos en vez de una sola línea de texto.
+function emptyState(){
+  const admin=isAdmin();
+  const cta=admin?'<div class="ui-empty-cta"><button type="button" class="btn primary" data-cf="new">+ Nueva máquina</button><button type="button" class="btn" data-act="sales-import">Importar ventas</button></div>':'';
+  return `<div class="ui-empty"><div class="ui-empty-main"><div class="ui-empty-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h12v6a6 6 0 0 1-12 0z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3"/></svg></div><h3>${admin?'Registra tu primera máquina de café':'Todavía no hay máquinas de café'}</h3><p>${admin?'Compara el numeral de cada máquina con los vasos vendidos en el POS y detecta diferencias día a día.':'El administrador debe crearlas. Cuando existan, aquí anotas el numeral de cada turno.'}</p>${cta}</div>`+
+    '<ol class="ui-empty-steps"><li><b>Crea la máquina</b><span>Nombre y numeral inicial</span></li><li><b>Anota el numeral diario</b><span>Al cierre de cada turno</span></li><li><b>Importa las ventas del POS</b><span>Se cruzan con los vasos vendidos</span></li></ol></div>';
+}
 function render(){
   const root=$('coffeeRoot');
   if(!root)return;
@@ -211,7 +218,7 @@ function render(){
   if(S.status==='unavailable'){root.innerHTML=`${head}<div class="cf-note">Las máquinas de café todavía no están habilitadas en el servidor.</div>`;return}
   if(S.status==='error'){root.innerHTML=`${head}<div class="cf-err">${esc(S.message)}</div><button type="button" class="cf-btn" data-cf="reload">Reintentar</button>`;return}
   if(S.status!=='ready'){root.innerHTML=`${head}<div class="cf-note">${S.loading?'Cargando…':'Esperando la sesión…'}</div>`;return}
-  if(!S.machines.length){root.innerHTML=`${head}<div class="cf-note">Todavía no hay máquinas. ${isAdmin()?'Crea la primera con «Nueva máquina».':'El administrador debe crearlas.'}</div>`;return}
+  if(!S.machines.length){root.innerHTML=head+emptyState();return}
   const m=machine();
   const tabs=S.machines.filter(item=>item.active||isAdmin()).map(item=>`<button type="button" class="${item.id===S.selected?'on':''}" data-cf="tab" data-id="${esc(item.id)}">${esc(item.name)}${item.active?'':' (inactiva)'}</button>`).join('');
   const codes=S.codes.filter(code=>code.machine_id===m.id).length;

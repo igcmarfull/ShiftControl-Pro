@@ -69,3 +69,15 @@ Cinco temas a elegir; solo cambian colores. `src/ui-temas.css` se carga después
 - **Dónde se elige:** Configuración → Apariencia (cinco tarjetas con miniatura) y, para cualquier rol incluidas las jefas, el botón ◐ de la tarjeta del usuario en el menú lateral; en celular, «Tema de este equipo» en el centro de acciones. Ya no pide el permiso de administrar configuración.
 - **Código:** `THEME_OPTIONS`, `currentThemeId()`, `applyTheme()`, `setTheme(id)` y el menú flotante `#themeMenu` (`toggleThemeMenu`, `closeThemeMenu`) en `index.html`.
 - Verificado con Playwright: los cinco temas en escritorio, tablet (1024 y 820 px) y celular, como administrador y como jefa; todas las vistas sin errores en Grafito, Marino Prosercom y Claro Prosercom; recargar conserva el tema y el estado remoto no cambia.
+
+## Pulido visual (diciembre 2026)
+
+Reglas en `src/ui-pulido.css` (se carga al final) y cierre de menús en `src/ui-pulido.js`.
+
+- **Íconos de línea**: «Hoy», las herramientas de Planificación y las cifras de Reportes usan SVG con el mismo trazo que el dock (`.ui-ico`), en vez de símbolos sueltos (◎ ↶ ♧ ▣ …).
+- **Planificación (escritorio)**: Deshacer y Rehacer quedan solo con ícono; Duplicar mes, Aplicar patrón, Asignación masiva y Alertas pasan al menú «Herramientas ▾» (`details.ui-menu`). «Cerrar mes» sigue como botón principal. En el celular no cambia la fila de botones con ícono.
+- **Reportes**: un solo botón «Exportar o imprimir ▾» (Excel, CSV o imprimir/guardar PDF) junto a «Generar liquidación mensual». En el celular el año ya no se corta.
+- **Finanzas**: el mes se elige con dos listas en español (mes y año); el valor sigue en `#financeMonth`, ahora oculto, porque el control nativo salía en inglés.
+- **Páginas vacías**: Ventas (sin inventarios) y Máquinas de café (sin máquinas) muestran primeros pasos numerados y botones directos (`.ui-empty`).
+- **Trabajadores**: Editar y Eliminar son íconos de lápiz y papelero con nombre al pasar el mouse; el papelero se pone rojo solo al pasar el mouse.
+- **Celular**: los botones flotantes «+» de Trabajadores y Facturas van sobre el dock (antes el de Trabajadores lo tapaba).

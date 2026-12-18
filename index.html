@@ -4900,7 +4900,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261210-pacto">
 <link rel="stylesheet" href="src/modules/sales/sales.css">
 <link rel="stylesheet" href="src/ui-papel.css">
-<link rel="stylesheet" href="src/report-export.css">
+<link rel="stylesheet" href="src/report-export.css?v=20261218-pulido">
 
 
 <style id="v35-reportes-impresion-profesional">
@@ -5861,10 +5861,11 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/brand-prosercom.css?v=20261016-prosercom">
 <link rel="stylesheet" href="src/ui-evaluaciones.css?v=20261103-eval">
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
-<link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-arreglos">
+<link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-pulido">
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
-<link rel="stylesheet" href="src/ui-dock.css?v=20261218-dock">
+<link rel="stylesheet" href="src/ui-dock.css?v=20261218-pulido">
+<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-pulido">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -6147,7 +6148,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
         <div>
           <h2>Operación del día</h2>
         </div>
-        <div class="actions"><div class="od-seg role-admin-only" id="todayAreaSeg" role="tablist" aria-label="Área"><button type="button" role="tab" data-area="" class="on" onclick="setTodayArea('')">Todas</button><button type="button" role="tab" data-area="ISLA" onclick="setTodayArea('ISLA')">Isla</button><button type="button" role="tab" data-area="TIENDA" onclick="setTodayArea('TIENDA')">Tienda</button></div><button type="button" class="btn global-period-btn" title="Volver al período actual">◎ Hoy</button>
+        <div class="actions"><div class="od-seg role-admin-only" id="todayAreaSeg" role="tablist" aria-label="Área"><button type="button" role="tab" data-area="" class="on" onclick="setTodayArea('')">Todas</button><button type="button" role="tab" data-area="ISLA" onclick="setTodayArea('ISLA')">Isla</button><button type="button" role="tab" data-area="TIENDA" onclick="setTodayArea('TIENDA')">Tienda</button></div><button type="button" class="btn global-period-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <input class="field" type="date" id="todayDate" onchange="renderToday()" data-period-bound="true">
           <button class="btn" onclick="loadTodayBaseSchedule()">Cargar planificación base</button>
           <button class="btn" onclick="openTodayExceptions()">Registrar excepción</button>
@@ -6247,7 +6248,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <p id="todayText">Operación del día</p>
         </div>
         <div class="dashboard-actions executive-actions">
-          <button type="button" class="btn global-period-btn executive-today-btn" title="Volver al período actual">◎ Hoy</button>
+          <button type="button" class="btn global-period-btn executive-today-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <button class="btn executive-action-desktop" onclick="showView('weekly')">Ver cobertura semanal</button>
           <button class="btn executive-action-desktop" onclick="exportBackup()">Exportar respaldo</button>
           <details class="executive-mobile-menu">
@@ -6360,7 +6361,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <h2>Centro de trabajo</h2>
         </div>
         <div class="actions">
-          <button type="button" class="btn global-period-btn" title="Volver al período actual">◎ Hoy</button>
+          <button type="button" class="btn global-period-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <button class="btn" onclick="renderAll()">Actualizar</button>
         </div>
       </div>
@@ -6402,7 +6403,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
       <div class="topbar">
         <div><h2>Planificación mensual</h2><p>Asigna turnos, descansos y patrones completos.</p></div>
         <div class="actions planning-actions">
-          <button type="button" class="btn global-period-btn planning-period-today" title="Volver al período actual">◎ Hoy</button>
+          <button type="button" class="btn global-period-btn planning-period-today" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <div class="planning-period-combo">
             <select class="select" id="planMonth" onchange="renderPlanning()" data-period-bound="true"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select>
             <select class="select" id="planYear" onchange="renderPlanning()" data-period-bound="true"><option value="2027">2027</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option><option value="2022">2022</option><option value="2021">2021</option></select>
@@ -6410,13 +6411,17 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <button class="btn planning-month-nav" onclick="moveMonth(-1)" aria-label="Mes anterior">←</button>
           <button class="btn planning-month-nav" onclick="moveMonth(1)" aria-label="Mes siguiente">→</button>
           <div class="planning-mobile-tools" aria-label="Herramientas de planificación">
-            <button class="btn planning-tool" onclick="undoAction()" title="Deshacer"><span class="planning-tool-icon">↶</span><span class="planning-tool-label">Deshacer</span><span class="planning-tool-desktop"><span class="kbd">⌘Z</span></span></button>
-            <button class="btn planning-tool" onclick="redoAction()" title="Rehacer"><span class="planning-tool-icon">↷</span><span class="planning-tool-label">Rehacer</span><span class="planning-tool-desktop"><span class="kbd">⇧⌘Z</span></span></button>
-            <button class="btn planning-tool" onclick="openAlerts()" title="Alertas"><span class="planning-tool-icon">♧</span><span class="planning-tool-label">Alertas</span><span class="planning-tool-desktop">Alertas</span></button>
-            <button class="btn soft planning-tool" onclick="duplicatePreviousMonth()" title="Duplicar mes anterior"><span class="planning-tool-icon">▣</span><span class="planning-tool-label">Duplicar</span><span class="planning-tool-desktop">Duplicar mes anterior</span></button>
-            <button class="btn planning-tool" onclick="openPatternModal()" title="Aplicar patrón"><span class="planning-tool-icon">⌘</span><span class="planning-tool-label">Patrón</span><span class="planning-tool-desktop">Aplicar patrón</span></button>
-            <button class="btn soft planning-tool" onclick="openBulkModal()" title="Asignación masiva"><span class="planning-tool-icon">♙</span><span class="planning-tool-label">Masiva</span><span class="planning-tool-desktop">Asignación masiva</span></button>
-            <button class="btn primary planning-tool" id="closeMonthBtn" data-permission-action="month-closures.manage" onclick="toggleMonthClose()" title="Cerrar mes"><span class="planning-tool-icon">▢</span><span class="planning-tool-label">Cerrar</span><span class="planning-tool-desktop">Cerrar mes</span></button>
+            <button class="btn planning-tool planning-tool-iconic" onclick="undoAction()" title="Deshacer (Ctrl+Z)" aria-label="Deshacer"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></span><span class="planning-tool-label">Deshacer</span><span class="planning-tool-desktop"><span class="kbd">⌘Z</span></span></button>
+            <button class="btn planning-tool planning-tool-iconic" onclick="redoAction()" title="Rehacer (Ctrl+Shift+Z)" aria-label="Rehacer"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></span><span class="planning-tool-label">Rehacer</span><span class="planning-tool-desktop"><span class="kbd">⇧⌘Z</span></span></button>
+            <button class="btn planning-tool planning-tool-extra" onclick="openAlerts()" title="Alertas"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span><span class="planning-tool-label">Alertas</span><span class="planning-tool-desktop">Alertas</span></button>
+            <button class="btn soft planning-tool planning-tool-extra" onclick="duplicatePreviousMonth()" title="Duplicar mes anterior"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span><span class="planning-tool-label">Duplicar</span><span class="planning-tool-desktop">Duplicar mes anterior</span></button>
+            <button class="btn planning-tool planning-tool-extra" onclick="openPatternModal()" title="Aplicar patrón"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></span><span class="planning-tool-label">Patrón</span><span class="planning-tool-desktop">Aplicar patrón</span></button>
+            <button class="btn soft planning-tool planning-tool-extra" onclick="openBulkModal()" title="Asignación masiva"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span><span class="planning-tool-label">Masiva</span><span class="planning-tool-desktop">Asignación masiva</span></button>
+            <details class="planning-tools-menu ui-menu">
+              <summary class="btn" aria-haspopup="menu"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>Herramientas<svg class="ui-ico ui-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+              <div class="ui-menu-panel" role="menu"><button type="button" role="menuitem" onclick="this.closest('details').open=false;duplicatePreviousMonth()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span><b>Duplicar mes anterior</b><small>Copia los turnos del mes pasado</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openPatternModal()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span><b>Aplicar patrón</b><small>Rotación a uno o varios trabajadores</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openBulkModal()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg><span><b>Asignación masiva</b><small>Mismo turno a varias personas o días</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openAlerts()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span><b>Alertas</b><small>Revisa cargas y turnos sin cubrir</small></span></button></div>
+            </details>
+            <button class="btn primary planning-tool" id="closeMonthBtn" data-permission-action="month-closures.manage" onclick="toggleMonthClose()" title="Cerrar mes"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span class="planning-tool-label">Cerrar</span><span class="planning-tool-desktop">Cerrar mes</span></button>
           </div>
         </div>
       </div>
@@ -6454,7 +6459,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="weekly" class="view">
       <div class="topbar">
         <div><h2>Vista semanal</h2><p>Revisión detallada de planificación, ejecución y observaciones.</p></div>
-        <div class="actions weekly-desktop-actions"><button type="button" class="btn global-period-btn" title="Volver al período actual">◎ Hoy</button>
+        <div class="actions weekly-desktop-actions"><button type="button" class="btn global-period-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <button class="btn" onclick="moveWeek(-7)">← Semana</button>
           <input class="field" type="date" id="weekStart" onchange="renderWeekly()" data-period-bound="true">
           <button class="btn" onclick="moveWeek(7)">Semana →</button>
@@ -6492,7 +6497,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <h2>Registro real</h2>
           <p>Calendario mensual de lo que ocurrió realmente, separado de la planificación.</p>
         </div>
-        <div class="actions"><button type="button" class="btn global-period-btn" title="Volver al período actual">◎ Hoy</button>
+        <div class="actions"><button type="button" class="btn global-period-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <button class="btn" onclick="moveActualMonth(-1)">←</button>
           <select class="select" id="actualMonth" onchange="renderActualCalendar()" data-initialized="true" data-period-bound="true"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select>
           <select class="select" id="actualYear" onchange="renderActualCalendar()" data-initialized="true" data-period-bound="true"><option value="2025">2025</option><option value="2026">2026</option><option value="2027">2027</option></select>
@@ -6528,7 +6533,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     </section>
 
 <section id="execution" class="view">
-      <div class="topbar"><div><h2>Ejecución diaria</h2><p>Compara lo planificado con lo que ocurrió realmente.</p></div><div class="actions"><button type="button" class="btn global-period-btn" title="Volver al período actual">◎ Hoy</button><input class="field" type="date" id="executionDate" onchange="renderExecution()" data-period-bound="true"><button class="btn primary" onclick="openDailyModal()">Registrar</button></div></div>
+      <div class="topbar"><div><h2>Ejecución diaria</h2><p>Compara lo planificado con lo que ocurrió realmente.</p></div><div class="actions"><button type="button" class="btn global-period-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button><input class="field" type="date" id="executionDate" onchange="renderExecution()" data-period-bound="true"><button class="btn primary" onclick="openDailyModal()">Registrar</button></div></div>
       <div class="cards">
         <div class="card"><div class="metric-label">Planificados</div><div class="metric-value" id="ePlanned">1</div></div>
         <div class="card"><div class="metric-label">Presentes</div><div class="metric-value" id="ePresent">1</div></div>
@@ -6783,8 +6788,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <p>Gestiona faltantes, cuadraturas, gastos y aprobaciones de la estación.</p>
         </div>
         <div class="actions finance-actions">
-          <button type="button" class="btn global-period-btn finance-today-btn" onclick="financeSetToday()">◎ Hoy</button>
-          <input class="field finance-month-control" type="month" id="financeMonth" onchange="renderFinance()">
+          <button type="button" class="btn global-period-btn finance-today-btn" onclick="financeSetToday()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
+          <input class="field finance-month-control" type="month" id="financeMonth" onchange="renderFinance()" hidden>
+          <div class="finance-period-combo"><select class="select" id="financeMonthSel" aria-label="Mes" onchange="financeSetPeriod()"></select><select class="select" id="financeYearSel" aria-label="Año" onchange="financeSetPeriod()"></select></div>
           <button class="btn finance-export-desktop" onclick="exportFinanceCSV()">Exportar CSV</button>
           <details class="finance-mobile-menu">
             <summary class="btn" aria-label="Más acciones financieras" title="Más acciones">⋮</summary>
@@ -6871,7 +6877,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 
         <div class="deposit-toolbar">
           <label><span>Fecha</span><input class="field" id="depositDate" type="date" onchange="renderDeposits()"></label>
-          <button class="btn" onclick="depositSetToday()">◎ Hoy</button>
+          <button class="btn" onclick="depositSetToday()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <button class="btn" onclick="exportDepositsCSV()">Exportar CSV</button>
         </div>
 
@@ -7098,11 +7104,10 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="reports" class="view reports-v32">
       <div class="topbar reports-v32-topbar">
         <div class="reports-v32-heading"><h2>Reportes</h2></div>
-        <div class="actions reports-v32-actions"><button type="button" class="btn global-period-btn" title="Volver al período actual">◎ Hoy</button>
+        <div class="actions reports-v32-actions"><button type="button" class="btn global-period-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <select class="select" id="reportMonth" onchange="renderReports()" data-period-bound="true"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select>
           <select class="select" id="reportYear" onchange="renderReports()" data-period-bound="true"><option value="2027">2027</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option><option value="2022">2022</option><option value="2021">2021</option></select>
-          <button class="btn" id="reportExportBtn" aria-haspopup="menu" onclick="reportExportMenu(this,'operational')">Exportar ▾</button>
-          <button class="btn primary" onclick="window.print()">Imprimir reporte</button>
+          <button class="btn report-export-btn" id="reportExportBtn" aria-haspopup="menu" onclick="reportExportMenu(this,'operational')"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>Exportar o imprimir<svg class="ui-ico ui-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
           <button class="btn primary" data-permission-action="reports.financial" onclick="generatePayrollLiquidation()">Generar liquidación mensual</button>
         </div>
       </div>
@@ -7131,10 +7136,10 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
         <div class="print-only"><h1 id="printReportTitle">Reporte mensual · Mi Empresa · 2026-07</h1></div>
 
         <div class="cards reports-v32-kpis">
-          <div class="card reports-v32-kpi reports-v32-kpi-planned"><span class="reports-v32-kpi-icon" aria-hidden="true">▣</span><div><div class="metric-value" id="rPlanned">50</div><div class="metric-label">Turnos planificados</div></div></div>
-          <div class="card reports-v32-kpi reports-v32-kpi-present"><span class="reports-v32-kpi-icon" aria-hidden="true">✓</span><div><div class="metric-value" id="rPresent">10</div><div class="metric-label">Asistencias</div></div></div>
-          <div class="card reports-v32-kpi reports-v32-kpi-absent"><span class="reports-v32-kpi-icon" aria-hidden="true">✕</span><div><div class="metric-value" id="rAbsent">1</div><div class="metric-label">Ausencias</div></div></div>
-          <div class="card reports-v32-kpi reports-v32-kpi-extra"><span class="reports-v32-kpi-icon" aria-hidden="true">◷</span><div><div class="metric-value" id="rAdditional">3</div><div class="metric-label">Turnos extra</div></div></div>
+          <div class="card reports-v32-kpi reports-v32-kpi-planned"><span class="reports-v32-kpi-icon" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span><div><div class="metric-value" id="rPlanned">50</div><div class="metric-label">Turnos planificados</div></div></div>
+          <div class="card reports-v32-kpi reports-v32-kpi-present"><span class="reports-v32-kpi-icon" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><div><div class="metric-value" id="rPresent">10</div><div class="metric-label">Asistencias</div></div></div>
+          <div class="card reports-v32-kpi reports-v32-kpi-absent"><span class="reports-v32-kpi-icon" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><div><div class="metric-value" id="rAbsent">1</div><div class="metric-label">Ausencias</div></div></div>
+          <div class="card reports-v32-kpi reports-v32-kpi-extra"><span class="reports-v32-kpi-icon" aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><div class="metric-value" id="rAdditional">3</div><div class="metric-label">Turnos extra</div></div></div>
         </div>
 
         <section class="card report-charts" id="reportCharts" aria-label="Gráficos del mes"></section>
@@ -7346,7 +7351,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <h2>Historial de actividad</h2>
           <p>Registro cronológico de acciones y cambios realizados en la aplicación.</p>
         </div>
-        <div class="actions"><button type="button" class="btn global-period-btn" title="Volver al período actual">◎ Hoy</button>
+        <div class="actions"><button type="button" class="btn global-period-btn" title="Volver al período actual"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
           <button class="btn" onclick="exportAuditCSV()">Exportar historial</button>
           <button class="btn danger" onclick="clearAudit()">Limpiar historial</button>
         </div>
@@ -7434,7 +7439,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <div class="actions incidents-actions">
       <select class="select ops-area-select role-admin-only" aria-label="Área" onchange="setOpsAdminArea(this.value)"><option value="ISLA">Isla</option><option value="TIENDA">Tienda</option></select>
       <button class="btn incidents-desktop-all" onclick="filterOpsIncidents('all')">Ver todas</button>
-      <button class="btn incidents-mobile-today" type="button" onclick="incidentSetToday()">◎ Hoy</button>
+      <button class="btn incidents-mobile-today" type="button" onclick="incidentSetToday()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button>
       <button class="btn primary" type="button" onclick="focusIncidentForm()">＋ Nueva incidencia</button>
       <button class="btn incidents-mobile-more" type="button" onclick="openIncidentActionsSheet()" aria-label="Más acciones de incidencias" title="Más acciones">⋮</button>
     </div>
@@ -11337,8 +11342,8 @@ function renderEmployees(){
         <td><span class="status ${e.active!==false?'s-ok':'s-bad'}">${e.active!==false?'Activo':'Inactivo'}</span></td>
         <td>
           <div class="row-actions">
-            <button class="icon-btn" onclick="editEmployee('${e.id}')">Editar</button>
-            <button class="icon-btn" onclick="deleteEmployee('${e.id}')">Eliminar</button>
+            <button type="button" class="icon-btn row-icon" onclick="editEmployee('${e.id}')" title="Editar" aria-label="Editar a ${escapeHtml(e.name||'trabajador')}"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button>
+            <button type="button" class="icon-btn row-icon row-icon-danger" onclick="deleteEmployee('${e.id}')" title="Eliminar" aria-label="Eliminar a ${escapeHtml(e.name||'trabajador')}"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
           </div>
         </td>
       </tr>`).join('')
@@ -11466,7 +11471,6 @@ function switchReportTab(tab){
 
   const exportBtn=document.getElementById('reportExportBtn');
   if(exportBtn){
-    exportBtn.textContent='Exportar ▾';
     exportBtn.setAttribute('onclick',`reportExportMenu(this,'${operational?'operational':'accounting'}')`);
   }
 }
@@ -15445,7 +15449,7 @@ applyDensity();
       const button=document.createElement('button');
       button.type='button';
       button.className='btn global-period-btn';
-      button.textContent='◎ Hoy';
+      button.innerHTML='<svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy';
       button.title='Volver al período actual';
       button.addEventListener('click',function(){
         if(typeof goToCurrentPeriod==='function') goToCurrentPeriod();
@@ -17613,6 +17617,34 @@ function financeSetToday(){
   if(input)input.value=isoToday.slice(0,7);
   renderFinance();
 }
+// El mes se elige con dos listas (mes y año, en español) en vez del control
+// nativo, que el navegador muestra en inglés. El valor sigue en #financeMonth.
+function financeSyncPeriod(){
+  const input=document.getElementById('financeMonth');
+  const monthSel=document.getElementById('financeMonthSel');
+  const yearSel=document.getElementById('financeYearSel');
+  if(!input||!monthSel||!yearSel)return;
+  const [year,month]=(input.value||isoToday.slice(0,7)).split('-').map(Number);
+  if(!monthSel.options.length){
+    monthSel.innerHTML=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'].map((name,index)=>`<option value="${String(index+1).padStart(2,'0')}">${name}</option>`).join('');
+  }
+  const current=Number(isoToday.slice(0,4));
+  const years=[];
+  for(let y=Math.max(current+1,year);y>=Math.min(2021,year);y--)years.push(y);
+  if(yearSel.options.length!==years.length||Number(yearSel.options[0]?.value)!==years[0]){
+    yearSel.innerHTML=years.map(y=>`<option value="${y}">${y}</option>`).join('');
+  }
+  monthSel.value=String(month).padStart(2,'0');
+  yearSel.value=String(year);
+}
+function financeSetPeriod(){
+  const input=document.getElementById('financeMonth');
+  const monthSel=document.getElementById('financeMonthSel');
+  const yearSel=document.getElementById('financeYearSel');
+  if(!input||!monthSel||!yearSel)return;
+  input.value=`${yearSel.value}-${monthSel.value}`;
+  renderFinance();
+}
 function switchFinanceTab(tab){
   financeActiveTab=tab;
   document.querySelectorAll('[data-finance-tab]').forEach(btn=>btn.classList.toggle('active',btn.dataset.financeTab===tab));
@@ -17636,6 +17668,7 @@ function renderFinance(){
   if(getAppRole&&getAppRole()!=='admin')return;
   const monthInput=document.getElementById('financeMonth');
   if(monthInput&&!monthInput.value)monthInput.value=isoToday.slice(0,7);
+  financeSyncPeriod();
   const store=financeStore();
   const shortages=financeRowsForMonth(store.shortages);
   const reconciliations=financeRowsForMonth(store.reconciliations);
@@ -18447,7 +18480,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
   #reports .reports-v32-heading{margin-bottom:8px}
   #reports .reports-v32-heading h2{font-size:24px;line-height:1.05;margin:0 0 4px}
   #reports .reports-v32-heading p{font-size:12px;line-height:1.3;margin:0}
-  #reports .reports-v32-actions{display:grid!important;grid-template-columns:72px minmax(0,1fr) 82px;gap:6px!important;width:100%;align-items:center}
+  #reports .reports-v32-actions{display:grid!important;grid-template-columns:72px minmax(0,1fr) 96px;gap:6px!important;width:100%;align-items:center}
   #reports .reports-v32-actions .global-period-btn{grid-column:1;height:36px;padding:0 8px;font-size:12px}
   #reports .reports-v32-actions #reportMonth{grid-column:2;height:36px;min-width:0;padding:0 28px 0 10px;font-size:12px}
   #reports .reports-v32-actions #reportYear{grid-column:3;height:36px;min-width:0;padding:0 24px 0 9px;font-size:12px}
@@ -18664,7 +18697,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/inventory/inventory-api.js"></script>
 <script src="src/modules/inventory/inventory.js"></script>
 <script src="src/modules/inventory/inventory-sales.js"></script>
-<script src="src/modules/coffee/coffee.js"></script>
+<script src="src/modules/coffee/coffee.js?v=20261218-pulido"></script>
 <script src="src/modules/fuel/fuel-calc.js"></script>
 <script src="src/modules/fuel/fuel-import.js"></script>
 <script src="src/modules/fuel/fuel.js"></script>
@@ -18686,7 +18719,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/sales-analysis/sales-analysis.js"></script>
 <script src="src/modules/rol-planning/rol-planning-calc.js?v=20261210-pacto"></script>
 <script src="src/modules/rol-planning/rol-planning.js?v=20261210-pacto"></script>
-<script src="src/modules/sales/sales.js"></script>
+<script src="src/modules/sales/sales.js?v=20261218-pulido"></script>
 <script src="src/modules/suppliers/suppliers.js"></script>
 <script src="src/modules/suppliers/suppliers-ui.js"></script>
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
@@ -18707,7 +18740,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/ui-employees.js"></script>
 <script src="src/ui-audit.js"></script>
 <script src="src/modules/exports/report-excel.js"></script>
-<script src="src/ui-report-export.js"></script>
+<script src="src/ui-report-export.js?v=20261218-pulido"></script>
+<script src="src/ui-pulido.js?v=20261218-pulido"></script>
 <script src="src/ui-inbox.js"></script>
 <script src="src/storage.js?v=20261218-cache-jefe"></script>
 
