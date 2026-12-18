@@ -39,4 +39,8 @@ Correcciones puntuales sin cambiar datos, permisos ni cálculos. `src/ui-ajustes
   - Celular: el botón «+» de Trabajadores queda en la misma línea que el botón del menú.
   - Trabajadores (escritorio): «Eliminar» en gris; se pone rojo al pasar el mouse o enfocarlo.
   - Planificación: un solo nombre por fila (completo en escritorio, nombre de pila en celular) y desvanecido en las columnas fijas cuando hay días ocultos a un lado (`updateCalendarScrollHints()` en `index.html`).
+  - Títulos: sobre el título de cada pantalla aparece el nombre de su grupo del menú (por ejemplo «TIENDA Y COMPRAS»); los rótulos propios que tenían algunas pantallas se ocultan. Las pantallas del grupo «Hoy» no llevan.
+  - Pantallas vacías: Máquinas de café, Ventas, Historial de actividad y la tabla de Facturas usan el mismo estilo de Finanzas (borde punteado) con un ícono.
+  - Cifras en cero ($0, 0, —) se muestran atenuadas para que resalten las que tienen valor (clase `.mk-zero`).
+  - Centro de pagos en celular: filtros completos en dos columnas y el total pendiente en una línea, sin montarse sobre el aviso.
 - Verificado con Playwright en escritorio (1440×900), celular (iPhone 13) y tema claro, con datos ficticios; no probado en un iPad físico.

@@ -194,7 +194,48 @@
     setTimeout(()=>counts(nav),1500);
   }
 
+  // Nombre del grupo del menú sobre el título de cada pantalla y cifras en
+  // cero atenuadas. Las pantallas se vuelven a dibujar seguido: se revisa
+  // tras cada cambio del DOM, una vez por cuadro, y solo se toca lo que falta.
+  const ZERO=/^(\$\s?0|0|—|0\s?L|0\s?%|—\s?L)$/;
+  function eyebrows(nav){
+    nav.querySelectorAll('.nav-group:not(.mk-fav)').forEach(g=>{
+      const t=g.querySelector('.nav-group-title');
+      const label=(t?.dataset.label||t?.textContent||'').trim();
+      if(!label||label.toLowerCase()==='hoy')return;
+      g.querySelectorAll('.nav-btn[data-view]').forEach(b=>{
+        const h=document.getElementById(b.dataset.view)?.querySelector('h1,h2');
+        if(!h)return;
+        const prev=h.previousElementSibling;
+        if(prev?.classList.contains('mk-eyebrow')){if(prev.textContent!==label)prev.textContent=label;return}
+        if(prev?.classList.contains('eyebrow'))prev.classList.add('mk-replaced');
+        const e=document.createElement('span');
+        e.className='mk-eyebrow';
+        e.textContent=label;
+        h.before(e);
+      });
+    });
+  }
+  function zeros(){
+    document.querySelectorAll('.view.active .metric-value,.view.active .invoices-kpi-value,.view.active .card>strong,.view.active [class*=kpi] big,.view.active [class*=kpi] strong').forEach(el=>{
+      if(el.children.length>1)return;
+      const z=ZERO.test(el.textContent.trim());
+      if(el.classList.contains('mk-zero')!==z)el.classList.toggle('mk-zero',z);
+    });
+  }
+  function initPage(){
+    const nav=root();
+    if(!nav||document.body.dataset.mkPage)return;
+    document.body.dataset.mkPage='1';
+    let frame=0;
+    const run=()=>{frame=0;eyebrows(nav);zeros()};
+    new MutationObserver(()=>{if(!frame)frame=requestAnimationFrame(run)})
+      .observe(document.body,{childList:true,subtree:true,characterData:true});
+    run();
+  }
+
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initPage);else initPage();
   function icon(view){
     const name=MAP[view]||'doc';
     return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
