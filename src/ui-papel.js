@@ -210,9 +210,12 @@
     nav.querySelectorAll('.nav-group:not(.mk-fav)').forEach(g=>{
       const t=g.querySelector('.nav-group-title');
       const label=(t?.dataset.label||t?.textContent||'').trim();
-      if(!label||label.toLowerCase()==='hoy')return;
+      if(!label)return;
       g.querySelectorAll('.nav-btn[data-view]').forEach(b=>{
-        const h=document.getElementById(b.dataset.view)?.querySelector('h1,h2');
+        // Inicio operativo tiene su propia portada; la Bandeja dibuja su título en .abx-head
+        if(b.dataset.view==='operational-home')return;
+        const view=document.getElementById(b.dataset.view);
+        const h=view?.querySelector('.abx-head h3')||view?.querySelector('h1,h2');
         if(!h)return;
         const prev=h.previousElementSibling;
         if(prev?.classList.contains('mk-eyebrow')){if(prev.textContent!==label)prev.textContent=label;return}

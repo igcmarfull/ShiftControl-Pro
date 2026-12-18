@@ -101,3 +101,13 @@ Reglas en `src/ui-pulido.css` (se carga al final) y cierre de menús en `src/ui-
 - El número de página va en el margen de la hoja (`@page @bottom-right`), porque `counter(pages)` dentro del contenido daba «Página 0 de 0». Chrome y Edge lo muestran; Safari no dibuja ese margen y la hoja sale sin número.
 - El degradado inferior del celular (`body::after`) no se imprime.
 - «Generar liquidación mensual» lleva su hoja (`#payrollPrintSheet`) a `#printPortal`; antes imprimía el reporte operativo en su lugar.
+
+### Tercera pasada estética (diciembre 2026)
+
+Secciones 11 a 15 de `src/ui-pulido.css`:
+
+- **Vista semanal compacta** (`renderWeekly`): cada celda muestra el turno (o la ausencia como etiqueta: Vacaciones, Licencia, Permiso, Ausencia), «Libre» en vez de «D» y un ícono de resultado (✓ presente, ! atrasado, ✕ ausente, círculo punteado si falta marcar), con una línea de color abajo. El detalle completo queda en el `title` de la celda y en el modal del día. La columna de hoy va resaltada. Las celdas pasan de 105 a 62 px de alto.
+- **Registro real** (`renderActualCalendar`): en oscuro las fichas PR/AT/AU usan tinte oscuro en vez de colores pastel; en el celular cada estado es un punto de color sólido. Columna de hoy con «HOY», fin de semana sombreado y el resumen como barra de colores con números (el texto completo queda en el `title`). El resumen sigue oculto bajo 1101 px.
+- **Tabla de Reportes** (`renderReports`): fila de grupos (Turnos, Asistencia, Permisos y licencias, Pagos), ceros en gris, atrasos (3 o más) y ausencias (2 o más) destacados, monto pendiente como etiqueta y fila de Total (`#reportTotals`). El grupo «Pagos» se angosta a una columna si el rol no tiene `reports.financial`.
+- **Encabezados**: en escritorio todos los títulos de página miden 28 px y parten a la misma altura. `ui-papel.js` ahora también pone la etiqueta «Hoy» en ese grupo (menos en Inicio operativo, que tiene su portada); en la Bandeja la pone sobre `.abx-head h3`.
+- **Movimiento suave** (`ui-pulido.js`): al entrar a una pantalla se agrega `.ui-enter` por 700 ms (fundido con leve subida, escalonado) y las cifras grandes (22 px o más) suben contando; si el módulo redibuja la cifra durante el conteo, se deja de tocar. Las tarjetas que se pueden tocar se levantan 1 px al pasar el mouse. Con «reducir movimiento» del sistema no se anima nada. El bloque con el formulario fijo de Incidencias no se anima, porque un `transform` en su contenedor lo movería.

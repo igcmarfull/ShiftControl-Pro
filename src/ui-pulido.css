@@ -181,3 +181,147 @@ body.light .view :is(.ex-sh,.ev-st,.chief-home-secondary-card,.ops-incident,.ops
   border-color:rgba(15,27,51,.07)!important;background:rgba(15,27,51,.025)!important}
 .view .chief-home-secondary-card:hover{background:rgba(255,255,255,.06)!important}
 body.light .view .chief-home-secondary-card:hover{background:rgba(15,27,51,.05)!important}
+
+/* 11. Vista semanal compacta: turno (o ausencia) + ícono de resultado.
+   El detalle completo queda en el title de la celda y en el modal del día. */
+#weekly .week-cell{min-height:62px!important;display:flex;flex-direction:column;justify-content:center;gap:5px;cursor:pointer;transition:background .15s}
+#weekly .week-top{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+#weekly .week-top .badge{min-width:26px;padding:4px 7px;font-size:11px;border-radius:7px}
+#weekly .week-pill{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#weekly .week-off{font-size:11px;color:var(--muted);opacity:.65}
+#weekly .week-extra{background:rgba(55,213,197,.18);color:#7ff1e6}
+#weekly .week-result{margin-left:auto;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:10px;font-weight:800}
+#weekly .week-result svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#weekly .week-result.ok{background:rgba(52,199,123,.16);color:#4fd68f}
+#weekly .week-result.late{background:rgba(245,166,35,.17);color:#f5b94a}
+#weekly .week-result.abs{background:rgba(240,82,98,.17);color:#ff7f8d}
+#weekly .week-result.other{background:rgba(144,118,236,.18);color:#b6a3ff}
+#weekly .week-result.none{border:1px dashed rgba(255,255,255,.16)}
+#weekly .week-note{font-size:10.5px;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#weekly .week-cell.t-ok{box-shadow:inset 0 -2px 0 rgba(52,199,123,.5)}
+#weekly .week-cell.t-late{box-shadow:inset 0 -2px 0 rgba(245,166,35,.55)}
+#weekly .week-cell.t-abs{box-shadow:inset 0 -2px 0 rgba(240,82,98,.6)}
+#weekly .week-cell.is-today,#weekly .week-title.is-today{background:color-mix(in srgb,var(--blue) 8%,var(--panel))!important}
+#weekly .week-title.is-today{color:var(--blue)!important}
+#weekly .week-title.is-today::after{content:" · Hoy";font-weight:800}
+#weekly .week-title.is-weekend{color:var(--muted)}
+#weekly .week-name{min-height:62px}
+body.light #weekly .week-result.none{border-color:rgba(15,27,51,.2)}
+body.light #weekly .week-result.ok{color:#139a5a}
+body.light #weekly .week-result.late{color:#b7791f}
+body.light #weekly .week-result.abs{color:#d23b4c}
+body.light #weekly .week-result.other{color:#6b55c9}
+body.light #weekly .week-extra{color:#0f8f84}
+@media (max-width:767px){
+  #weekly .week-cell{min-height:54px!important;padding:7px 6px!important;gap:3px}
+  #weekly .week-top{gap:3px}
+  #weekly .week-top .badge{min-width:22px;padding:3px 5px;font-size:10px}
+  #weekly .week-pill{font-size:9px;padding:2px 6px}
+  #weekly .week-result{width:19px;height:19px}
+  #weekly .week-result svg{width:11px;height:11px}
+  #weekly .week-note{font-size:8.5px}
+  #weekly .week-title.is-today::after{content:"";display:block}
+}
+
+/* 12. Registro real: fichas con tinte oscuro (las pastel eran de tema claro),
+   columna de hoy, fin de semana sombreado y resumen con barra. */
+#actual .actual-calendar-grid .actual-status{width:30px;height:26px;border-radius:8px;font-size:10.5px;font-weight:750;letter-spacing:.02em}
+body:not(.light) #actual .actual-calendar-grid .actual-present{background:rgba(52,199,123,.16)!important;color:#5ee0a0!important;border-color:transparent!important}
+body:not(.light) #actual .actual-calendar-grid .actual-late{background:rgba(245,166,35,.17)!important;color:#f5b94a!important;border-color:transparent!important}
+body:not(.light) #actual .actual-calendar-grid .actual-absent{background:rgba(240,82,98,.17)!important;color:#ff8593!important;border-color:transparent!important}
+body:not(.light) #actual .actual-calendar-grid .actual-license{background:rgba(79,140,255,.17)!important;color:#8db4ff!important;border-color:transparent!important}
+body:not(.light) #actual .actual-calendar-grid .actual-vacation{background:rgba(144,118,236,.18)!important;color:#b6a3ff!important;border-color:transparent!important}
+body:not(.light) #actual .actual-calendar-grid .actual-permission{background:rgba(249,115,22,.17)!important;color:#ffa66b!important;border-color:transparent!important}
+#actual .actual-calendar-grid .actual-pending{background:transparent!important;border:1px dashed rgba(255,255,255,.12)!important;color:transparent!important;width:26px}
+body.light #actual .actual-calendar-grid .actual-pending{border-color:rgba(15,27,51,.15)!important}
+#actual .actual-calendar-grid .actual-shift{font-size:8.5px;opacity:.5;left:4px;top:2px}
+#actual .actual-calendar-grid .actual-empty-day{opacity:1}
+#actual .actual-calendar-grid .cal-cell.weekend,#actual .actual-calendar-grid .cal-head>div.is-weekend{background:rgba(255,255,255,.018)}
+body.light #actual .actual-calendar-grid .cal-cell.weekend,body.light #actual .actual-calendar-grid .cal-head>div.is-weekend{background:rgba(15,27,51,.025)}
+#actual .actual-calendar-grid .cal-cell.is-today,#actual .actual-calendar-grid .cal-head>div.is-today{background:color-mix(in srgb,var(--blue) 9%,transparent)!important;box-shadow:inset 1px 0 0 color-mix(in srgb,var(--blue) 45%,transparent),inset -1px 0 0 color-mix(in srgb,var(--blue) 45%,transparent)}
+#actual .actual-calendar-grid .cal-head>div.is-today{color:var(--blue)!important;font-weight:800}
+#actual .actual-calendar-grid .cal-head>div.is-today::after{content:"HOY";display:block;font-size:8px;letter-spacing:.08em;margin-top:1px}
+@media (min-width:1101px){#actual .actual-summary{display:flex!important}}
+#actual .actual-summary{flex-direction:column;justify-content:center;gap:6px;font-size:11px;line-height:1.2}
+#actual .as-bar{display:flex;height:6px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.06)}
+body.light #actual .as-bar{background:rgba(15,27,51,.07)}
+#actual .as-bar i{display:block;height:100%}
+#actual .as-bar .p,#actual .as-n .p::before{background:#34c77b}
+#actual .as-bar .l,#actual .as-n .l::before{background:#f5a623}
+#actual .as-bar .a,#actual .as-n .a::before{background:#f05262}
+#actual .as-bar .o,#actual .as-n .o::before{background:#8b7cf0}
+#actual .as-n{display:flex;gap:10px;color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+#actual .as-n span::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:1px}
+#actual .actual-legend .actual-dot{border:0!important;width:8px;height:8px;border-radius:50%}
+#actual .actual-legend .actual-present{background:#34c77b!important}
+#actual .actual-legend .actual-late{background:#f5a623!important}
+#actual .actual-legend .actual-absent{background:#f05262!important}
+#actual .actual-legend .actual-license{background:#4f8cff!important}
+#actual .actual-legend .actual-vacation{background:#9076ec!important}
+#actual .actual-legend .actual-permission{background:#f97316!important}
+#actual .actual-legend .actual-pending{background:transparent!important;border:1px dashed var(--muted)!important}
+@media (max-width:767px){
+  /* En el celular cada estado es un punto: color sólido para que se distinga */
+  body #actual.view .actual-calendar-grid .actual-present{background:#34c77b!important}
+  body #actual.view .actual-calendar-grid .actual-late{background:#f5a623!important}
+  body #actual.view .actual-calendar-grid .actual-absent{background:#f05262!important}
+  body #actual.view .actual-calendar-grid .actual-license{background:#4f8cff!important}
+  body #actual.view .actual-calendar-grid .actual-vacation{background:#9076ec!important}
+  body #actual.view .actual-calendar-grid .actual-permission{background:#f97316!important}
+  body #actual.view .actual-calendar-grid .actual-status{width:9px!important;height:9px!important}
+}
+
+/* 13. Tabla de Reportes: grupos de columnas, ceros en gris, destacados y fila de total */
+#reports .reports-v32-table table{font-variant-numeric:tabular-nums}
+#reports .reports-v32-table th:not(:first-child),#reports .reports-v32-table td:not(:first-child){text-align:center}
+#reports .reports-v32-table tr>:last-child:not(:first-child){text-align:right;padding-right:18px}
+#reports .reports-v32-table thead .rt-groups th{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;padding:10px 8px 4px;border-bottom:0;text-align:center!important}
+#reports .reports-v32-table thead .rt-groups th span{display:block;padding-bottom:6px;border-bottom:2px solid var(--rt-c,transparent)}
+#reports .rt-g-turnos{--rt-c:rgba(79,140,255,.55)}
+#reports .rt-g-asis{--rt-c:rgba(52,199,123,.55)}
+#reports .rt-g-perm{--rt-c:rgba(144,118,236,.55)}
+#reports .rt-g-pay{--rt-c:rgba(245,166,35,.55)}
+#reports .reports-v32-table thead tr:not(.rt-groups) th{font-size:11px;color:var(--muted);font-weight:650}
+#reports .reports-v32-table :is(td,th).rt-g{border-left:1px solid rgba(255,255,255,.06)}
+#reports .reports-v32-table thead .rt-groups th.rt-g{border-left:0}
+#reports .reports-v32-table td.rt-zero{color:color-mix(in srgb,var(--muted) 55%,transparent)}
+#reports .reports-v32-table td.rt-hot-late{color:#f5b94a;font-weight:700}
+#reports .reports-v32-table td.rt-hot-absent{color:#ff8593;font-weight:700}
+#reports .reports-v32-table td.rt-money b{display:inline-block;padding:3px 9px;border-radius:999px;background:rgba(245,166,35,.15);color:#f5b94a;font-weight:700}
+#reports .reports-v32-table tbody tr:hover td{background:rgba(255,255,255,.03)}
+#reports .reports-v32-table tfoot td{font-weight:800;border-top:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.025);padding-top:12px;padding-bottom:12px}
+body.light #reports .reports-v32-table :is(td,th).rt-g{border-left-color:rgba(15,27,51,.07)}
+body.light #reports .reports-v32-table tbody tr:hover td{background:rgba(15,27,51,.03)}
+body.light #reports .reports-v32-table td.rt-hot-late{color:#b7791f}
+body.light #reports .reports-v32-table td.rt-hot-absent{color:#d23b4c}
+body.light #reports .reports-v32-table td.rt-money b{color:#a8650f;background:rgba(245,166,35,.16)}
+body.light #reports .reports-v32-table tfoot td{border-top-color:rgba(15,27,51,.12);background:rgba(15,27,51,.025)}
+
+/* 14. Títulos de página iguales en escritorio: antes medían de 27 a 34 px según el módulo */
+@media (min-width:768px){
+  .view .topbar h2,#admin-inbox .abx-head h3,#dashboard .dashboard-heading h2,
+  #rolPlanning .rolp-head h1,#absences .page-head h1,#documents .dc-head h1,#sales .sl-head h1,
+  #salesAnalysis .sva-head h1,#fuel .fu-top h1,#inventory .inv-hmain h2,#coffee .cf-head h1,
+  #invcost .ifc-head h1,#suppliers .su-head h1{
+    font-size:28px!important;line-height:1.15!important;letter-spacing:-.022em!important;font-weight:750!important}
+  /* Módulos con unos px de más arriba: mismo punto de partida que el resto */
+  :is(#rolPlanning,#documents,#salesAnalysis,#fuel,#invcost) .mk-eyebrow{margin-top:-4px!important}
+  #dashboard .mk-eyebrow{margin-top:-6px!important}
+  #inventory .mk-eyebrow{margin-top:-2px!important}
+}
+
+/* 15. Movimiento suave al entrar a una pantalla (clase .ui-enter, la pone y
+   quita ui-pulido.js). El bloque con el formulario fijo de Incidencias queda
+   fuera: un transform en su contenedor lo movería de lugar. */
+@keyframes uiEnter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:no-preference){
+  .view.ui-enter>*:not(:has(.ops-form-panel)){animation:uiEnter .32s cubic-bezier(.2,.7,.2,1) both}
+  .view.ui-enter>*:nth-child(2){animation-delay:.03s}
+  .view.ui-enter>*:nth-child(3){animation-delay:.06s}
+  .view.ui-enter>*:nth-child(4){animation-delay:.09s}
+  .view.ui-enter>*:nth-child(5){animation-delay:.12s}
+  .view.ui-enter>*:nth-child(n+6){animation-delay:.15s}
+  /* Tarjetas que se pueden tocar: se levantan un poco al pasar el mouse */
+  .view :is(button.chief-home-secondary-card,.dc-card,.abx-kpi,.chief-home-card){transition:transform .16s ease,border-color .16s ease}
+  .view :is(button.chief-home-secondary-card,.dc-card,.abx-kpi,.chief-home-card):hover{transform:translateY(-1px)}
+}

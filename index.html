@@ -5882,7 +5882,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261218-pulido">
-<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-paneles">
+<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-estetica">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -7180,15 +7180,19 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
         <div class="table-wrap reports-v32-table" style="margin-bottom:16px">
           <table>
             <thead>
+              <tr class="rt-groups">
+                <th></th><th colspan="4" class="rt-g rt-g-turnos"><span>Turnos</span></th><th colspan="3" class="rt-g rt-g-asis"><span>Asistencia</span></th><th colspan="3" class="rt-g rt-g-perm"><span>Permisos y licencias</span></th><th colspan="2" class="rt-g rt-g-pay" id="reportPayGroup"><span>Pagos</span></th>
+              </tr>
               <tr>
                 <th>Trabajador</th>
-                <th>A</th><th>B</th><th>C</th><th>Descanso</th>
-                <th>Presente</th><th>Atrasado</th><th>Ausente</th>
-                <th>Licencia</th><th>Vacaciones</th><th>Permisos</th>
-                <th>Adicionales</th><th data-permission-action="reports.financial">Pendiente</th>
+                <th class="rt-g">A</th><th>B</th><th>C</th><th>Descanso</th>
+                <th class="rt-g">Presente</th><th>Atrasado</th><th>Ausente</th>
+                <th class="rt-g">Licencia</th><th>Vacaciones</th><th>Permisos</th>
+                <th class="rt-g">Adicionales</th><th data-permission-action="reports.financial">Pendiente</th>
               </tr>
             </thead>
             <tbody id="reportTable"></tbody>
+            <tfoot id="reportTotals"></tfoot>
           </table>
         </div>
 
@@ -8080,7 +8084,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 </nav>
 
 <script src="src/app/state-manager.js?v=20261218-estado"></script>
-<script src="src/ui-pulido.js?v=20261218-pulido2"></script>
+<script src="src/ui-pulido.js?v=20261218-estetica"></script>
 <script src="src/modules/employees/employees.js"></script>
 <script src="src/modules/settings/settings.js"></script>
 <script src="src/modules/additional/additional.js"></script>
@@ -9182,7 +9186,9 @@ function renderActualCalendar(){
   for(let day=1;day<=31;day++){
     if(day<=days){
       const weekday=new Date(year,month-1,day).getDay();
-      head+=`<div>${day}<br><span style="font-size:9px">${['D','L','M','X','J','V','S'][weekday]}</span></div>`;
+      const headDate=`${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+      const headClass=[weekday===0||weekday===6?'is-weekend':'',headDate===isoToday?'is-today':''].filter(Boolean).join(' ');
+      head+=`<div${headClass?` class="${headClass}"`:''}>${day}<br><span style="font-size:9px">${['D','L','M','X','J','V','S'][weekday]}</span></div>`;
     }else{
       head+='<div></div>';
     }
@@ -9227,7 +9233,7 @@ function renderActualCalendar(){
         item.employeeId===worker.id&&item.date===date
       );
       const weekday=new Date(year,month-1,day).getDay();
-      const weekend=weekday===0||weekday===6?' weekend':'';
+      const weekend=(weekday===0||weekday===6?' weekend':'')+(date===isoToday?' is-today':'');
 
       if(!plan&&!execution){
         body+=`<div class="cal-cell${weekend} actual-empty-day" title="Sin turno programado"></div>`;
@@ -9258,9 +9264,14 @@ function renderActualCalendar(){
       `;
     }
 
-    body+=`<div class="cal-summary">
-      PR ${counts.Presente} · AT ${counts.Atrasado} · AU ${counts.Ausente}<br>
-      LM ${counts.Licencia} · VA ${counts.Vacaciones} · PE ${counts.Permiso}
+    // Resumen: barra proporcional + números de presente, atrasado, ausente y otros (licencia, vacaciones, permiso).
+    const otherCount=counts.Licencia+counts.Vacaciones+counts.Permiso;
+    const summaryTotal=Math.max(1,counts.Presente+counts.Atrasado+counts.Ausente+otherCount);
+    const summaryPct=value=>(value/summaryTotal*100).toFixed(1);
+    const summaryTitle=`Presente ${counts.Presente} · Atrasado ${counts.Atrasado} · Ausente ${counts.Ausente} · Licencia ${counts.Licencia} · Vacaciones ${counts.Vacaciones} · Permiso ${counts.Permiso} · Pendiente ${counts.Pendiente}`;
+    body+=`<div class="cal-summary actual-summary" title="${summaryTitle}" aria-label="${summaryTitle}">
+      <div class="as-bar"><i class="p" style="width:${summaryPct(counts.Presente)}%"></i><i class="l" style="width:${summaryPct(counts.Atrasado)}%"></i><i class="a" style="width:${summaryPct(counts.Ausente)}%"></i><i class="o" style="width:${summaryPct(otherCount)}%"></i></div>
+      <div class="as-n"><span class="p">${counts.Presente}</span><span class="l">${counts.Atrasado}</span><span class="a">${counts.Ausente}</span>${otherCount?`<span class="o">${otherCount}</span>`:''}</div>
     </div></div>`;
   });
 
@@ -9281,7 +9292,12 @@ function renderWeekly(){
   const empFilter=document.getElementById('weekEmployeeFilter')?.value||'';
   const areaList=window.EmployeeModule.getAll().filter(e=>e.active&&(!area||e.area===area));
   const list=(isChief?chiefAreaEmployees(areaList):areaList).filter(e=>!empFilter||e.id===empFilter);
-  let out=`<div class="week-title">Trabajador</div>${days.map(d=>`<div class="week-title">${new Date(d+'T12:00:00').toLocaleDateString('es-CL',{weekday:'short',day:'numeric',month:'short'})}</div>`).join('')}`;
+  // Celda compacta: turno (o ausencia como etiqueta) + ícono de resultado; el detalle va en el title y al hacer clic.
+  const todayIso=typeof isoToday==='string'?isoToday:new Date().toISOString().slice(0,10);
+  const weekIcons={ok:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',late:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5v7M12 17.5h.01"/></svg>',abs:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>'};
+  const absenceNames={P:'Permiso',L:'Licencia',V:'Vacaciones',X:'Ausencia'};
+  const absenceLetter=type=>{const t=String(type||'').trim().toLowerCase();return t.startsWith('p')?'P':t.startsWith('l')?'L':t.startsWith('v')?'V':'X';};
+  let out=`<div class="week-title">Trabajador</div>${days.map(d=>{const wd=new Date(d+'T12:00:00').getDay();return `<div class="week-title${wd===0||wd===6?' is-weekend':''}${d===todayIso?' is-today':''}">${new Date(d+'T12:00:00').toLocaleDateString('es-CL',{weekday:'short',day:'numeric',month:'short'})}</div>`}).join('')}`;
   list.forEach(e=>{
     const weeklyDetail=typeof getAppRole==='function'&&getAppRole()==='chief'?'Turno habitual '+(e.shift||'—'):(e.area||'');
     out+=`<div class="week-name"><div class="person"><button type="button" class="avatar weekly-avatar-button" title="${escapeHtml(e.name)}" aria-label="Ver nombre de ${escapeHtml(e.name)}" onclick="showWeeklyEmployee(event,'${e.id}')">${initials(e.name)}</button><div class="weekly-person-copy"><strong>${e.name}</strong><span>${weeklyDetail}</span></div></div></div>`;
@@ -9292,20 +9308,21 @@ function renderWeekly(){
       const h=state.holidays.find(v=>v.date===date);
       const a=state.absences.find(v=>v.employeeId===e.id&&date>=v.from&&date<=v.to);
       const ad=state.additional.find(v=>v.employeeId===e.id&&v.date===date);
-      const al=a?(a.type==='Permiso'?'P':a.type==='Licencia'?'L':a.type==='Vacaciones'?'V':'X'):'';
-      out+=`<div class="week-cell" onclick="openDailyModal('${e.id}','${date}')">
-        <div>
-          ${p?`<span class="badge ${['P','L','V','X'].includes(pc)?`abs-${pc}`:`b${pc}`}">${pc}</span>`:'Sin turno'}
-          ${a?`<span class="badge abs-${al}">${al}</span>`:''}
-          ${h?`<span class="badge holiday-F">F</span>`:''}
-          ${ad?`<span class="badge" style="background:rgba(55,213,197,.18);color:#7ff1e6">+${ad.shift}</span>`:''}
-        </div>
-        <div class="week-meta">
-          ${a?`${a.type}<br>`:''}
-          ${ad?`Jornada adicional Turno ${ad.shift}<br>`:''}
-          ${x?`Resultado: ${x.status}<br>${x.note||''}`:'Sin ejecución'}
-        </div>
-      </div>`;
+      const absCode=a?absenceLetter(a.type):(['P','L','V','X'].includes(pc)?pc:'');
+      const status=x?.status||'';
+      const tone=/presente/i.test(status)?'ok':/atras/i.test(status)?'late':/ausen/i.test(status)?'abs':'';
+      let top='';
+      if(absCode)top+=`<span class="week-pill abs-${absCode}">${absenceNames[absCode]}</span>`;
+      else if(p)top+=`<span class="badge b${pc}">${pc==='D'?'Libre':escapeHtml(pc)}</span>`;
+      else top+='<span class="week-off">Sin turno</span>';
+      if(h)top+='<span class="badge holiday-F" title="Feriado">F</span>';
+      if(ad)top+=`<span class="badge week-extra" title="Jornada adicional turno ${escapeHtml(ad.shift)}">+${escapeHtml(ad.shift)}</span>`;
+      if(tone)top+=`<span class="week-result ${tone}" title="${escapeHtml(status)}">${weekIcons[tone]}</span>`;
+      else if(status)top+=`<span class="week-result other" title="${escapeHtml(status)}">${escapeHtml(status.charAt(0))}</span>`;
+      else if(p&&!absCode&&pc!=='D'&&date<=todayIso)top+='<span class="week-result none" title="Sin ejecución"></span>';
+      const note=[ad?`Adicional turno ${ad.shift}`:'',x?.note||''].filter(Boolean).join(' · ');
+      const title=[p?`Planificado: ${p.code}`:'Sin turno',a?a.type:'',h?'Feriado':'',ad?`Jornada adicional turno ${ad.shift}`:'',status?`Resultado: ${status}`:(p&&!absCode&&pc!=='D'?'Sin ejecución':''),x?.note||''].filter(Boolean).join(' · ');
+      out+=`<div class="week-cell${tone?' t-'+tone:''}${date===todayIso?' is-today':''}" title="${escapeHtml(title)}" onclick="openDailyModal('${e.id}','${date}')"><div class="week-top">${top}</div>${note?`<div class="week-note">${escapeHtml(note)}</div>`:''}</div>`;
     });
   });
   weekGrid.innerHTML=out;
@@ -11983,30 +12000,55 @@ function renderReports(){
   if(absentMetric)absentMetric.textContent=execs.filter(x=>x.status==='Ausente').length;
   if(additionalMetric)additionalMetric.textContent=adds.length;
 
-  reportBody.innerHTML=window.EmployeeModule.getAll().map(e=>{
+  // Tabla por trabajador: ceros en gris, atrasos (3+) y ausencias (2+) destacados, pendiente como etiqueta y fila de total.
+  const reportTotals=new Array(11).fill(0);
+  let reportPendingTotal=0;
+  const reportGroupStart=[0,4,7,10];
+  const reportCell=(value,index)=>{
+    const classes=[];
+    if(reportGroupStart.includes(index))classes.push('rt-g');
+    if(value===0)classes.push('rt-zero');
+    else if(index===5&&value>=3)classes.push('rt-hot-late');
+    else if(index===6&&value>=2)classes.push('rt-hot-absent');
+    return `<td${classes.length?` class="${classes.join(' ')}"`:''}>${value}</td>`;
+  };
+  const reportRows=window.EmployeeModule.getAll().map(e=>{
     const ep=plans.filter(x=>x.employeeId===e.id);
     const ex=execs.filter(x=>x.employeeId===e.id);
     const ad=adds.filter(x=>x.employeeId===e.id);
     const pending=ad
       .filter(x=>x.paid==='Pendiente')
       .reduce((sum,x)=>sum+Number(x.amount||0),0);
+    const values=[
+      ep.filter(x=>x.code==='A').length,
+      ep.filter(x=>x.code==='B').length,
+      ep.filter(x=>x.code==='C').length,
+      ep.filter(x=>x.code==='D').length,
+      ex.filter(x=>x.status==='Presente').length,
+      ex.filter(x=>x.status==='Atrasado').length,
+      ex.filter(x=>x.status==='Ausente').length,
+      ex.filter(x=>x.status==='Licencia').length,
+      ex.filter(x=>x.status==='Vacaciones').length,
+      ex.filter(x=>x.status==='Permiso').length,
+      ad.length
+    ];
+    values.forEach((value,index)=>{reportTotals[index]+=value;});
+    reportPendingTotal+=pending;
 
     return `<tr>
       <td><button class="worker-link" onclick="openWorkerDrawer('${e.id}')">${e.name}</button></td>
-      <td>${ep.filter(x=>x.code==='A').length}</td>
-      <td>${ep.filter(x=>x.code==='B').length}</td>
-      <td>${ep.filter(x=>x.code==='C').length}</td>
-      <td>${ep.filter(x=>x.code==='D').length}</td>
-      <td>${ex.filter(x=>x.status==='Presente').length}</td>
-      <td>${ex.filter(x=>x.status==='Atrasado').length}</td>
-      <td>${ex.filter(x=>x.status==='Ausente').length}</td>
-      <td>${ex.filter(x=>x.status==='Licencia').length}</td>
-      <td>${ex.filter(x=>x.status==='Vacaciones').length}</td>
-      <td>${ex.filter(x=>x.status==='Permiso').length}</td>
-      <td>${ad.length}</td>
-      <td data-permission-action="reports.financial">${money(pending)}</td>
+      ${values.map(reportCell).join('')}
+      <td data-permission-action="reports.financial" class="${pending>0?'rt-money':'rt-zero'}">${pending>0?`<b>${money(pending)}</b>`:money(pending)}</td>
     </tr>`;
-  }).join('')||'<tr><td colspan="13"><div class="empty">Sin datos para este período.</div></td></tr>';
+  });
+  reportBody.innerHTML=reportRows.join('')||'<tr><td colspan="13"><div class="empty">Sin datos para este período.</div></td></tr>';
+  const reportFoot=document.getElementById('reportTotals');
+  if(reportFoot){
+    reportFoot.innerHTML=reportRows.length?`<tr><td>Total</td>${reportTotals.map((value,index)=>`<td${reportGroupStart.includes(index)?' class="rt-g"':''}>${value}</td>`).join('')}<td data-permission-action="reports.financial">${money(reportPendingTotal)}</td></tr>`:'';
+  }
+  const reportPayGroup=document.getElementById('reportPayGroup');
+  if(reportPayGroup)reportPayGroup.colSpan=canUseAppPermission('reports.financial')?2:1;
+  if(typeof applyPermissionVisibility==='function')applyPermissionVisibility(reportBody.closest('table'));
 
   renderReportCharts(plans,execs);
 
@@ -18797,7 +18839,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/invoices/invoice-pdf.js?v=20261218-cantidad"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
 <script src="src/v20-interface.js?v=20261218-render"></script>
-<script src="src/ui-papel.js?v=20261218-iconos"></script>
+<script src="src/ui-papel.js?v=20261218-hoy"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>
