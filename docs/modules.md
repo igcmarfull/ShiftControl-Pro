@@ -263,7 +263,7 @@ Las siguientes vistas y flujos existen hoy, pero no están extraídos como módu
 | Ejecución | Vista `execution` |
 | Trabajadores | Vista `employees`, con lógica UI monolítica y datos mediante `EmployeeModule` |
 | Jornadas adicionales | Vista `additional`, todavía monolítica |
-| Finanzas | Vista `finance`, almacén local separado para movimientos y aprobaciones |
+| Finanzas | Vista `finance`, almacén local separado para movimientos y aprobaciones. Faltantes de caja → «Análisis» (`src/modules/shortages/shortages-analysis.js`): por persona, turno y día; ver `docs/cierre-faltantes-ficha-pagos.md` |
 | Control de efectivo | Finanzas → pestaña «Control de efectivo» (solo administrador): reportes iTam, depósitos Brink's, sobres del buzón, custodia y cierre de jornadas en tablas `cash_*`; los registros antiguos de «Depósitos y arqueo» quedan abajo, solo lectura; ver `docs/control-efectivo.md` |
 | Solicitudes | Vista `requests` (administrador y jefas): vacaciones, permisos y cambios de turno que piden las jefas; el administrador ve la dotación resultante y al aprobar registra la ausencia o cambia la planificación; ver `docs/solicitudes-mantenciones-estanques.md`. Pestaña «Saldos de vacaciones» (`src/modules/vacations/`): días pendientes por persona según la ley; ver `docs/vacaciones-litros-informe-mensual.md` |
 | Mantenciones | Vista `maintenance` (solo administrador): vencimientos de SEC, extintores, calibraciones y seguros con certificados; ver `docs/solicitudes-mantenciones-estanques.md` |
@@ -274,6 +274,9 @@ Las siguientes vistas y flujos existen hoy, pero no están extraídos como módu
 | Planificación rol | Vista `rolPlanning` (solo administrador): genera el rol anual de turnos rotativos que cumple la ley laboral y lo guarda en Planificación; ver «Planificación rol» en la sección Planificación |
 | Análisis de ventas | Vista `salesAnalysis` (solo administrador): sube el reporte de transacciones del POS (Excel) y busca patrones (cliente repetido por operadora, montos redondos, anulaciones, ventas fuera de turno); no guarda datos en el servidor; ver `docs/analisis-ventas.md` |
 | Reportes | Vista `reports`, reportes operativos/contables, CSV, Excel (`docs/reportes-excel.md`) e impresión. Botón «Informe mensual» (solo administrador, `src/modules/monthly-report/`): PDF de 2 páginas con lo más importante del mes; ver `docs/vacaciones-litros-informe-mensual.md` |
+| Cierre de mes | Vista `monthClose` (solo administrador, `src/modules/month-close/`): revisa que no falte nada, genera liquidación, informe y respaldo, y cierra el mes con `MonthClosureModule`; ver `docs/cierre-faltantes-ficha-pagos.md` |
+| Calendario de pagos | Vista `payments` (solo administrador, `src/modules/payments/`): facturas aprobadas, mantenciones y pagos anotados a mano (`state.payments`) por día y por semana; ver `docs/cierre-faltantes-ficha-pagos.md` |
+| Ficha 360 | Vista oculta `profile` (administrador y jefas, `src/modules/employee-profile/`): el último año de una persona, con PDF; se abre con `EmployeeProfile.open(id)` desde el perfil del mes; ver `docs/cierre-faltantes-ficha-pagos.md` |
 | Auditoría | Vista `audit`, más una auditoría auxiliar en clave local separada |
 | Ausencias | Vista `absences`, sincronización de ejecuciones y cobertura de reemplazos |
 | Incidencias | Vista `incidents`, clave local independiente |

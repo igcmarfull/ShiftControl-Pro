@@ -403,6 +403,11 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   (observaciones del informe mensual) van en `settings` para no tocar el
   servidor: las jefas ya reciben `settings` de solo lectura. Ver
   `docs/vacaciones-litros-informe-mensual.md`.
+- `state.payments` (pagos anotados a mano del calendario de pagos) y
+  `state.monthCloseSteps` (cuándo se generó cada documento del cierre de mes)
+  son colecciones nuevas solo del administrador: las funciones de jefatura no
+  las entregan ni las aceptan, y como una colección ausente no se modifica,
+  no necesitan migración. Ver `docs/cierre-faltantes-ficha-pagos.md`.
 - `src/storage.js` usa esas funciones cuando la sesión es de una jefa; si aún
   no existen en la base, vuelve al acceso directo anterior.
 

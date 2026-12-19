@@ -46,6 +46,8 @@ Solicitudes (`state.requests`), Mantenciones (`state.maintenance`) y Estanques (
 
 Saldo de vacaciones (`src/modules/vacations/`, pestaña de Solicitudes, saldo inicial en `employee.vacationOpening`), litros por producto del POS para Estanques (`settings.fuelProductLiters`, guardado por Comisiones al importar) e informe mensual en PDF (`src/modules/monthly-report/`, botón en Reportes, imprime con `body.print-monthly` dentro de `#printPortal`) no necesitan migración. Ver `docs/vacaciones-litros-informe-mensual.md`.
 
+Cierre de mes guiado (vista `monthClose`, `src/modules/month-close/`), análisis de faltantes (Finanzas → Faltantes → «Análisis», `src/modules/shortages/shortages-analysis*.js`), Ficha 360 (vista oculta `profile`, `EmployeeProfile.open(id)`, también para jefas sin montos) y calendario de pagos (vista `payments`, `src/modules/payments/`) no necesitan migración. Colecciones nuevas solo del administrador: `state.payments` y `state.monthCloseSteps`. Ver `docs/cierre-faltantes-ficha-pagos.md`.
+
 ## Orden de carga relevante
 
 Antes del bloque monolítico se cargan:

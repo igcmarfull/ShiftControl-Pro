@@ -4900,7 +4900,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/suppliers/suppliers.css">
 <link rel="stylesheet" href="src/modules/coffee/coffee.css">
 <link rel="stylesheet" href="src/modules/fuel/fuel.css">
-<link rel="stylesheet" href="src/ui-estacion.css?v=20261220-informe">
+<link rel="stylesheet" href="src/ui-estacion.css?v=20261221-cierre">
 <link rel="stylesheet" href="src/modules/cash-control/cash-control.css?v=20261218b-ident">
 <link rel="stylesheet" href="src/modules/invoice-cost/invoice-cost.css">
 <link rel="stylesheet" href="src/modules/documents/documents.css">
@@ -6057,11 +6057,13 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
   <div class="nav-group">
     <div class="nav-group-title">Dinero y reportes</div>
     <button class="nav-btn role-admin-visible" data-view="finance"><span>$</span>Finanzas</button>
+    <button class="nav-btn role-admin-visible" data-view="payments"><span>▦</span>Calendario de pagos</button>
     <button class="nav-btn role-admin-visible" data-view="sales"><span>$</span>Ventas</button>
     <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
     <button class="nav-btn role-admin-visible" data-view="fuel"><span>%</span>Comisiones</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="tanks"><span>▥</span>Estanques</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="reports"><span>↗</span>Reportes</button>
+    <button class="nav-btn role-admin-visible" data-view="monthClose"><span>✓</span>Cierre de mes</button>
   </div>
 
   <div class="nav-group">
@@ -6690,6 +6692,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="coffee" class="view"><div id="coffeeRoot"></div></section>
     <section id="fuel" class="view"><div id="fuelRoot"></div></section>
     <section id="tanks" class="view"><div id="tanksRoot"></div></section>
+    <section id="monthClose" class="view"><div id="monthCloseRoot"></div></section>
+    <section id="payments" class="view"><div id="paymentsRoot"></div></section>
+    <section id="profile" class="view"><div id="profileRoot"></div></section>
     <section id="maintenance" class="view"><div id="maintenanceRoot"></div></section>
     <section id="requests" class="view"><div id="requestsRoot"></div></section>
     <section id="invcost" class="view"><div id="invCostRoot"></div></section>
@@ -18834,7 +18839,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="src/config.js"></script>
 <script src="src/auth.js?v=20261218-olvide"></script>
-<script src="src/app/permissions.js"></script>
+<script src="src/app/permissions.js?v=20261221-cierre"></script>
 <script src="src/app/areas.js"></script>
 <script src="src/modules/inventory/inventory-api.js"></script>
 <script src="src/modules/inventory/inventory.js"></script>
@@ -18853,6 +18858,14 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/tanks/tanks.js?v=20261220-informe"></script>
 <script src="src/modules/monthly-report/monthly-report-calc.js?v=20261220-informe"></script>
 <script src="src/modules/monthly-report/monthly-report.js?v=20261220-informe"></script>
+<script src="src/modules/month-close/month-close-calc.js?v=20261221-cierre"></script>
+<script src="src/modules/month-close/month-close.js?v=20261221-cierre"></script>
+<script src="src/modules/shortages/shortages-analysis-calc.js?v=20261221-cierre"></script>
+<script src="src/modules/shortages/shortages-analysis.js?v=20261221-cierre"></script>
+<script src="src/modules/employee-profile/employee-profile-calc.js?v=20261221-cierre"></script>
+<script src="src/modules/employee-profile/employee-profile.js?v=20261221-cierre"></script>
+<script src="src/modules/payments/payments-calc.js?v=20261221-cierre"></script>
+<script src="src/modules/payments/payments.js?v=20261221-cierre"></script>
 <script src="src/modules/cash-control/cash-calc.js?v=20261211c-efectivo"></script>
 <script src="src/modules/cash-control/cash-import.js?v=20261216a-ident"></script>
 <script src="src/modules/cash-control/cash-charts.js?v=20261218a-paginas"></script>
@@ -18877,8 +18890,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
 <script src="src/modules/invoices/invoice-pdf.js?v=20261218-cantidad"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
-<script src="src/v20-interface.js?v=20261218-render"></script>
-<script src="src/ui-papel.js?v=20261218-hoy"></script>
+<script src="src/v20-interface.js?v=20261221-cierre"></script>
+<script src="src/ui-papel.js?v=20261221-cierre"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>
