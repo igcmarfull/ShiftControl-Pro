@@ -56,4 +56,24 @@ ok('promedio diario y autonomía',()=>{
   assert.strictEqual(C.autonomyDays(10000,null),null);
   near(C.fillPct(3150,15000),21);assert.strictEqual(C.fillPct(99999,15000),100);
 });
+ok('litros vendidos desde Comisiones entre dos varillajes',()=>{
+  const pl={'2026-12-17':{general:{'Aramco Gasolina 93':1000},flota:{'Aramco Gasolina 93':50}},'2026-12-18':{general:{'Aramco Gasolina 93':1200,'Diesel':9}},'2026-12-19':{flota:{'Aramco Gasolina 93':5}}};
+  const prev={date:'2026-12-18',time:'07:10'},cur={date:'2026-12-19',time:'07:13'};
+  assert.deepStrictEqual(C.soldFromPos(pl,'Aramco Gasolina 93',prev,cur),{liters:1200,days:['2026-12-18'],missing:[]});
+  // Dos días seguidos, con flota.
+  assert.strictEqual(C.soldFromPos(pl,'Aramco Gasolina 93',{date:'2026-12-17',time:'06:00'},cur).liters,2250);
+  // Varillaje de la noche cierra su propio día; falta el informe general del 19.
+  const r=C.soldFromPos(pl,'Aramco Gasolina 93',{date:'2026-12-18',time:'07:00'},{date:'2026-12-19',time:'22:00'});
+  assert.deepStrictEqual(r.missing,['2026-12-19']);
+  assert.strictEqual(C.soldFromPos(pl,'',prev,cur),null);
+  assert.strictEqual(C.soldFromPos(pl,'X',cur,cur).liters,0);
+});
+ok('nombres de producto y estanque que les corresponde',()=>{
+  const names=C.productNames({'d':{general:{'Aramco Gasolina 93':10,'Aramco ProForce Diesel':30,'Aramco ProForce Gasolina 97':5,'Kerosene':1}}});
+  assert.strictEqual(names[0],'Aramco ProForce Diesel');
+  assert.strictEqual(C.guessProduct('Gasolina 93',names),'Aramco Gasolina 93');
+  assert.strictEqual(C.guessProduct('Diésel',names),'Aramco ProForce Diesel');
+  assert.strictEqual(C.guessProduct('97',names),'Aramco ProForce Gasolina 97');
+  assert.strictEqual(C.guessProduct('Estanque 1',names),'');
+});
 console.log(`${n} pruebas de estanques OK`);

@@ -69,10 +69,33 @@ window.TankModule={
   }
 };
 
+// Litros por producto que guarda Comisiones al importar el informe del POS.
+const productLiters=()=>state()?.settings?.fuelProductLiters||null;
+const stampOf=r=>`${r.date}T${r.time||'00:00'}`;
+// Varillajes sin litros vendidos anotados toman los del informe (si el
+// estanque tiene su producto configurado). No se guardan: si el informe se
+// corrige, la cuadratura se corrige sola.
+function withPosSales(readings,tank){
+  const C=Calc(),pl=productLiters();
+  if(!tank?.product||!pl)return readings;
+  const sorted=readings.slice().sort((a,b)=>stampOf(a).localeCompare(stampOf(b)));
+  let prev=null;
+  return sorted.map(r=>{
+    if(r.kind!=='varillaje')return r;
+    let out=r;
+    if(prev&&(r.soldLiters===null||r.soldLiters===undefined||r.soldLiters==='')){
+      const auto=C.soldFromPos(pl,tank.product,prev,r);
+      if(auto&&!auto.missing.length)out={...r,soldLiters:auto.liters,_pos:true};
+    }
+    prev=r;
+    return out;
+  });
+}
+
 // Resumen de un estanque: cuadratura, nivel estimado, autonomía y estado.
 function tankInfo(tank){
   const C=Calc();
-  const all=TankModule.getAll().filter(r=>r.tankId===tank.id);
+  const all=withPosSales(TankModule.getAll().filter(r=>r.tankId===tank.id),tank);
   const rows=C.reconcile(all,tank.id,TankModule.tolerance());
   const last=rows[rows.length-1]||null;
   const lastStamp=last?`${last.reading.date}T${last.reading.time||'00:00'}`:'';
@@ -166,7 +189,7 @@ function render(){
     if(!r)return `<tr><td><span class="tk-name"><i style="--c:${esc(info.tank.color)}"></i>${esc(info.tank.name)}</span></td><td colspan="8" class="sx-sub">Sin varillajes</td></tr>`;
     const [tone,label]=ROW_STATUS[r.status]||ROW_STATUS.first;
     return `<tr class="${S.tank===info.tank.id?'on':''}" data-tk-select="${esc(info.tank.id)}" style="cursor:pointer"><td><span class="tk-name" style="--c:${esc(info.tank.color)}"><i></i>${esc(info.tank.name)}</span><small>${dmy(r.date)} ${esc(r.reading.time||'')}</small></td>
-      <td class="n sx-hide-m">${liters(r.previous)}</td><td class="n sx-hide-m">${r.received?`+${liters(r.received)}`:'—'}</td><td class="n sx-hide-m">${r.sold===null?'—':`−${liters(r.sold)}`}</td>
+      <td class="n sx-hide-m">${liters(r.previous)}</td><td class="n sx-hide-m">${r.received?`+${liters(r.received)}`:'—'}</td><td class="n sx-hide-m">${r.sold===null?'—':`−${liters(r.sold)}`}${r.reading._pos?'<small>Comisiones</small>':''}</td>
       <td class="n sx-hide-m">${liters(r.theoretical)}</td><td class="n"><b>${liters(r.liters)}</b></td><td class="n sx-hide-m ${tone==='bad'?'tk-bad':''}">${signed(r.diff)}</td><td class="n ${tone==='bad'?'tk-bad':''}">${pctText(r.pct)}</td><td><span class="sx-chip ${tone}">${label}</span></td></tr>`;
   }).join('');
   const table=`<div class="sx-card"><div class="sx-ph"><div><h3>Cuadratura del último varillaje</h3><p class="sx-sub">Teórico = varillaje anterior + recepciones − litros vendidos · tolerancia ±${String(tol).replace('.',',')} %</p></div></div><div class="sx-tw"><table class="sx-table tk-table"><thead><tr><th>Estanque</th><th class="n sx-hide-m">Anterior</th><th class="n sx-hide-m">Recepción</th><th class="n sx-hide-m">Vendidos</th><th class="n sx-hide-m">Teórico</th><th class="n">Real</th><th class="n sx-hide-m">Dif.</th><th class="n">Dif. %</th><th>Estado</th></tr></thead><tbody>${tableRows}</tbody></table></div></div>`;
@@ -176,7 +199,7 @@ function render(){
   const recs=TankModule.getAll().filter(r=>r.kind==='recepcion').sort((a,b)=>`${b.date}T${b.time||''}`.localeCompare(`${a.date}T${a.time||''}`)).slice(0,6);
   const recCard=`<div class="sx-card"><div class="sx-ph"><div><h3>Recepciones recientes</h3><p class="sx-sub">Camiones descargados</p></div></div>${recs.length?`<div class="tk-rec">${recs.map(r=>{const tank=TankModule.findTank(r.tankId);return `<div><span class="sx-ico info">${svg(ICON.truck)}</span><span style="min-width:0"><b>${esc(tank?.name||'Estanque eliminado')} · ${liters(r.liters)}</b><small>${dmy(r.date)} ${esc(r.time||'')}${r.guide?` · Guía ${esc(r.guide)}`:''}${r.createdBy?` · ${esc(r.createdBy)}`:''}</small></span>${isAdmin()?`<button type="button" class="btn tk-del" data-tk-del="${esc(r.id)}" title="Eliminar recepción" aria-label="Eliminar recepción">${svg(ICON.x)}</button>`:'<span></span>'}</div>`}).join('')}</div>`:'<div class="sx-empty" style="padding:22px 10px">Sin recepciones registradas.</div>'}</div>`;
   const history=sel.rows.slice(-6).reverse();
-  const histCard=history.length?`<div class="sx-card"><div class="sx-ph"><div><h3>Varillajes · ${esc(sel.tank.name)}</h3><p class="sx-sub">Los últimos registros de este estanque</p></div></div><div class="sx-tw"><table class="sx-table"><thead><tr><th>Fecha</th><th class="n">Altura</th><th class="n">Litros</th><th class="n sx-hide-m">Vendidos</th><th class="n">Dif.</th><th class="sx-hide-m">Registró</th>${isAdmin()?'<th></th>':''}</tr></thead><tbody>${history.map(r=>{const [tone]=ROW_STATUS[r.status]||ROW_STATUS.first;return `<tr><td>${dmy(r.date)} <small style="display:inline">${esc(r.reading.time||'')}</small></td><td class="n">${r.reading.cm!==null&&r.reading.cm!==undefined&&r.reading.cm!==''?`${String(r.reading.cm).replace('.',',')} cm`:'—'}</td><td class="n">${liters(r.liters)}</td><td class="n sx-hide-m">${r.sold===null?'—':liters(r.sold)}</td><td class="n ${tone==='bad'?'tk-bad':''}">${r.diff===null?'—':`${signed(r.diff)}`}</td><td class="sx-hide-m">${esc(r.reading.createdBy||'—')}</td>${isAdmin()?`<td><button type="button" class="btn tk-del" data-tk-del="${esc(r.reading.id)}" title="Eliminar varillaje" aria-label="Eliminar varillaje">${svg(ICON.x)}</button></td>`:''}</tr>`}).join('')}</tbody></table></div></div>`:'';
+  const histCard=history.length?`<div class="sx-card"><div class="sx-ph"><div><h3>Varillajes · ${esc(sel.tank.name)}</h3><p class="sx-sub">Los últimos registros de este estanque</p></div></div><div class="sx-tw"><table class="sx-table"><thead><tr><th>Fecha</th><th class="n">Altura</th><th class="n">Litros</th><th class="n sx-hide-m">Vendidos</th><th class="n">Dif.</th><th class="sx-hide-m">Registró</th>${isAdmin()?'<th></th>':''}</tr></thead><tbody>${history.map(r=>{const [tone]=ROW_STATUS[r.status]||ROW_STATUS.first;return `<tr><td>${dmy(r.date)} <small style="display:inline">${esc(r.reading.time||'')}</small></td><td class="n">${r.reading.cm!==null&&r.reading.cm!==undefined&&r.reading.cm!==''?`${String(r.reading.cm).replace('.',',')} cm`:'—'}</td><td class="n">${liters(r.liters)}</td><td class="n sx-hide-m">${r.sold===null?'—':liters(r.sold)}${r.reading._pos?' <span class="tk-pos">POS</span>':''}</td><td class="n ${tone==='bad'?'tk-bad':''}">${r.diff===null?'—':`${signed(r.diff)}`}</td><td class="sx-hide-m">${esc(r.reading.createdBy||'—')}</td>${isAdmin()?`<td><button type="button" class="btn tk-del" data-tk-del="${esc(r.reading.id)}" title="Eliminar varillaje" aria-label="Eliminar varillaje">${svg(ICON.x)}</button></td>`:''}</tr>`}).join('')}</tbody></table></div></div>`:'';
   el.innerHTML=`${head}${alerts}<div class="tk-tanks">${infos.map(tankCard).join('')}</div>${table}<div class="tk-row2">${chart}${recCard}</div>${histCard}`;
   renderLayer();
 }
@@ -185,12 +208,12 @@ function render(){
 function lastBefore(tankId,date,time){
   const C=Calc();
   const stamp=`${date}T${time||'23:59'}`;
-  const own=TankModule.getAll().filter(r=>r.tankId===tankId&&`${r.date}T${r.time||'00:00'}`<stamp);
+  const own=withPosSales(TankModule.getAll().filter(r=>r.tankId===tankId&&`${r.date}T${r.time||'00:00'}`<stamp),TankModule.findTank(tankId));
   const rows=C.reconcile(own,tankId,TankModule.tolerance());
   const prev=rows[rows.length-1]||null;
   const prevStamp=prev?`${prev.reading.date}T${prev.reading.time||'00:00'}`:'';
   const received=prev?own.filter(r=>r.kind==='recepcion'&&`${r.date}T${r.time||'00:00'}`>prevStamp).reduce((s,r)=>s+(C.num(r.liters)||0),0):0;
-  return {prev,received};
+  return {prev,received,prevReading:prev?.reading||null};
 }
 
 function readingPreview(){
@@ -198,18 +221,34 @@ function readingPreview(){
   if(!tank)return {liters:null};
   const hasAforo=Array.isArray(tank.aforo)&&tank.aforo.length>=2;
   const value=hasAforo&&d.mode==='cm'?C.litersFromCm(tank.aforo,d.cm):C.num(d.liters);
-  const {prev,received}=lastBefore(tank.id,d.date,d.time);
-  const sold=C.num(d.sold);
+  const {prev,received,prevReading}=lastBefore(tank.id,d.date,d.time);
+  const auto=prevReading&&tank.product?C.soldFromPos(productLiters(),tank.product,prevReading,{date:d.date,time:d.time||'00:00'}):null;
+  const autoOk=!!(auto&&!auto.missing.length&&auto.days.length);
+  const useAuto=autoOk&&d.soldMode!=='manual';
+  const sold=useAuto?auto.liters:C.num(d.sold);
   const theoretical=prev&&sold!==null?prev.liters+received-sold:null;
   const diff=value!==null&&theoretical!==null?value-theoretical:null;
   const pct=diff!==null&&sold>0?diff/sold*100:null;
   const out=pct!==null&&Math.abs(pct)>TankModule.tolerance();
-  return {tank,hasAforo,liters:value,prev,received,sold,theoretical,diff,pct,out};
+  return {tank,hasAforo,liters:value,prev,received,sold,theoretical,diff,pct,out,auto,autoOk,useAuto};
 }
 function convHtml(p){
   if(!p.tank)return '';
   return `<div class="tk-conv"><div><small>${p.hasAforo&&S.draft.mode==='cm'?'Litros según aforo':'Litros'}</small><b>${liters(p.liters)}</b></div><div><small>Teórico</small><b>${liters(p.theoretical)}</b></div><div><small>Diferencia</small><b class="${p.diff===null?'':p.out?'out':'ok'}">${p.diff===null?'—':`${signed(p.diff)}`}</b>${p.pct!==null?`<small>${pctText(p.pct)}</small>`:''}</div></div>
     <p class="sx-sub" style="margin-top:8px">${p.prev?`Varillaje anterior: ${liters(p.prev.liters)} el ${dmy(p.prev.reading.date)} ${esc(p.prev.reading.time||'')}${p.received?` · recepciones después: +${liters(p.received)}`:''}.`:'Es el primer varillaje de este estanque: queda como punto de partida.'}</p>`;
+}
+
+function soldFieldHtml(p){
+  const d=S.draft;
+  if(p.useAuto){
+    const days=p.auto.days;
+    const range=days.length===1?dm(days[0]):`${dm(days[0])} al ${dm(days[days.length-1])}`;
+    return `<div class="sx-f">Litros vendidos<div class="tk-auto"><b>${liters(p.auto.liters)}</b><span>Automático</span></div><small>Comisiones ${range} · ${esc(p.tank.product)} · <button type="button" class="tk-link" data-tk-manual>anotar a mano</button></small></div>`;
+  }
+  let help='Desde el varillaje anterior (totalizadores)';
+  if(p.tank?.product&&p.auto?.missing?.length)help=`Falta el informe de Comisiones del ${p.auto.missing.map(dm).join(', ')}: anótalo o déjalo vacío y se completa al importarlo`;
+  else if(p.autoOk&&d.soldMode==='manual')help=`Según Comisiones: ${liters(p.auto.liters)} · <button type="button" class="tk-link" data-tk-auto>usar automático</button>`;
+  return `<label class="sx-f">Litros vendidos<input id="tkSold" inputmode="decimal" value="${esc(d.sold)}" placeholder="Ej.: 2.450"><small>${help}</small></label>`;
 }
 
 function layerHtml(){
@@ -222,7 +261,7 @@ function layerHtml(){
       <div class="sx-grid2"><label class="sx-f">Fecha<input type="date" id="tkDate" max="${today()}" value="${esc(d.date)}"></label><label class="sx-f">Hora<input type="time" id="tkTime" value="${esc(d.time)}"></label></div>
       ${p.hasAforo?`<div class="sx-seg" style="margin-top:12px"><button type="button" class="${d.mode==='cm'?'on':''}" data-tk-mode="cm">Altura en cm</button><button type="button" class="${d.mode==='l'?'on':''}" data-tk-mode="l">Litros directo</button></div>`:''}
       <div class="sx-grid2">${p.hasAforo&&d.mode==='cm'?`<label class="sx-f">Altura (cm)<input id="tkCm" inputmode="decimal" value="${esc(d.cm)}" placeholder="Ej.: 148,5"></label>`:`<label class="sx-f">Litros en el estanque<input id="tkLiters" inputmode="decimal" value="${esc(d.liters)}" placeholder="Ej.: 12.450">${p.hasAforo?'':'<small>Sin tabla de aforo: anota los litros</small>'}</label>`}
-        <label class="sx-f">Litros vendidos<input id="tkSold" inputmode="decimal" value="${esc(d.sold)}" placeholder="Ej.: 2.450"><small>Desde el varillaje anterior (totalizadores)</small></label></div>
+        <div id="tkSoldBox">${soldFieldHtml(p)}</div></div>
       <div id="tkConv">${convHtml(p)}</div>
       <label class="sx-f">Nota (opcional)<input id="tkNote" maxlength="200" value="${esc(d.note)}" placeholder="Ej.: agua en el fondo, regla nueva…"></label>
       <div class="sx-err" id="tkErr">${esc(S.error)}</div>
@@ -239,7 +278,9 @@ function layerHtml(){
       <div class="sx-mod-acts"><button type="button" class="btn" data-tk-close>Cancelar</button><button type="button" class="btn primary" data-tk-save-reception>Guardar recepción</button></div></div>`;
   }
   if(S.layer==='config'){
+    const names=Calc().productNames(productLiters());
     const rows=S.cfg.map((t,i)=>`<div class="tk-cfg-row"><div class="sx-grid3" style="grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.7fr)"><label class="sx-f">Nombre<input data-cfg="${i}" data-k="name" maxlength="40" value="${esc(t.name)}" placeholder="Ej.: Gasolina 93"></label><label class="sx-f">Capacidad (L)<input data-cfg="${i}" data-k="capacity" inputmode="numeric" value="${esc(t.capacity)}"></label><label class="sx-f">Mínimo %<input data-cfg="${i}" data-k="minPct" inputmode="numeric" value="${esc(t.minPct)}"></label></div>
+      <label class="sx-f">Producto en el informe de Comisiones<select data-cfg="${i}" data-k="product"><option value="">Sin conectar (los litros vendidos se anotan a mano)</option>${[...new Set([...names,t.product].filter(Boolean))].map(n=>`<option${n===t.product?' selected':''}>${esc(n)}</option>`).join('')}</select>${names.length?'':'<small>Importa un informe del POS en Comisiones para poder elegirlo.</small>'}</label>
       <label class="sx-f">Tabla de aforo <small style="display:inline">(una fila por línea: cm;litros — puedes pegarla desde Excel)</small><textarea data-cfg="${i}" data-k="aforo" placeholder="0;0&#10;10;180&#10;20;520">${esc(t.aforo)}</textarea></label>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px"><span class="tk-swatches">${COLORS.map(c=>`<button type="button" class="${c===t.color?'on':''}" style="--c:${c}" data-cfg-color="${i}" data-color="${c}" aria-label="Color ${c}"></button>`).join('')}</span><button type="button" class="btn rq-no" data-cfg-del="${i}">Quitar</button></div></div>`).join('');
     return `<div class="sx-mod wide" role="dialog" aria-modal="true" aria-label="Configurar estanques"><h3>Configurar estanques</h3><p>La tabla de aforo viene del fabricante o de la calibración del estanque. Sin tabla, el varillaje se anota directo en litros.</p>
@@ -264,7 +305,7 @@ function showError(text){S.error=text;const el=$('tkErr');if(el)el.textContent=t
 function openReading(tankId){
   if(!canRecord()||!TankModule.tanks().length)return;
   const tank=TankModule.findTank(tankId||S.tank)||TankModule.tanks()[0];
-  S.draft={tankId:tank.id,date:today(),time:nowTime(),mode:Array.isArray(tank.aforo)&&tank.aforo.length>=2?'cm':'l',cm:'',liters:'',sold:'',note:''};
+  S.draft={tankId:tank.id,date:today(),time:nowTime(),mode:Array.isArray(tank.aforo)&&tank.aforo.length>=2?'cm':'l',cm:'',liters:'',sold:'',soldMode:'auto',note:''};
   S.layer='reading';S.error='';renderLayer();
   setTimeout(()=>($('tkCm')||$('tkLiters'))?.focus(),30);
 }
@@ -277,12 +318,13 @@ function openReception(tankId){
 function openConfig(){
   if(!isAdmin())return;
   const C=Calc();
-  S.cfg=TankModule.tanks().map(t=>({id:t.id,name:t.name||'',capacity:t.capacity?String(t.capacity):'',minPct:String(t.minPct??20),color:t.color||COLORS[0],aforo:C.aforoText(t.aforo||[])}));
+  const names=C.productNames(productLiters());
+  S.cfg=TankModule.tanks().map(t=>({id:t.id,name:t.name||'',capacity:t.capacity?String(t.capacity):'',minPct:String(t.minPct??20),color:t.color||COLORS[0],aforo:C.aforoText(t.aforo||[]),product:t.product??C.guessProduct(t.name,names)}));
   if(!S.cfg.length)S.cfg.push(blankTank(0));
   S.cfgTol=TankModule.tolerance();
   S.layer='config';S.error='';renderLayer();
 }
-const blankTank=i=>({id:newId(),name:'',capacity:'',minPct:'20',color:COLORS[i%COLORS.length],aforo:''});
+const blankTank=i=>({id:newId(),name:'',capacity:'',minPct:'20',color:COLORS[i%COLORS.length],aforo:'',product:''});
 
 // Lee lo escrito en la ventana abierta antes de volver a dibujarla.
 function readDraft(){
@@ -313,11 +355,11 @@ function saveReading(){
   }
   if(p.liters===null||p.liters<0)return showError('Escribe los litros del estanque.');
   if(Number(p.tank.capacity)>0&&p.liters>Number(p.tank.capacity)*1.02)return showError(`Los litros superan la capacidad del estanque (${liters(p.tank.capacity)}).`);
-  const sold=C.num(d.sold);
-  if(d.sold.trim()&&(sold===null||sold<0))return showError('Los litros vendidos deben ser un número.');
+  const sold=p.useAuto?null:C.num(d.sold);
+  if(!p.useAuto&&d.sold.trim()&&(sold===null||sold<0))return showError('Los litros vendidos deben ser un número.');
   if(TankModule.getAll().some(r=>r.kind==='varillaje'&&r.tankId===p.tank.id&&r.date===d.date&&r.time===d.time))return showError('Ya hay un varillaje de este estanque a esa hora.');
   if(p.out&&!confirm(`La diferencia es ${signed(p.diff)} (${pctText(p.pct)}), fuera de la tolerancia. ¿Guardar igual?`))return;
-  const reading={id:newId(),kind:'varillaje',tankId:p.tank.id,date:d.date,time:d.time||'00:00',cm:p.hasAforo&&d.mode==='cm'?C.num(d.cm):null,liters:Math.round(p.liters),soldLiters:sold,note:d.note.trim(),createdBy:who(),createdAt:new Date().toISOString(),area:'ISLA'};
+  const reading={id:newId(),kind:'varillaje',tankId:p.tank.id,date:d.date,time:d.time||'00:00',cm:p.hasAforo&&d.mode==='cm'?C.num(d.cm):null,liters:Math.round(p.liters),soldLiters:sold,...(p.useAuto||(sold===null&&p.tank.product)?{soldSource:'pos'}:{}),note:d.note.trim(),createdBy:who(),createdAt:new Date().toISOString(),area:'ISLA'};
   window.snapshot?.();
   TankModule.add(reading,{save:false});
   window.log?.(`Varillaje ${p.tank.name}: ${liters(reading.liters)}${p.diff!==null?` · dif. ${signed(p.diff)} (${pctText(p.pct)})`:''}`);
@@ -365,7 +407,7 @@ function saveConfig(){
     const aforo=C.parseAforo(row.aforo);
     if(row.aforo.trim()&&aforo.length<2)return showError(`La tabla de aforo de «${name}» necesita al menos dos filas «cm;litros».`);
     if(aforo.some((r,k)=>k>0&&r[1]<aforo[k-1][1]))return showError(`En la tabla de «${name}» los litros deben subir con la altura.`);
-    tanks.push({id:row.id,name,capacity,minPct,color:row.color,aforo});
+    tanks.push({id:row.id,name,capacity,minPct,color:row.color,aforo,product:row.product||''});
   }
   if(new Set(tanks.map(t=>t.name.toLowerCase())).size!==tanks.length)return showError('Hay dos estanques con el mismo nombre.');
   const tol=C.num(S.cfgTol);
@@ -417,7 +459,9 @@ function onClick(event){
   if(t.dataset.tkSelect){S.tank=t.dataset.tkSelect;render();if(!t.closest('.sx-seg'))document.querySelector('#tanks .tk-row2')?.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(t.dataset.tkDel)return removeReading(t.dataset.tkDel);
   if(t.hasAttribute('data-tk-close'))return closeLayer();
-  if(t.dataset.tkPick){readDraft();S.draft.tankId=t.dataset.tkPick;const tank=TankModule.findTank(t.dataset.tkPick);if(S.layer==='reading'&&!(Array.isArray(tank?.aforo)&&tank.aforo.length>=2))S.draft.mode='l';else if(S.layer==='reading'&&S.draft.mode==='l'&&!S.draft.liters)S.draft.mode='cm';S.error='';renderLayer();return}
+  if(t.dataset.tkPick){readDraft();S.draft.tankId=t.dataset.tkPick;if(S.layer==='reading'){S.draft.soldMode='auto';S.draft.sold=''}const tank=TankModule.findTank(t.dataset.tkPick);if(S.layer==='reading'&&!(Array.isArray(tank?.aforo)&&tank.aforo.length>=2))S.draft.mode='l';else if(S.layer==='reading'&&S.draft.mode==='l'&&!S.draft.liters)S.draft.mode='cm';S.error='';renderLayer();return}
+  if(t.hasAttribute('data-tk-manual')){readDraft();const p=readingPreview();S.draft.soldMode='manual';if(!S.draft.sold&&p.auto)S.draft.sold=String(p.auto.liters);renderLayer();$('tkSold')?.focus();return}
+  if(t.hasAttribute('data-tk-auto')){readDraft();S.draft.soldMode='auto';renderLayer();return}
   if(t.dataset.tkMode){readDraft();S.draft.mode=t.dataset.tkMode;renderLayer();($('tkCm')||$('tkLiters'))?.focus();return}
   if(t.hasAttribute('data-tk-save-reading'))return saveReading();
   if(t.hasAttribute('data-tk-save-reception'))return saveReception();
@@ -429,7 +473,9 @@ function onClick(event){
 function onInput(event){
   if(S.layer!=='reading'||!/^tk(Cm|Liters|Sold|Date|Time)$/.test(event.target.id))return;
   readDraft();
-  const box=$('tkConv');if(box)box.innerHTML=convHtml(readingPreview());
+  const p=readingPreview();
+  const box=$('tkConv');if(box)box.innerHTML=convHtml(p);
+  if(/^tk(Date|Time)$/.test(event.target.id)){const sb=$('tkSoldBox');if(sb)sb.innerHTML=soldFieldHtml(p)}
 }
 
 function init(){
@@ -483,7 +529,9 @@ function init(){
 });
 function addDays(iso,days){const d=new Date(`${iso}T12:00:00`);d.setDate(d.getDate()+days);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
 
-window.TanksUI={init,render,open,reading:openReading,reception:openReception,state:S};
+// Cuadratura de un estanque con los litros del informe (para el informe mensual).
+const reconcileRows=tank=>Calc().reconcile(withPosSales(TankModule.getAll().filter(r=>r.tankId===tank.id),tank),tank.id,TankModule.tolerance());
+window.TanksUI={init,render,open,reading:openReading,reception:openReception,reconcileRows,tolerance:()=>TankModule.tolerance(),state:S};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
 else init();
 })();

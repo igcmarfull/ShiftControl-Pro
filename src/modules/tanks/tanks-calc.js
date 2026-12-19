@@ -98,7 +98,43 @@ function fillPct(liters,capacity){
   return Math.max(0,Math.min(100,liters/capacity*100));
 }
 
-const api={DEFAULT_TOLERANCE,num,parseAforo,aforoText,litersFromCm,reconcile,averageDailySales,autonomyDays,fillPct};
+
+// --- Litros vendidos desde Comisiones (settings.fuelProductLiters) ---
+// El informe del POS es por día calendario. Un varillaje antes de mediodía
+// cierra el día anterior; uno desde mediodía cierra su propio día. Entre dos
+// varillajes se suman los días [corte del anterior, corte del actual).
+const addDay=(iso,n)=>{const d=new Date(`${iso}T12:00:00`);d.setDate(d.getDate()+n);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const cutDay=r=>String(r?.time||'00:00')<'12:00'?r.date:addDay(r.date,1);
+function soldFromPos(productLiters,product,previous,reading){
+  if(!product||!previous||!reading||!productLiters)return null;
+  const from=cutDay(previous),to=cutDay(reading);
+  if(to<=from)return {liters:0,days:[],missing:[]};
+  const days=[],missing=[];let liters=0;
+  for(let d=from;d<to&&days.length<62;d=addDay(d,1)){
+    days.push(d);
+    const entry=productLiters[d];
+    if(!entry||!entry.general){missing.push(d);continue}
+    ['general','flota'].forEach(kind=>{liters+=num(entry[kind]?.[product])||0});
+  }
+  return {liters:Math.round(liters),days,missing};
+}
+
+// Nombres de producto que aparecen en los informes guardados, del más vendido al menos.
+function productNames(productLiters){
+  const total={};
+  Object.values(productLiters||{}).forEach(entry=>['general','flota'].forEach(kind=>Object.entries(entry?.[kind]||{}).forEach(([name,l])=>{total[name]=(total[name]||0)+(num(l)||0)})));
+  return Object.keys(total).sort((a,b)=>total[b]-total[a]);
+}
+
+// Producto del informe que corresponde a un estanque, por su nombre (93, 95, 97, diésel, kerosene).
+function guessProduct(tankName,names){
+  const t=String(tankName||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const key=/di[e]?sel|petroleo/.test(t)?'diesel':/kero/.test(t)?'kero':(t.match(/\b(93|95|97)\b/)||[])[1];
+  if(!key)return '';
+  return (names||[]).find(n=>{const x=String(n).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return key==='diesel'?/diesel|petroleo/.test(x):key==='kero'?/kero/.test(x):new RegExp(`\\b${key}\\b`).test(x)})||'';
+}
+
+const api={DEFAULT_TOLERANCE,num,parseAforo,aforoText,litersFromCm,reconcile,averageDailySales,autonomyDays,fillPct,soldFromPos,productNames,guessProduct,cutDay};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.TanksCalc=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

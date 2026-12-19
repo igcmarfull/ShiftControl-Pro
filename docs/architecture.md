@@ -398,6 +398,11 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   aplicar en producción), que además abre la carpeta `maintenance` del bucket
   de evidencia solo al administrador. Ver
   `docs/solicitudes-mantenciones-estanques.md`.
+- `settings.fuelProductLiters` (litros por producto y día que guarda
+  Comisiones al importar el informe del POS) y `settings.monthlyReportNotes`
+  (observaciones del informe mensual) van en `settings` para no tocar el
+  servidor: las jefas ya reciben `settings` de solo lectura. Ver
+  `docs/vacaciones-litros-informe-mensual.md`.
 - `src/storage.js` usa esas funciones cuando la sesión es de una jefa; si aún
   no existen en la base, vuelve al acceso directo anterior.
 

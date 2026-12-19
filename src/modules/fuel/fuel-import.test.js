@@ -82,4 +82,21 @@ ok('sin período en el encabezado usa las fechas de las líneas',()=>{
   const r=I.parseReport(sheet('Resumen Tipo de venta : Tarjeta flota',[L('03/10/2026','Aramco Gasolina 93',10),L('06/10/2026','Aramco Gasolina 93',5)]));
   assert.strictEqual(r.from,'2026-10-03');assert.strictEqual(r.to,'2026-10-06');assert.strictEqual(Object.keys(r.days).length,4);
 });
+ok('guarda los litros de cada producto por día (para Estanques)',()=>{
+  const g=I.parseReport(general),f=I.parseReport(flota);
+  assert.strictEqual(g.products['2026-10-01']['Aramco Gasolina 93'],866);
+  assert.strictEqual(g.products['2026-10-01']['Kerosene'],50);
+  assert.strictEqual(f.products['2026-10-01']['Aramco ProForce Diesel'],Math.round(1616.162+612.641));
+  assert.deepStrictEqual(f.products['2026-10-02'],{});
+});
+ok('une litros por producto: cada informe reemplaza solo su tipo',()=>{
+  const g=I.parseReport(general),f=I.parseReport(flota);
+  const stored={'2026-10-01':{general:{'Viejo':1},flota:{'Viejo':2}},'2026-09-01':{general:{'X':5}}};
+  const a=I.mergeProductLiters(stored,[g]);
+  assert.strictEqual(a['2026-10-01'].flota.Viejo,2);
+  assert.strictEqual(a['2026-10-01'].general.Viejo,undefined);
+  assert.strictEqual(a['2026-09-01'].general.X,5);
+  const b=I.mergeProductLiters(a,[f],3);
+  assert.deepStrictEqual(Object.keys(b).sort(),['2026-10-03','2026-10-04','2026-10-05']);
+});
 console.log(`\n${n} comprobaciones: TODAS PASARON`);

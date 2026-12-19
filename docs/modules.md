@@ -265,15 +265,15 @@ Las siguientes vistas y flujos existen hoy, pero no están extraídos como módu
 | Jornadas adicionales | Vista `additional`, todavía monolítica |
 | Finanzas | Vista `finance`, almacén local separado para movimientos y aprobaciones |
 | Control de efectivo | Finanzas → pestaña «Control de efectivo» (solo administrador): reportes iTam, depósitos Brink's, sobres del buzón, custodia y cierre de jornadas en tablas `cash_*`; los registros antiguos de «Depósitos y arqueo» quedan abajo, solo lectura; ver `docs/control-efectivo.md` |
-| Solicitudes | Vista `requests` (administrador y jefas): vacaciones, permisos y cambios de turno que piden las jefas; el administrador ve la dotación resultante y al aprobar registra la ausencia o cambia la planificación; ver `docs/solicitudes-mantenciones-estanques.md` |
+| Solicitudes | Vista `requests` (administrador y jefas): vacaciones, permisos y cambios de turno que piden las jefas; el administrador ve la dotación resultante y al aprobar registra la ausencia o cambia la planificación; ver `docs/solicitudes-mantenciones-estanques.md`. Pestaña «Saldos de vacaciones» (`src/modules/vacations/`): días pendientes por persona según la ley; ver `docs/vacaciones-litros-informe-mensual.md` |
 | Mantenciones | Vista `maintenance` (solo administrador): vencimientos de SEC, extintores, calibraciones y seguros con certificados; ver `docs/solicitudes-mantenciones-estanques.md` |
-| Estanques | Vista `tanks` (administrador y Jefa de Isla): varillaje con tabla de aforo, recepciones y cuadratura contra lo vendido; ver `docs/solicitudes-mantenciones-estanques.md` |
+| Estanques | Vista `tanks` (administrador y Jefa de Isla): varillaje con tabla de aforo, recepciones y cuadratura contra lo vendido (litros vendidos tomados del informe importado en Comisiones o a mano); ver `docs/solicitudes-mantenciones-estanques.md` |
 | Comisiones | Vista `fuel` (solo administrador): litros por día y comisión del contrato; ver `docs/combustible-comisiones.md` |
 | Costo de facturas | Vista `invcost` (solo administrador): sube una factura de proveedor en PDF y calcula el costo unitario sin IVA; no guarda datos; ver `docs/costo-facturas.md` |
 | Documentos | Vista `documents` (solo administrador): modelos de contrato, finiquito, cartas y constancias en PDF y Word; no guarda datos; ver `docs/documentos.md` |
 | Planificación rol | Vista `rolPlanning` (solo administrador): genera el rol anual de turnos rotativos que cumple la ley laboral y lo guarda en Planificación; ver «Planificación rol» en la sección Planificación |
 | Análisis de ventas | Vista `salesAnalysis` (solo administrador): sube el reporte de transacciones del POS (Excel) y busca patrones (cliente repetido por operadora, montos redondos, anulaciones, ventas fuera de turno); no guarda datos en el servidor; ver `docs/analisis-ventas.md` |
-| Reportes | Vista `reports`, reportes operativos/contables, CSV, Excel (`docs/reportes-excel.md`) e impresión |
+| Reportes | Vista `reports`, reportes operativos/contables, CSV, Excel (`docs/reportes-excel.md`) e impresión. Botón «Informe mensual» (solo administrador, `src/modules/monthly-report/`): PDF de 2 páginas con lo más importante del mes; ver `docs/vacaciones-litros-informe-mensual.md` |
 | Auditoría | Vista `audit`, más una auditoría auxiliar en clave local separada |
 | Ausencias | Vista `absences`, sincronización de ejecuciones y cobertura de reemplazos |
 | Incidencias | Vista `incidents`, clave local independiente |

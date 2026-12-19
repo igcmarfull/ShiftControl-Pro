@@ -116,7 +116,7 @@ const shiftLabel=code=>({A:'Turno A',B:'Turno B',C:'Turno C',D:'Descanso'})[code
 
 /* ------------------------------------------------------------ estado */
 const blankForm=()=>({type:'Vacaciones',employeeId:'',from:'',to:'',swapWithId:'',targetCode:'',note:''});
-const S={tab:'pendiente',selected:null,form:blankForm(),error:'',modal:false};
+const S={view:'bandeja',tab:'pendiente',selected:null,form:blankForm(),error:'',modal:false};
 
 /* ------------------------------------------------------------ vista */
 function root(){
@@ -160,9 +160,12 @@ function hintHtml(){
   if(!f.to||f.to<f.from)return '';
   const days=C.workingDays(f.from,f.to,holidays());
   const shifts=C.datesBetween(f.from,f.to).filter(d=>['A','B','C'].includes(C.planCode(state()?.plans||[],f.employeeId,d))).length;
-  const used=f.type==='Vacaciones'?C.vacationDaysInYear(state()?.absences||[],f.employeeId,Number(f.from.slice(0,4)),holidays()):null;
   const parts=[`${days} día${days===1?'':'s'} hábil${days===1?'':'es'}`,`${shifts} turno${shifts===1?'':'s'} planificado${shifts===1?'':'s'}`];
-  if(used!==null)parts.push(`ya usó ${used} día${used===1?'':'s'} de vacaciones en ${f.from.slice(0,4)}`);
+  if(f.type==='Vacaciones'){
+    const balance=window.VacationsUI?.balanceHint?.(f.employeeId,days);
+    if(balance)parts.push(esc(balance));
+    else parts.push(`ya usó ${C.vacationDaysInYear(state()?.absences||[],f.employeeId,Number(f.from.slice(0,4)),holidays())} días de vacaciones en ${f.from.slice(0,4)}`);
+  }
   return `<div class="rq-hint">${svg(ICON.check)}${parts.join(' · ')}</div>`;
 }
 
@@ -217,7 +220,10 @@ function detailHtml(r){
   }else{
     const days=C.workingDays(r.from,r.to,holidays());
     const shifts=rows.filter(row=>['A','B','C'].includes(row.own)).length;
-    facts=[['Tipo',r.type],['Fechas',dateRange(r)],['Días hábiles',String(days)],r.type==='Vacaciones'
+    const vac=r.type==='Vacaciones'&&status==='pendiente'&&emp&&window.VacationsUI?window.VacationsUI.summaryOf(emp):null;
+    facts=[['Tipo',r.type],['Fechas',dateRange(r)],['Días hábiles',String(days)],vac&&vac.balance!==null
+      ?['Saldo',`${String(Math.round(vac.balance*10)/10).replace('.',',')} → ${String(Math.round((vac.balance-days)*10)/10).replace('.',',')} días`]
+      :r.type==='Vacaciones'
       ?[`Vacaciones ${r.from.slice(0,4)}`,`${C.vacationDaysInYear(state()?.absences||[],r.employeeId,Number(r.from.slice(0,4)),holidays())} días usados`]
       :['Turnos que deja',String(shifts)]];
   }
@@ -262,10 +268,17 @@ function render(){
   if(S.selected&&!RequestModule.findById(S.selected))S.selected=null;
   if(!S.selected&&list.length&&(admin||window.innerWidth>767))S.selected=list[0].id;
   const selected=S.selected?RequestModule.findById(S.selected):null;
-  const head=`<div class="sx-head"><div><h1>Solicitudes</h1><p>${admin
+  const balances=!!window.VacationsUI;
+  if(!balances)S.view='bandeja';
+  const views=balances?`<div class="sx-seg rq-views" role="tablist"><button type="button" role="tab" data-rq-view="bandeja" class="${S.view==='bandeja'?'on':''}">Solicitudes${pendingCount()?` · ${pendingCount()}`:''}</button><button type="button" role="tab" data-rq-view="saldos" class="${S.view==='saldos'?'on':''}">Saldos<span class="sx-hide-m"> de vacaciones</span></button></div>`:'';
+  const head=`<div class="sx-head"><div><h1>${S.view==='saldos'?'Saldo de vacaciones':'Solicitudes'}</h1><p>${S.view==='saldos'
+    ?'Días que le quedan a cada persona según su fecha de ingreso: 15 días hábiles por año (1,25 por mes), feriado progresivo y tope de dos períodos.'
+    :admin
     ?'Vacaciones, permisos y cambios de turno que piden las jefas. Al aprobar, la ausencia o el cambio quedan registrados solos.'
-    :'Pide vacaciones, permisos o cambios de turno para tu personal. El administrador las aprueba.'}</p></div>${admin?`<div class="sx-acts"><button type="button" class="btn primary" data-rq-new>${svg(ICON.plus)}Nueva solicitud</button></div>`:''}</div>`;
-  if(admin){
+    :'Pide vacaciones, permisos o cambios de turno para tu personal. El administrador las aprueba.'}</p></div><div class="sx-acts">${views}${admin&&S.view==='bandeja'?`<button type="button" class="btn primary" data-rq-new>${svg(ICON.plus)}Nueva solicitud</button>`:''}</div></div>`;
+  if(S.view==='saldos'){
+    el.innerHTML=`${head}${window.VacationsUI.html()}`;
+  }else if(admin){
     el.innerHTML=`${head}<div class="rq-wrap">${listCard('Bandeja de solicitudes','Enviadas por las jefas de turno')}${detailHtml(selected)}</div>`;
   }else{
     const form=can('requests.create')?`<div class="sx-card"><div class="sx-ph" style="margin:0 0 4px"><div><h3>Nueva solicitud</h3><p class="sx-sub">Llega a la Bandeja del administrador para aprobar</p></div></div><div id="rqForm">${formHtml()}</div><button type="button" class="btn primary" data-rq-send style="width:100%;min-height:46px;margin-top:14px">Enviar solicitud</button></div>`:'';
@@ -416,11 +429,29 @@ function open(id){
   if(typeof window.showView==='function')window.showView('requests');
   const r=id?RequestModule.findById(id):null;
   if(r){S.tab=r.status||'pendiente';S.selected=id}
+  S.view='bandeja';
   render();
+}
+
+// Datos de dotación para calcular el efecto de una salida (lo usa Saldos).
+function ctxFor(employeeId){return ctx({employeeId})}
+// Formulario de solicitud con datos ya puestos (desde Saldos).
+function newRequest(prefill){
+  S.form={...blankForm(),...prefill};S.error='';S.view='bandeja';
+  if(isAdmin()){render();S.modal=true;renderModal()}
+  else{render();setTimeout(()=>$('rqForm')?.scrollIntoView({behavior:'smooth',block:'center'}),30)}
+}
+function openBalance(employeeId){
+  if(typeof window.showView==='function')window.showView('requests');
+  window.VacationsUI?.select?.(employeeId);
+  S.view='saldos';render();
 }
 
 /* ------------------------------------------------------------ eventos */
 function onClick(event){
+  const v=event.target.closest('[data-rq-view]');
+  if(v){S.view=v.dataset.rqView;render();return}
+  if(S.view==='saldos'&&event.target.closest('#requests')&&window.VacationsUI?.onClick(event))return;
   const t=event.target.closest('button');if(!t)return;
   if(t.dataset.rqType){S.form.type=t.dataset.rqType;S.error='';refreshForm();return}
   if(t.dataset.rqTab){S.tab=t.dataset.rqTab;S.selected=null;render();return}
@@ -488,7 +519,7 @@ function init(){
   });
 });
 
-window.RequestsUI={init,render,open,state:S};
+window.RequestsUI={init,render,open,ctxFor,newRequest,openBalance,state:S};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
 else init();
 })();

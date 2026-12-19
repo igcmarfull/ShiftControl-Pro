@@ -59,6 +59,8 @@ function parseReport(rows){
   if(col.product<0)return {ok:false,error:'No encuentro la columna «Nombre Producto».'};
 
   const days={};
+  // Litros por producto y día, tal como los nombra el informe (para Estanques).
+  const products={};
   let lines=0,liters=0;
   for(let i=headerIndex+1;i<rows.length;i++){
     const r=rows[i];
@@ -71,6 +73,8 @@ function parseReport(rows){
     if(kind==='flota')entry.flota+=volume;
     else if(/kerosene|kerosen/i.test(String(r[col.product]??'')))entry.kerosene+=volume;
     else entry.retail+=volume;
+    const name=String(r[col.product]??'').trim().replace(/\s+/g,' ');
+    if(name){const day2=products[day]||(products[day]={});day2[name]=(day2[name]||0)+volume}
     lines++;liters+=volume;
   }
   if(!lines)return {ok:false,error:'El informe no trae ventas.'};
@@ -85,7 +89,9 @@ function parseReport(rows){
   // Los días del período sin ventas de esa línea cuentan como cero.
   eachDay(from,to).forEach(day=>{if(!days[day])days[day]=kind==='flota'?{flota:0}:{retail:0,kerosene:0}});
   Object.values(days).forEach(entry=>Object.keys(entry).forEach(k=>{entry[k]=Math.round(entry[k])}));
-  return {ok:true,kind,from,to,days,lines,liters,warnings};
+  eachDay(from,to).forEach(day=>{products[day]=products[day]||{}});
+  Object.values(products).forEach(entry=>Object.keys(entry).forEach(k=>{entry[k]=Math.round(entry[k])}));
+  return {ok:true,kind,from,to,days,products,lines,liters,warnings};
 }
 
 // Une los informes cargados en filas {date, retail?, flota?, kerosene?} ordenadas por fecha.
@@ -98,7 +104,19 @@ function mergeReports(reports){
   return {ok:true,rows};
 }
 
-const api={parseReport,mergeReports,toIso,toNumber};
+// Agrega los litros por producto de los informes al registro guardado
+// {fecha:{general:{producto:litros}, flota:{...}}}: cada informe reemplaza
+// solo su tipo en sus días. Conserva los últimos `keepDays` días.
+function mergeProductLiters(stored,reports,keepDays=400){
+  const out={};
+  Object.entries(stored&&typeof stored==='object'?stored:{}).forEach(([date,v])=>{if(/^\d{4}-\d{2}-\d{2}$/.test(date)&&v&&typeof v==='object')out[date]={...v}});
+  (reports||[]).forEach(report=>Object.entries(report.products||{}).forEach(([date,values])=>{out[date]={...(out[date]||{}),[report.kind]:{...values}}}));
+  const dates=Object.keys(out).sort();
+  dates.slice(0,Math.max(0,dates.length-keepDays)).forEach(date=>delete out[date]);
+  return out;
+}
+
+const api={parseReport,mergeReports,mergeProductLiters,toIso,toNumber};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.FuelImport=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

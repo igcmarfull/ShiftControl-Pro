@@ -353,10 +353,25 @@ function renderImport(){
   const badges=imp.reports.map(r=>`<span class="fu-pill">${esc(KIND_LABEL[r.kind])} · ${dm(r.from)} al ${dm(r.to)} · ${Object.keys(r.days).length} días</span>`).join(' ');
   const totals=cols.filter(([k])=>imp.rows.some(r=>k in r)).map(([k,,label])=>`${label} <b>${fmt(sum(k))} L</b>`).join(' · ');
   const warns=imp.reports.flatMap(r=>r.warnings||[]).map(w=>`<div class="fu-warn">${esc(w)}</div>`).join('');
+  const byProduct={};
+  imp.reports.forEach(r=>Object.values(r.products||{}).forEach(day=>Object.entries(day).forEach(([name,l])=>{byProduct[name]=(byProduct[name]||0)+l})));
+  const productLine=Object.keys(byProduct).length?`<div class="fu-hint">Por producto (para Estanques): ${Object.entries(byProduct).sort((a,b)=>b[1]-a[1]).map(([name,l])=>`${esc(name)} <b>${fmt(l)} L</b>`).join(' · ')}</div>`:'';
   body.innerHTML=`<div class="fu-imp-badges">${badges}</div>${warns}<div class="fu-imp-tot">${totals}</div>`+
     `<div class="fu-g fu-imp"><div class="fu-r5 h"><span>Día</span><span>Retail</span><span>Flota</span><span>Kerosene</span><span></span></div><div class="fu-imp-rows">${lines}</div></div>`+
-    `<div class="fu-hint">${created} nuevo${created===1?'':'s'} · ${changed} que cambia${changed===1?'':'n'} · ${same} igual${same===1?'':'es'}. Los litros se redondean al litro por día.</div>`;
+    productLine+`<div class="fu-hint">${created} nuevo${created===1?'':'s'} · ${changed} que cambia${changed===1?'':'n'} · ${same} igual${same===1?'':'es'}. Los litros se redondean al litro por día.</div>`;
   if(btn){btn.disabled=false;btn.textContent=`Importar ${imp.rows.length} día${imp.rows.length===1?'':'s'}`}
+}
+// Litros por producto de cada día: Estanques los usa para completar solos los
+// litros vendidos del varillaje. Se guardan en settings.fuelProductLiters porque
+// la jefa de isla recibe la configuración (no necesita otra migración).
+function storeProductLiters(reports){
+  try{
+    const st=window.ShiftControlState?.get?.();
+    if(!st||!window.FuelImport?.mergeProductLiters||!reports?.some(r=>r.products))return;
+    const next={...(st.settings||{}),fuelProductLiters:window.FuelImport.mergeProductLiters(st.settings?.fuelProductLiters,reports)};
+    if(window.SettingsModule?.replaceAll)window.SettingsModule.replaceAll(next);
+    else{st.settings=next;window.ShiftControlState?.save?.()}
+  }catch(error){console.warn('[Comisiones] No se guardaron los litros por producto.',error)}
 }
 async function applyImport(){
   const imp=S.imp;
@@ -366,6 +381,7 @@ async function applyImport(){
   try{
     const payload=imp.rows.map(r=>{const o={date:r.date};['retail','flota','kerosene'].forEach(k=>{if(k in r)o[k]=r[k]});return o});
     const result=await rpc('fuel_sales_import',{p_company_id:companyId(),p_rows:payload});
+    storeProductLiters(imp.reports);
     const last=imp.rows[imp.rows.length-1].date;
     const [y,m]=last.split('-').map(Number);
     closeLayer();

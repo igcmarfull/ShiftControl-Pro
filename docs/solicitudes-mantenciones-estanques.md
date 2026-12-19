@@ -64,21 +64,23 @@ el mismo formato que la bandeja).
   autonomía, con pruebas) y `src/modules/tanks/tanks.js` (vista,
   `window.TankModule` y `window.TanksUI`).
 - Configuración (solo administrador) en `settings.fuelTanks`:
-  `[{id, name, capacity, minPct, color, aforo:[[cm, litros], ...]}]` y
+  `[{id, name, capacity, minPct, color, product, aforo:[[cm, litros], ...]}]` y
   `settings.fuelTankTolerance` (% de lo vendido, 0,5 por defecto). La tabla de
   aforo se pega como texto, una fila `cm;litros` por línea (sirve copiarla
   desde Excel). Sin tabla, el varillaje se anota directo en litros.
 - Registros en `state.tankReadings`, siempre con `area: 'ISLA'`:
   - varillaje `{kind:'varillaje', tankId, date, time, cm, liters,
-    soldLiters, note, createdBy, createdAt}`;
+    soldLiters, soldSource, note, createdBy, createdAt}` (`soldSource:'pos'`
+    con `soldLiters: null` cuando los litros salen del informe);
   - recepción `{kind:'recepcion', tankId, date, time, guide, liters, note,
     createdBy, createdAt}`.
 - Cuadratura de cada varillaje contra el anterior del mismo estanque:
   teórico = litros anteriores + recepciones entre ambos − litros vendidos;
   diferencia en litros y en % de lo vendido. Fuera de la tolerancia se marca
   en rojo y pide confirmación al guardar.
-- Los litros vendidos se anotan a mano (totalizadores): el módulo de
-  Comisiones no guarda litros por producto.
+- Los litros vendidos se toman solos del informe del POS que se importa en
+  Comisiones (si el estanque tiene su producto configurado), o se anotan a
+  mano. Ver `docs/vacaciones-litros-informe-mensual.md`.
 - Nivel estimado = último varillaje + recepciones posteriores. Autonomía =
   nivel ÷ promedio diario vendido (últimos 7 varillajes con venta). «Pedir
   carga» cuando el nivel queda en el mínimo configurado o menos.

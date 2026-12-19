@@ -44,6 +44,8 @@ El módulo `src/modules/inventory/` (vista `inventory`) tiene almacenamiento pro
 
 Solicitudes (`state.requests`), Mantenciones (`state.maintenance`) y Estanques (`settings.fuelTanks`, `state.tankReadings`) viven en `app_state` y publican pendientes en la Bandeja ADMIN mediante `window.ShiftControlInboxSources`. Para que las jefas guarden solicitudes y varillajes hace falta la migración `20261219120000` (no aplicada en producción al escribir esto). Ver `docs/solicitudes-mantenciones-estanques.md`.
 
+Saldo de vacaciones (`src/modules/vacations/`, pestaña de Solicitudes, saldo inicial en `employee.vacationOpening`), litros por producto del POS para Estanques (`settings.fuelProductLiters`, guardado por Comisiones al importar) e informe mensual en PDF (`src/modules/monthly-report/`, botón en Reportes, imprime con `body.print-monthly` dentro de `#printPortal`) no necesitan migración. Ver `docs/vacaciones-litros-informe-mensual.md`.
+
 ## Orden de carga relevante
 
 Antes del bloque monolítico se cargan:

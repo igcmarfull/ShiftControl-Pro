@@ -4900,7 +4900,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/suppliers/suppliers.css">
 <link rel="stylesheet" href="src/modules/coffee/coffee.css">
 <link rel="stylesheet" href="src/modules/fuel/fuel.css">
-<link rel="stylesheet" href="src/ui-estacion.css?v=20261219-estacion">
+<link rel="stylesheet" href="src/ui-estacion.css?v=20261220-informe">
 <link rel="stylesheet" href="src/modules/cash-control/cash-control.css?v=20261218b-ident">
 <link rel="stylesheet" href="src/modules/invoice-cost/invoice-cost.css">
 <link rel="stylesheet" href="src/modules/documents/documents.css">
@@ -5055,6 +5055,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
   body.print-operational #printPortal #operationalPrintSheet{display:block!important}
   body.print-accounting #printPortal #accountingPrintSheet{display:block!important}
   body.print-payroll #printPortal #payrollPrintSheet{display:block!important}
+  body.print-monthly #printPortal #monthlyPrintSheet{display:block!important}
   #printPortal,#printPortal *{visibility:visible!important}
   #printPortal .print-doc-header{margin-bottom:10px!important;padding-bottom:8px!important}
   #printPortal .print-title-block{margin-bottom:9px!important}
@@ -5110,6 +5111,8 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
     ensurePrintPortal();
     // La liquidación de remuneraciones ya dejó su propia clase: no reemplazarla por el reporte operativo
     if(document.body.classList.contains('print-payroll'))return;
+    // El informe mensual también deja su propia clase (monthly-report.js)
+    if(document.body.classList.contains('print-monthly'))return;
     const tab=resolvePrintTab();
     document.body.classList.toggle('print-accounting',tab==='accounting');
     document.body.classList.toggle('print-operational',tab==='operational');
@@ -7148,6 +7151,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <select class="select" id="reportMonth" onchange="renderReports()" data-period-bound="true"><option value="01">Enero</option><option value="02">Febrero</option><option value="03">Marzo</option><option value="04">Abril</option><option value="05">Mayo</option><option value="06">Junio</option><option value="07">Julio</option><option value="08">Agosto</option><option value="09">Septiembre</option><option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option></select>
           <select class="select" id="reportYear" onchange="renderReports()" data-period-bound="true"><option value="2027">2027</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option><option value="2022">2022</option><option value="2021">2021</option></select>
           <button class="btn report-export-btn" id="reportExportBtn" aria-haspopup="menu" onclick="reportExportMenu(this,'operational')"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>Exportar o imprimir<svg class="ui-ico ui-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+          <button class="btn" id="monthlyReportBtn" data-permission-action="reports.financial" onclick="window.MonthlyReport?.open()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 17v-3M13 17v-5M16 17v-2"/></svg>Informe mensual</button>
           <button class="btn primary" data-permission-action="reports.financial" onclick="generatePayrollLiquidation()">Generar liquidación mensual</button>
         </div>
       </div>
@@ -11976,7 +11980,7 @@ function generatePayrollLiquidation(){
   window.print();
 }
 window.addEventListener('beforeprint',()=>{
-  if(document.body.classList.contains('print-payroll'))return;
+  if(document.body.classList.contains('print-payroll')||document.body.classList.contains('print-monthly'))return;
   document.body.classList.toggle('print-operational',activeReportTab==='operational');
   document.body.classList.toggle('print-accounting',activeReportTab==='accounting');
   renderProfessionalPrintReports();
@@ -18837,14 +18841,18 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/inventory/inventory-sales.js"></script>
 <script src="src/modules/coffee/coffee.js?v=20261218-pulido2"></script>
 <script src="src/modules/fuel/fuel-calc.js"></script>
-<script src="src/modules/fuel/fuel-import.js"></script>
-<script src="src/modules/fuel/fuel.js?v=20261218-pulido2"></script>
+<script src="src/modules/fuel/fuel-import.js?v=20261220-saldos"></script>
+<script src="src/modules/fuel/fuel.js?v=20261220-saldos"></script>
 <script src="src/modules/requests/requests-calc.js?v=20261219-estacion"></script>
-<script src="src/modules/requests/requests.js?v=20261219-estacion"></script>
+<script src="src/modules/vacations/vacations-calc.js?v=20261220-saldos"></script>
+<script src="src/modules/vacations/vacations.js?v=20261220-informe"></script>
+<script src="src/modules/requests/requests.js?v=20261220-saldos"></script>
 <script src="src/modules/maintenance/maintenance-calc.js?v=20261219-estacion"></script>
 <script src="src/modules/maintenance/maintenance.js?v=20261219-estacion"></script>
-<script src="src/modules/tanks/tanks-calc.js?v=20261219-estacion"></script>
-<script src="src/modules/tanks/tanks.js?v=20261219-estacion"></script>
+<script src="src/modules/tanks/tanks-calc.js?v=20261220-saldos"></script>
+<script src="src/modules/tanks/tanks.js?v=20261220-informe"></script>
+<script src="src/modules/monthly-report/monthly-report-calc.js?v=20261220-informe"></script>
+<script src="src/modules/monthly-report/monthly-report.js?v=20261220-informe"></script>
 <script src="src/modules/cash-control/cash-calc.js?v=20261211c-efectivo"></script>
 <script src="src/modules/cash-control/cash-import.js?v=20261216a-ident"></script>
 <script src="src/modules/cash-control/cash-charts.js?v=20261218a-paginas"></script>
