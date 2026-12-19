@@ -22,3 +22,8 @@
 }
 @media (prefers-reduced-motion:reduce){.v48-mobile-nav .dock-tab:active{transform:none}}
 @media print{.v48-mobile-nav{display:none!important}}
+/* En el computador y la tablet el dock no existe: antes sus botones aparecían
+   sin estilo al final de cada página (el menú lateral cumple esa función).
+   Tampoco el degradado inferior que lo acompaña (ui-papel.css), que entre
+   768 y 820 px tapaba «Cerrar sesión». */
+@media (min-width:768px){.v48-mobile-nav{display:none!important}body::after{display:none!important}}

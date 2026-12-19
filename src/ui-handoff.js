@@ -186,7 +186,7 @@
     const list=window.HandoffModule.getAll().filter(window.opsRecordInArea);
     root.classList.add('ho-timeline');
     if(!list.length){
-      root.innerHTML='<div class="ho-empty"><i>⇄</i><b>Todavía no hay entregas registradas</b><span>Cuando entregues un turno, quedará registrado aquí.</span></div>';
+      root.innerHTML='<div class="ho-empty"><i>'+(window.uiIcon?window.uiIcon('swap'):'⇄')+'</i><b>Todavía no hay entregas registradas</b><span>Cuando entregues un turno, quedará registrado aquí.</span></div>';
       return;
     }
     root.innerHTML=list.map((item,index)=>{

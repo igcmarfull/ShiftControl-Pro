@@ -16,6 +16,47 @@
       `<div class="sk-card sk-rows">${row.repeat(opts.rows||5)}</div></div>`;
   };
 
+  // Íconos de línea (mismo trazo que el resto de la app) para reemplazar los
+  // símbolos de texto (§ ✉ ▭ ⌕ ⚙ ◷ ⇄ ⚡…), que cambian de forma según el
+  // teléfono. uiIcon('mail') devuelve el <svg>; uiGlyph('◷') traduce un
+  // símbolo antiguo y, si no lo conoce, lo devuelve tal cual.
+  const ICON_PATHS={
+    doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    docPlus:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14h6"/>',
+    checkCircle:'<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.8"/>',
+    check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    mail:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>',
+    alert:'<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/>',
+    car:'<path d="M5 17h14M6 17v2M18 17v2M4 13l2-6h12l2 6v4H4z"/><path d="M8 14h.01M16 14h.01"/>',
+    shirt:'<path d="M8 3 3 6l2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0"/>',
+    award:'<circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/><circle cx="12" cy="12" r="6.5"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+    download:'<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
+    upload:'<path d="M12 20V8M7 13l5-5 5 5M5 4h14"/>',
+    target:'<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>',
+    swap:'<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
+    circle:'<circle cx="12" cy="12" r="7"/>',
+    external:'<path d="M7 17 17 7M9 7h8v8"/>',
+    refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+    bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    close:'<path d="M6 6l12 12M18 6 6 18"/>',
+    bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>'
+  };
+  const GLYPHS={'§':'doc','✓':'check','✉':'mail','!':'alert','▭':'car','▣':'calendar','★':'award','☀':'sun','⌕':'search','⚙':'gear','◷':'clock','↓':'download','↑':'upload','⊖':'target','⇄':'swap','↔':'swap','○':'clock','↗':'external','↻':'refresh','⚡':'bolt','✕':'close'};
+  window.uiIcon=function(name,extraClass){
+    const paths=ICON_PATHS[name];
+    if(!paths)return '';
+    return `<svg class="ui-ico${extraClass?' '+extraClass:''}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths}</svg>`;
+  };
+  window.uiGlyph=function(ch,extraClass){
+    return GLYPHS[ch]?window.uiIcon(GLYPHS[ch],extraClass):String(ch??'');
+  };
+
   // Menús desplegables hechos con <details class="ui-menu"> (Planificación →
   // «Herramientas»): se cierran al hacer clic fuera o con Escape.
   function closeAll(except){

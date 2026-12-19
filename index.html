@@ -5881,8 +5881,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-pulido">
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
-<link rel="stylesheet" href="src/ui-dock.css?v=20261218-pulido">
-<link rel="stylesheet" href="src/ui-pulido.css?v=20261218-estetica">
+<link rel="stylesheet" href="src/ui-dock.css?v=20261219-auditoria">
+<link rel="stylesheet" href="src/ui-pulido.css?v=20261219-auditoria">
 </head>
 <body class="density-normal auth-locked">
 <div id="loginScreen" class="login-screen" aria-hidden="false">
@@ -5974,7 +5974,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 
 <div id="themeMenu" class="theme-menu" role="group" aria-label="Tema de este equipo" hidden><strong>Tema de este equipo</strong><button type="button" data-theme-option="dark" aria-pressed="false" onclick="setTheme('dark')"><span class="theme-dot theme-prev-dark" aria-hidden="true"><i></i><u></u></span><span>Oscuro</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="grafito" aria-pressed="false" onclick="setTheme('grafito')"><span class="theme-dot theme-prev-grafito" aria-hidden="true"><i></i><u></u></span><span>Grafito</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="marino" aria-pressed="false" onclick="setTheme('marino')"><span class="theme-dot theme-prev-marino" aria-hidden="true"><i></i><u></u></span><span>Marino Prosercom</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="light" aria-pressed="false" onclick="setTheme('light')"><span class="theme-dot theme-prev-light" aria-hidden="true"><i></i><u></u></span><span>Claro</span><i aria-hidden="true">✓</i></button><button type="button" data-theme-option="prosercom" aria-pressed="false" onclick="setTheme('prosercom')"><span class="theme-dot theme-prev-prosercom" aria-hidden="true"><i></i><u></u></span><span>Claro Prosercom</span><i aria-hidden="true">✓</i></button></div>
 
-<button id="v19CommandFab" class="v19-command-fab" onclick="v19OpenCommandCenter()" title="Abrir centro de acciones" aria-label="Abrir centro de acciones">⌘<span id="v19CommandBadge" class="v19-badge">0</span></button>
+
 <div id="v19CommandBackdrop" class="v19-command-backdrop" onclick="v19CloseCommandCenter()"></div>
 <aside id="v19CommandCenter" class="v19-command-center" aria-label="Centro de acciones">
   <div class="v19-command-head"><div><span class="section-kicker">Centro</span><h3 id="v50CenterTitle">Buenos días</h3><p>¿Qué deseas hacer?</p></div><button class="v19-command-close" onclick="v19CloseCommandCenter()" aria-label="Cerrar">×</button></div>
@@ -6075,6 +6075,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 
 <div class="sidebar-foot sidebar-foot-clean">
   <div class="save-status"><span class="save-dot"></span><span>Guardado localmente</span></div>
+  <button id="v19CommandFab" type="button" class="v19-command-fab" onclick="v19OpenCommandCenter()" title="Abrir centro de acciones" aria-label="Abrir centro de acciones"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg><span class="fab-label">Centro de acciones</span><span id="v19CommandBadge" class="v19-badge">0</span></button>
   <button class="logout-button" onclick="logoutShiftControl()">
     <strong>Cerrar sesión</strong><span>↪</span>
   </button>
@@ -6331,7 +6332,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
               <h3>Estado operativo</h3>
               <p id="weekRangeText">Operación actual</p>
             </div>
-            <button class="icon-action" onclick="showView('today')" title="Abrir operación del día">↗</button>
+            <button class="icon-action" onclick="showView('today')" title="Abrir operación del día" aria-label="Abrir operación del día"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
           </div>
 
           <div class="exec-mini-kpis">
@@ -6368,7 +6369,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
               <h3>Problemas que requieren atención</h3>
               <p>Conflictos, coberturas y registros incompletos.</p>
             </div>
-            <button class="icon-action" onclick="openAlerts()" title="Abrir alertas">↗</button>
+            <button class="icon-action" onclick="openAlerts()" title="Abrir alertas" aria-label="Abrir alertas"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
           </div>
           <div id="alerts"></div>
         </section>
@@ -6380,7 +6381,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
               <h3>Últimos movimientos</h3>
               <p>Acciones realizadas en el sistema.</p>
             </div>
-            <button class="icon-action" onclick="showView('audit')" title="Abrir historial">↗</button>
+            <button class="icon-action" onclick="showView('audit')" title="Abrir historial" aria-label="Abrir historial"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
           </div>
           <div id="recent" class="dashboard-timeline"></div>
         </section>
@@ -6501,7 +6502,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <div class="weekly-mobile-datebar">
             <button type="button" class="weekly-mobile-arrow" onclick="moveWeek(-7)" aria-label="Semana anterior">‹</button>
             <label class="weekly-mobile-date">
-              <span aria-hidden="true">▣</span>
+              <span aria-hidden="true"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></span>
               <input type="date" id="weekStartMobile" onchange="weeklyMobileDateChanged(this.value)">
             </label>
             <button type="button" class="weekly-mobile-arrow" onclick="moveWeek(7)" aria-label="Semana siguiente">›</button>
@@ -6509,7 +6510,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
           <div class="weekly-mobile-shortcuts">
             <button type="button" onclick="goCurrentWeek()"><span class="weekly-today-dot"></span>Hoy</button>
             <span id="weeklyMobileWeekLabel">Semana</span>
-            <button type="button" onclick="goCurrentWeek()">↻ Actual</button>
+            <button type="button" onclick="goCurrentWeek()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Actual</button>
           </div>
         </div>
       </div>
@@ -6601,8 +6602,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
       </div>
       <div class="v37-employee-actions">
         <button class="v37-action-primary" type="button" onclick="openEmployeeModal()"><span>＋</span> Agregar</button>
-        <button class="v37-action-secondary" type="button" onclick="v39FocusEmployeeSearch()"><span>⌕</span> Buscar</button>
-        <button class="v37-action-icon" type="button" onclick="showView('settings')" aria-label="Abrir configuración" title="Configuración"><span>⚙</span></button>
+        <button class="v37-action-secondary" type="button" onclick="v39FocusEmployeeSearch()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg> Buscar</button>
+        <button class="v37-action-icon" type="button" onclick="showView('settings')" aria-label="Abrir configuración" title="Configuración"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/><circle cx="12" cy="12" r="6.5"/></svg></button>
       </div>
       <div class="toolbar v37-employee-search-wrap"><input class="field" id="employeeSearch" placeholder="Buscar trabajador..." oninput="renderEmployees()"></div>
       <div class="v39-employee-filters" aria-label="Filtros de trabajadores">
@@ -7525,7 +7526,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <div>
       <h2>Checklist operativo</h2>
     </div>
-    <div class="actions"><select class="select ops-area-select role-admin-only" aria-label="Área" onchange="setOpsAdminArea(this.value)"><option value="ISLA">Isla</option><option value="TIENDA">Tienda</option></select><button type="button" class="btn" onclick="checklistDate.value=isoToday;renderOpsChecklist()">⊖ Hoy</button><input class="field" type="date" id="checklistDate" onchange="renderOpsChecklist()"></div>
+    <div class="actions"><select class="select ops-area-select role-admin-only" aria-label="Área" onchange="setOpsAdminArea(this.value)"><option value="ISLA">Isla</option><option value="TIENDA">Tienda</option></select><button type="button" class="btn" onclick="checklistDate.value=isoToday;renderOpsChecklist()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Hoy</button><input class="field" type="date" id="checklistDate" onchange="renderOpsChecklist()"></div>
   </div>
 
   <div class="ops-checklist-layout">
@@ -7683,7 +7684,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
       <div class="ops-panel-head"><div><h3>Evaluaciones del mes</h3><p>Cada persona mantiene su propia ficha; puedes tener varias abiertas simultáneamente.</p></div></div>
       <div class="ev-tabs" id="evTabs" role="tablist"></div>
       <div class="eval-toolbar">
-        <div class="eval-search"><span>⌕</span><input type="text" id="evalSearchInput" placeholder="Buscar trabajador..." oninput="onEvalFilterChange()"></div>
+        <div class="eval-search"><span><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span><input type="text" id="evalSearchInput" placeholder="Buscar trabajador..." oninput="onEvalFilterChange()"></div>
         <select class="eval-filter" id="evalStatusFilter" onchange="onEvalFilterChange()">
           <option value="all">Estado: Todos</option>
           <option value="approved">Aprobadas</option>
@@ -7804,7 +7805,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 
           <div class="task-list">
             <div class="task-item">
-              <div class="task-icon">↓</div>
+              <div class="task-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg></div>
               <div class="task-copy">
                 <strong>Exportar respaldo</strong>
                 <span>Descarga trabajadores, planificación, asistencia y pagos.</span>
@@ -7813,7 +7814,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
             </div>
 
             <div class="task-item">
-              <div class="task-icon">↑</div>
+              <div class="task-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20V8M7 13l5-5 5 5M5 4h14"/></svg></div>
               <div class="task-copy">
                 <strong>Importar respaldo</strong>
                 <span>Restaura un archivo JSON generado por la aplicación.</span>
@@ -7845,7 +7846,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
       <div class="card settings-danger">
         <div class="task-list">
             <div class="task-item">
-              <div class="task-icon">!</div>
+              <div class="task-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/></svg></div>
               <div class="task-copy">
                 <strong>Reiniciar sistema</strong>
                 <span>Elimina permanentemente la información local.</span>
@@ -8043,7 +8044,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <div class="mobile-menu-head">
       <div><strong id="mobileMenuTitle">Menú</strong><small>Accede a todas las secciones disponibles.</small></div>
       <div class="mobile-menu-head-actions">
-        <button type="button" class="mobile-menu-settings" data-mobile-settings aria-label="Abrir Configuración" title="Configuración">⚙</button>
+        <button type="button" class="mobile-menu-settings" data-mobile-settings aria-label="Abrir Configuración" title="Configuración"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/><circle cx="12" cy="12" r="6.5"/></svg></button>
         <button type="button" class="mobile-menu-close" data-close-mobile-menu aria-label="Cerrar">×</button>
       </div>
     </div>
@@ -8084,7 +8085,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 </nav>
 
 <script src="src/app/state-manager.js?v=20261218-estado"></script>
-<script src="src/ui-pulido.js?v=20261218-estetica"></script>
+<script src="src/ui-pulido.js?v=20261219-auditoria"></script>
 <script src="src/modules/employees/employees.js"></script>
 <script src="src/modules/settings/settings.js"></script>
 <script src="src/modules/additional/additional.js"></script>
@@ -8616,7 +8617,7 @@ function renderDashboard(){
   priorityCount.textContent=`${tasks.length} tarea${tasks.length===1?'':'s'}`;
   decisionCenter.innerHTML=tasks.length
     ?tasks.slice(0,8).map(t=>`<div class="task-item exec-task ${t.level}">
-      <div class="task-icon">${t.icon}</div>
+      <div class="task-icon">${window.uiGlyph?uiGlyph(t.icon):t.icon}</div>
       <div class="task-copy"><strong>${t.title}</strong><span>${t.detail}</span></div>
       <button class="btn small" onclick="${t.action}">${t.label}</button>
     </div>`).join('')
@@ -9384,7 +9385,7 @@ function renderExecution(){
     const incoming=state.executions.filter(v=>v.date===date&&v.replacementId===empObj.id);
     const autoAdds=state.additional.filter(a=>a.employeeId===empObj.id&&a.date===date&&a.source==='replacement');
 
-    let result='Sin registrar';
+    let result='<span class="status ex-st-none">Sin registrar</span>';
     if(x) result=`<span class="status ${x.status==='Presente'?'s-ok':x.status==='Atrasado'?'s-late':x.status==='Ausente'?'s-bad':'s-info'}">${x.status}</span>`;
     if(incoming.length){
       result+=(x?'<br>':'')+incoming.map(v=>{
@@ -9397,20 +9398,23 @@ function renderExecution(){
       ? `Reemplazado por <strong>${employee(x.replacementId)?.name||'—'}</strong>`
       : incoming.length
         ? incoming.map(v=>`Reemplaza a <strong>${employee(v.employeeId)?.name||'—'}</strong>`).join('<br>')
-        : '—';
+        : '<span class="ex-dash">—</span>';
 
     const notes=[
       x?.note||'',
       ...autoAdds.map(a=>`${a.paid}: ${money(a.amount||0)}`)
-    ].filter(Boolean).join('<br>')||'—';
+    ].filter(Boolean).join('<br>')||'<span class="ex-dash">—</span>';
 
-    return `<tr>
-      <td>${empObj.name}</td>
-      <td>${p?`<span class="badge b${p.code}">${p.code}</span>`:'—'}</td>
+    // Fila pendiente: tenía turno ese día y todavía no se registra nada.
+    const pending=!x&&!incoming.length&&p&&p.code!=='D';
+    const initials=String(empObj.name||'').trim().split(/\s+/).map(w=>w[0]||'').slice(0,2).join('').toUpperCase();
+    return `<tr${pending?' class="ex-pending"':''}>
+      <td><span class="ex-who"><span class="ex-av" aria-hidden="true">${escapeHtml(initials)}</span>${escapeHtml(empObj.name)}</span></td>
+      <td>${p?`<span class="badge b${p.code}">${p.code}</span>`:'<span class="ex-dash">—</span>'}</td>
       <td>${result}</td>
       <td>${replacementInfo}</td>
       <td>${notes}</td>
-      <td><button class="icon-btn" onclick="openDailyModal('${empObj.id}','${date}')">${x?'Editar':'Registrar'}</button></td>
+      <td><button class="icon-btn ex-act${x?'':' ex-new'}" onclick="openDailyModal('${empObj.id}','${date}')">${x?'Editar':`${window.uiIcon?uiIcon('plus'):''}Registrar`}</button></td>
     </tr>`;
   }).join('');
 }
@@ -11412,7 +11416,7 @@ function renderEmployees(){
       <div class="v37-employee-main">
         <div class="v37-employee-title-row"><strong>${e.name||'Sin nombre'}</strong><span class="v37-worker-status ${status.className}">${status.label}</span></div>
         <span class="v37-employee-role">${e.role||'Sin cargo'}</span>
-        <div class="v37-employee-meta"><span>◷ Turno: ${e.shift||'—'}</span><span>▣ Ingreso: ${e.start?fmt(e.start):'—'}</span></div>
+        <div class="v37-employee-meta"><span>${window.uiIcon?uiIcon('clock'):'◷'} Turno: ${e.shift||'—'}</span><span>${window.uiIcon?uiIcon('calendar'):'▣'} Ingreso: ${e.start?fmt(e.start):'—'}</span></div>
       </div>
       <span class="v37-employee-chevron">›</span>
     </article>`;
@@ -14466,9 +14470,9 @@ function renderOperationalHome(){
             ${secondary.map(item=>`<button type="button" class="chief-home-secondary-card tone-${item.tone}" onclick="${item.action}"><span class="chief-home-secondary-icon">${icon[item.icon]}</span><strong>${v14Esc(item.label)}</strong><p>${v14Esc(item.description)}</p></button>`).join('')}
           </div>
           <div class="chief-home-tip">
-            <span class="chief-home-tip-icon">⚡</span>
+            <span class="chief-home-tip-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>
             <div><strong>Tip operativo</strong><p>Usa estos accesos para navegar rápidamente por las herramientas más utilizadas.</p></div>
-            <button type="button" class="chief-home-tip-close" onclick="this.closest('.chief-home-tip').remove()" aria-label="Cerrar tip">✕</button>
+            <button type="button" class="chief-home-tip-close" onclick="this.closest('.chief-home-tip').remove()" aria-label="Cerrar tip"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
           </div>
         </section>
 
@@ -18758,7 +18762,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
   window.v17ToggleTask=id=>{const t=taskState(),before=JSON.parse(JSON.stringify(t));t.done=t.done.includes(id)?t.done.filter(x=>x!==id):[...t.done,id];save(TASK_KEY,t);lastUndo=()=>save(TASK_KEY,before);toast(t.done.includes(id)?'Pendiente completado':'Pendiente reabierto','Puedes deshacer este cambio.',true);audit(t.done.includes(id)?'Completó un pendiente':'Reabrió un pendiente',id);renderV17()};
   window.v17RemoveTask=id=>{const t=taskState(),before=JSON.parse(JSON.stringify(t));t.custom=t.custom.filter(x=>x.id!==id);save(TASK_KEY,t);lastUndo=()=>save(TASK_KEY,before);toast('Pendiente eliminado','Puedes recuperarlo durante unos segundos.',true);audit('Eliminó un pendiente',id);renderV17()};
   window.v17AddTask=()=>{const title=prompt('Nombre del pendiente');if(!title?.trim())return;const t=taskState();t.custom.unshift({id:'custom-'+Date.now(),title:title.trim(),sub:'Pendiente manual',view:'dashboard'});save(TASK_KEY,t);audit('Creó un pendiente',title.trim());renderV17()};
-  function renderTasks(){const root=document.getElementById('v17TaskList');if(!root)return;const ts=taskState(),items=[...generatedTasks(),...ts.custom];document.getElementById('v17TaskCount').textContent=`${items.filter(x=>!ts.done.includes(x.id)).length} pendientes`;root.innerHTML=items.length?items.map(x=>`<div class="v17-task ${ts.done.includes(x.id)?'done':''}"><input type="checkbox" ${ts.done.includes(x.id)?'checked':''} onchange="v17ToggleTask('${x.id}')"><div onclick="${x.view&&x.view!=='dashboard'?`showView('${x.view}')`:''}" style="cursor:pointer"><strong>${esc(x.title)}</strong><small>${esc(x.sub||'')}</small></div>${x.id.startsWith('custom-')?`<button onclick="v17RemoveTask('${x.id}')">×</button>`:'<span>↗</span>'}</div>`).join(''):'<div class="task-empty">No hay pendientes activos.</div>'}
+  function renderTasks(){const root=document.getElementById('v17TaskList');if(!root)return;const ts=taskState(),items=[...generatedTasks(),...ts.custom];document.getElementById('v17TaskCount').textContent=`${items.filter(x=>!ts.done.includes(x.id)).length} pendientes`;root.innerHTML=items.length?items.map(x=>`<div class="v17-task ${ts.done.includes(x.id)?'done':''}"><input type="checkbox" ${ts.done.includes(x.id)?'checked':''} onchange="v17ToggleTask('${x.id}')"><div onclick="${x.view&&x.view!=='dashboard'?`showView('${x.view}')`:''}" style="cursor:pointer"><strong>${esc(x.title)}</strong><small>${esc(x.sub||'')}</small></div>${x.id.startsWith('custom-')?`<button onclick="v17RemoveTask('${x.id}')">×</button>`:`<span>${window.uiIcon?uiIcon('external'):'↗'}</span>`}</div>`).join(''):'<div class="task-empty">No hay pendientes activos.</div>'}
   function checklistDone(){try{return Object.values(window.opsChecklistStore?.()||{}).some(x=>x.date===date()&&x.completed)}catch(e){return false}}
   function closeSteps(){const s=st(),d=date(),ex=(s.executions||[]).filter(x=>x.date===d),planned=(s.plans||[]).filter(x=>x.date===d&&['A','B','C'].includes(x.code));const uncovered=ex.some(x=>!['Presente','Atrasado'].includes(x.status)&&!x.replacementId&&!x.coveredByEmployeeId);const incidents=(s.incidents||[]).filter(x=>(x.date||x.createdAt||'').slice(0,10)===d&&!['Cerrado','resolved'].includes(x.status)&&!x.archived);const finance=(s.finance||s.finances||[]).filter(x=>(x.date||'')===d);return [
     ['Revisar asistencia',planned.length?ex.length>=planned.length:ex.length>0,'today','Confirmar la dotación del turno'],
@@ -18827,7 +18831,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/invoice-cost/invoice-cost.js"></script>
 <script src="src/modules/documents/documents-data.js"></script>
 <script src="src/modules/documents/documents-render.js"></script>
-<script src="src/modules/documents/documents.js"></script>
+<script src="src/modules/documents/documents.js?v=20261219-auditoria"></script>
 <script src="src/modules/sales-analysis/sales-analysis-calc.js"></script>
 <script src="src/modules/sales-analysis/sales-analysis.js"></script>
 <script src="src/modules/rol-planning/rol-planning-calc.js?v=20261210-pacto"></script>
@@ -18847,7 +18851,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/ui-executive.js?v=20261218-asistencia"></script>
 <script src="src/ui-dock.js?v=20261218-dock"></script>
 <script src="src/ui-checklist.js"></script>
-<script src="src/ui-handoff.js"></script>
+<script src="src/ui-handoff.js?v=20261219-auditoria"></script>
 <script src="src/ui-invoices.js"></script>
 <script src="src/ui-invoice-logos.js"></script>
 <script src="src/ui-employees.js"></script>

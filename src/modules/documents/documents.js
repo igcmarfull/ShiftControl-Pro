@@ -45,12 +45,16 @@ const company=()=>Data().COMPANY;
 const absoluteLogo=()=>new URL(LOGO_URL,window.location.href).href;
 
 /* ------------------------------------------------------------ pantalla */
+// Ícono de línea por modelo; si el modelo es nuevo y no tiene uno asignado,
+// se muestra su símbolo de texto como antes.
+const DOC_ICONS={contrato:'doc',anexo:'docPlus',finiquito:'checkCircle',carta_aviso:'mail',amonestacion:'alert',constancia_vehiculo:'car',entrega_uniforme:'shirt',certificado:'award',vacaciones:'sun'};
+const docIcon=t=>(typeof window.uiIcon==='function'&&window.uiIcon(DOC_ICONS[t.id]))||esc(t.icon);
 function libraryHtml(){
   const D=Data();
   const q=norm(S.q);
   const list=D.TEMPLATES.filter(t=>(S.cat==='Todos'||t.cat===S.cat)&&(!q||norm(`${t.name} ${t.desc} ${t.cat}`).includes(q)));
   const chips=['Todos',...D.CATEGORIES].map(c=>`<button type="button" class="dc-chip${S.cat===c?' on':''}" data-dc="cat:${esc(c)}">${esc(c)}</button>`).join('');
-  const cards=list.map(t=>`<div class="dc-card"><div class="dc-ico">${esc(t.icon)}</div><span class="dc-tag">${esc(t.cat)}</span><h3>${esc(t.name)}</h3><p>${esc(t.desc)}</p><div class="dc-row"><span class="dc-tag">PDF · Word</span><button type="button" class="dc-btn pri" data-dc="use:${esc(t.id)}">Usar modelo</button></div></div>`).join('');
+  const cards=list.map(t=>`<div class="dc-card"><div class="dc-ico">${docIcon(t)}</div><span class="dc-tag">${esc(t.cat)}</span><h3>${esc(t.name)}</h3><p>${esc(t.desc)}</p><div class="dc-row"><span class="dc-tag">PDF · Word</span><button type="button" class="dc-btn pri" data-dc="use:${esc(t.id)}">Usar modelo</button></div></div>`).join('');
   return `<div class="dc-head"><h1>Documentos</h1><p>Modelos de contratos, finiquitos, cartas y constancias con el membrete de Prosercom. Elige un modelo, completa los datos y descárgalo en PDF o Word, listo para imprimir y firmar.</p></div>
     <div class="dc-tools"><input type="search" id="dcSearch" placeholder="Buscar un modelo…" value="${esc(S.q)}" autocomplete="off">${chips}</div>
     <div class="dc-cards">${cards||'<p class="dc-empty">No hay modelos que coincidan.</p>'}</div>

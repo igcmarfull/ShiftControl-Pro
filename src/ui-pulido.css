@@ -325,3 +325,87 @@ body.light #reports .reports-v32-table tfoot td{border-top-color:rgba(15,27,51,.
   .view :is(button.chief-home-secondary-card,.dc-card,.abx-kpi,.chief-home-card){transition:transform .16s ease,border-color .16s ease}
   .view :is(button.chief-home-secondary-card,.dc-card,.abx-kpi,.chief-home-card):hover{transform:translateY(-1px)}
 }
+
+/* 16. «Centro de acciones» en el pie del menú lateral. Antes era el botón ⌘
+   flotante de abajo a la derecha, que tapaba tarjetas y tablas. Abre lo mismo.
+   En el celular sigue oculto: ahí está el dock. */
+.sidebar-foot .v19-command-fab{position:relative!important;inset:auto!important;width:100%!important;height:40px!important;display:flex!important;align-items:center;gap:8px;padding:0 10px!important;margin:0;border-radius:12px!important;border:1px solid var(--line)!important;background:rgba(255,255,255,.035)!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;font:inherit;font-size:12.5px!important;font-weight:650!important;letter-spacing:0!important;line-height:1!important;white-space:nowrap;text-align:left;color:var(--text)!important;transform:none!important;z-index:auto!important;cursor:pointer}
+.sidebar-foot .v19-command-fab:hover{transform:none!important;background:rgba(255,255,255,.06)!important;border-color:color-mix(in srgb,var(--blue) 45%,var(--line))!important}
+.sidebar-foot .v19-command-fab .ui-ico{color:var(--muted)}
+.sidebar-foot .v19-command-fab .fab-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sidebar-foot .v19-command-fab .v19-badge{position:static!important;border:0!important;min-width:18px;height:18px;font-size:10px}
+body.light .sidebar-foot .v19-command-fab{background:rgba(15,23,42,.03)!important}
+body.light .sidebar-foot .v19-command-fab:hover{background:rgba(15,23,42,.06)!important}
+
+/* 17. Íconos de línea en lugar de símbolos de texto (uiIcon/uiGlyph en ui-pulido.js) */
+.dc-ico .ui-ico{width:21px;height:21px;stroke-width:1.7;vertical-align:0}
+.task-icon .ui-ico{width:17px;height:17px;vertical-align:0}
+.chief-home-tip-icon .ui-ico,.ho-empty i .ui-ico{width:18px;height:18px;vertical-align:0}
+.chief-home-tip-close .ui-ico{width:14px;height:14px;vertical-align:0}
+.icon-action .ui-ico{width:15px;height:15px;vertical-align:0}
+.v37-employee-meta .ui-ico{width:13px;height:13px;vertical-align:-2px;opacity:.8}
+.eval-search .ui-ico,.v37-action-icon .ui-ico,.mobile-menu-settings .ui-ico{vertical-align:0}
+#checklists .btn>.ui-ico:first-child{margin-right:5px}
+
+/* 18. Celular: letra mínima de 10 px y todo lo que se toca de al menos 40 px */
+@media (max-width:767px){
+  #planning .planning-tool-label{font-size:10px!important;letter-spacing:-.015em!important;line-height:1.1!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important}
+  #planning .planning-tool{padding-left:1px!important;padding-right:1px!important}
+  #planning .legend>span,#planning .planning-insight-card>span,#planning .cal-cell .extra-mark,#planning .toolbar>.notice{font-size:10px!important}
+  #weekly .week-grid>.week-title,#weekly .week-note,#weekly .weekly-avatar-button{font-size:10px!important}
+  #actual .cal-head>div,#actual .cal-head span,#actual .actual-legend>span,#actual>.notice{font-size:10px!important}
+  .view .person>.avatar,.today-mobile-avatar{font-size:10px!important}
+  #additional .card>.metric-label,#invoices .invoices-kpi-label,.view .section-kicker,#reports .metric-label,.view .panel-chip,.today-mobile-status{font-size:10px!important}
+  .abx-tabs>button,.ab-tabs>button,.ic-tabs>button,.ck-seg>button,.hs-tabs>button,.ev-tabs>button,.invoices-tab,.finance-tab{min-height:40px!important;padding-left:14px!important;padding-right:14px!important;font-size:12.5px!important}
+  .abx-tabs,.ab-tabs,.ic-tabs,.ck-seg,.hs-tabs{gap:6px!important}
+  .abx-mini,.ex-go,.go.pri,.od-b,.ev-go,.ab-acts>.icon-btn,#execution .icon-btn,#settings .btn.small{min-height:40px!important}
+  .today-mobile-action{min-width:40px!important;min-height:40px!important;border-radius:12px!important}
+  #weekly .weekly-avatar-button{width:30px!important;height:30px!important}
+  .ev-month>button{min-width:40px!important;min-height:40px!important}
+  /* Enlaces de texto: área de toque más grande sin cambiar cómo se ven */
+  .abx-link,.ex-link,.ho-link,.chief-home-panel-link{position:relative}
+  .abx-link::after,.ho-link::after,.chief-home-panel-link::after{content:"";position:absolute;inset:-12px -8px}
+  .abx-link.block,.ex-link{display:flex!important;align-items:center;justify-content:center;min-height:40px;padding:0 12px!important;border-radius:12px;background:rgba(255,255,255,.04)!important}
+  .abx-link.block::after{display:none}
+  body.light .abx-link.block,body.light .ex-link{background:rgba(15,23,42,.04)!important}
+}
+
+/* 19. Ejecución diaria: iniciales, resultado como etiqueta, filas pendientes
+   marcadas y «＋ Registrar» visible */
+#execution .ex-who{display:flex;align-items:center;gap:10px;font-weight:600}
+#execution .ex-av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;font-weight:700;letter-spacing:.02em;background:rgba(122,162,247,.14);color:#a9c1ff;flex:none}
+#execution td .status{font-size:11.5px;padding:4px 10px}
+#execution .status.ex-st-none{background:rgba(255,255,255,.05);color:var(--muted);border-color:transparent}
+#execution .ex-dash{color:var(--muted);opacity:.4}
+#execution tbody tr{transition:background .15s}
+#execution tbody tr:hover{background:rgba(255,255,255,.025)}
+#execution thead th:last-child,#execution tbody td:last-child{text-align:right}
+#execution tbody .ex-act{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;font-weight:600;font-size:12.5px}
+#execution tbody .ex-act.ex-new{border:1px solid color-mix(in srgb,var(--blue) 40%,transparent);background:color-mix(in srgb,var(--blue) 12%,transparent);color:#cfe0ff}
+#execution tbody .ex-act.ex-new:hover{background:color-mix(in srgb,var(--blue) 22%,transparent)}
+#execution tbody .ex-act .ui-ico{width:14px;height:14px;stroke-width:2.2}
+#execution tbody tr.ex-pending td:first-child{box-shadow:inset 3px 0 0 rgba(245,166,35,.55)}
+body.light #execution .ex-av{background:rgba(37,99,235,.1);color:#1d4ed8}
+body.light #execution .status.ex-st-none{background:rgba(15,23,42,.05)}
+body.light #execution tbody .ex-act.ex-new{color:#1d4ed8}
+body.light #execution tbody tr:hover{background:rgba(15,23,42,.025)}
+@media (max-width:767px){
+  #execution tbody .ex-act{width:100%;justify-content:center;height:42px}
+  #execution tbody td:last-child{text-align:left}
+  #execution tbody tr.ex-pending td:first-child{box-shadow:none}
+  #execution tbody tr.ex-pending{box-shadow:inset 3px 0 0 rgba(245,166,35,.55),var(--shadow)}
+}
+
+/* 20. Gráficos de Incidencias sin datos: ✓, explicación y el contorno del
+   gráfico en cero, para que no parezca que algo no cargó */
+#incidents .ic-chart-empty{position:relative;min-height:168px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px 18px 46px!important;margin-top:6px;text-align:center;color:var(--muted);font-size:13px;border:0!important;
+  background:
+    linear-gradient(var(--line),var(--line)) 18px calc(100% - 22px)/calc(100% - 36px) 1px no-repeat,
+    repeating-linear-gradient(90deg,rgba(255,255,255,.07) 0 calc(12.5% - 12px),transparent calc(12.5% - 12px) 12.5%) 18px calc(100% - 23px)/calc(100% - 24px) 5px no-repeat!important}
+#incidents .ic-chart-empty::before{content:"";width:40px;height:40px;border-radius:50%;background:rgba(52,199,123,.13) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235fd897' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 12.5 3.2 3.2L17 9'/%3E%3C/svg%3E") center/20px no-repeat;box-shadow:0 0 0 6px rgba(52,199,123,.05)}
+#incidents .ic-chart-empty::after{content:"Todo en orden · el gráfico aparece con la primera incidencia";font-size:11.5px;opacity:.7}
+#incidents .ic-cp:nth-child(2) .ic-chart-empty{background:linear-gradient(90deg,rgba(255,255,255,.07),rgba(255,255,255,.07)) 18px calc(100% - 22px)/calc(100% - 36px) 8px no-repeat!important}
+body.light #incidents .ic-chart-empty{background:
+    linear-gradient(var(--line),var(--line)) 18px calc(100% - 22px)/calc(100% - 36px) 1px no-repeat,
+    repeating-linear-gradient(90deg,rgba(15,23,42,.07) 0 calc(12.5% - 12px),transparent calc(12.5% - 12px) 12.5%) 18px calc(100% - 23px)/calc(100% - 24px) 5px no-repeat!important}
+body.light #incidents .ic-cp:nth-child(2) .ic-chart-empty{background:linear-gradient(90deg,rgba(15,23,42,.07),rgba(15,23,42,.07)) 18px calc(100% - 22px)/calc(100% - 36px) 8px no-repeat!important}
