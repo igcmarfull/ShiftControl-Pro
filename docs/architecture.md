@@ -238,8 +238,7 @@ El procedimiento completo de la fase 2 está en `docs/fase2-aislamiento-app-stat
 
 ### Textos seguros en el servidor (`20261218120000_app_state_safe_text.sql`)
 
-**Estado: escrita y probada en una base local; pendiente de aplicar en
-producción** (excepción a la regla de arriba hasta que se aplique).
+**Estado: aplicada en producción el 19-12-2026.**
 
 - Un trigger antes de insertar o actualizar `app_state.data` aplica la misma
   regla que `sanitizeState` del cliente (`< > " '` y el `&` de una entidad
@@ -394,8 +393,8 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   o mal formada en lo enviado no se modifica. La escritura es condicional
   sobre `updated_at` (error `40001` si otro usuario guardó antes).
 - Solicitudes (`requests`) y registros de estanques (`tankReadings`) se
-  agregaron a esas funciones con la migración `20261219120000` (pendiente de
-  aplicar en producción), que además abre la carpeta `maintenance` del bucket
+  agregaron a esas funciones con la migración `20261219120000` (aplicada en
+  producción el 19-12-2026), que además abre la carpeta `maintenance` del bucket
   de evidencia solo al administrador. Ver
   `docs/solicitudes-mantenciones-estanques.md`.
 - `settings.fuelProductLiters` (litros por producto y día que guarda
