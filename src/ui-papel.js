@@ -34,9 +34,12 @@
     trend:'<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
     report:'<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 17v-3M12 17v-6M15 17v-4"/>',
     calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15v3"/>',
-    history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>'
+    history:'<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
+    tank:'<rect x="6" y="3" width="12" height="18" rx="2.5"/><path d="M6 13h12"/><path d="M10 8h4"/>',
+    wrench:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+    request:'<path d="M4 4h16v12H8l-4 4z"/><path d="m9 10 2 2 4-4"/>'
   };
-  const MAP={'operational-home':'home','admin-inbox':'inbox','daily-summary':'moon','today':'sun','dashboard':'layout','workcenter':'work','actual':'clock','execution':'check','absences':'userx','incidents':'alert','checklists':'list','handoff':'swap','planning':'cal','weekly':'week','employees':'users','evaluations':'star','additional':'clockplus','finance':'dollar','team':'team','reports':'report','audit':'history','settings':'gear','invoices':'receipt','invcost':'calc','documents':'doc','salesAnalysis':'trend','rolPlanning':'repeat','suppliers':'truck','coffee':'cup','sales':'bag','inventory':'box','fuel':'drop'};
+  const MAP={'operational-home':'home','admin-inbox':'inbox','daily-summary':'moon','today':'sun','dashboard':'layout','workcenter':'work','actual':'clock','execution':'check','absences':'userx','incidents':'alert','checklists':'list','handoff':'swap','planning':'cal','weekly':'week','employees':'users','evaluations':'star','additional':'clockplus','finance':'dollar','team':'team','reports':'report','audit':'history','settings':'gear','invoices':'receipt','invcost':'calc','documents':'doc','salesAnalysis':'trend','rolPlanning':'repeat','suppliers':'truck','coffee':'cup','sales':'bag','inventory':'box','fuel':'drop','tanks':'tank','maintenance':'wrench','requests':'request'};
   const SVG_ATTR='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
   const FAV_KEY='shiftcontrol.nav.favorites';
   const STAR='<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>';

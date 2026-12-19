@@ -4900,6 +4900,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/suppliers/suppliers.css">
 <link rel="stylesheet" href="src/modules/coffee/coffee.css">
 <link rel="stylesheet" href="src/modules/fuel/fuel.css">
+<link rel="stylesheet" href="src/ui-estacion.css?v=20261219-estacion">
 <link rel="stylesheet" href="src/modules/cash-control/cash-control.css?v=20261218b-ident">
 <link rel="stylesheet" href="src/modules/invoice-cost/invoice-cost.css">
 <link rel="stylesheet" href="src/modules/documents/documents.css">
@@ -6026,6 +6027,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="handoff"><span>⇄</span>Entrega de turno</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="incidents"><span>!</span>Incidencias</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="checklists"><span>✓</span>Checklist operativo</button>
+    <button class="nav-btn role-admin-visible" data-view="maintenance"><span>⚒</span>Mantenciones</button>
     <button class="nav-btn role-admin-visible" data-view="daily-summary"><span>◈</span>Cierre del día</button>
   </div>
 
@@ -6035,6 +6037,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="weekly"><span>▤</span>Vista semanal</button>
     <button class="nav-btn role-admin-visible" data-view="rolPlanning"><span>↻</span>Planificación rol</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="absences"><span>✚</span>Ausencias y cobertura</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="requests"><span>✉</span>Solicitudes <span id="requestsNavBadge" class="v52-nav-badge">0</span></button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="actual"><span>◷</span>Registro real</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="execution"><span>✓</span>Ejecución diaria</button>
     <button class="nav-btn role-admin-visible" data-view="additional"><span>＋</span>Jornadas adicionales</button>
@@ -6054,6 +6057,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible" data-view="sales"><span>$</span>Ventas</button>
     <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
     <button class="nav-btn role-admin-visible" data-view="fuel"><span>%</span>Comisiones</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="tanks"><span>▥</span>Estanques</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="reports"><span>↗</span>Reportes</button>
   </div>
 
@@ -6682,6 +6686,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="suppliers" class="view"><div id="suppliersRoot"></div></section>
     <section id="coffee" class="view"><div id="coffeeRoot"></div></section>
     <section id="fuel" class="view"><div id="fuelRoot"></div></section>
+    <section id="tanks" class="view"><div id="tanksRoot"></div></section>
+    <section id="maintenance" class="view"><div id="maintenanceRoot"></div></section>
+    <section id="requests" class="view"><div id="requestsRoot"></div></section>
     <section id="invcost" class="view"><div id="invCostRoot"></div></section>
     <section id="documents" class="view"><div id="documentsRoot"></div></section>
     <section id="salesAnalysis" class="view"><div id="salesAnalysisRoot"></div></section>
@@ -14600,6 +14607,11 @@ function renderAdminInbox(){
   pendingEvaluations.forEach(item=>add({cat:'people',rank:3,tone:'blue',icon:'userCheck',title:'Evaluación pendiente de aprobación',detail:`${employee(item.employeeId)?.name||'Trabajador'} · ${item.period||'Período'} · ${item.evaluator||'Sin evaluador'}`,tag:age(item.submittedAt||item.updatedAt||item.createdAt),actions:[{label:'Revisar',js:'adminInboxOpenEvaluation()',primary:true}]}));
   openIncidents.filter(item=>item.priority!=='Alta').forEach(item=>add({cat:'ops',rank:3,tone:'blue',icon:'alert',title:item.title||'Incidencia abierta',detail:`${opsAreaLabel(window.ShiftControlAreas?.recordArea?.(item)||'ISLA')} · ${item.priority||'Media'} · ${item.shift||'Turno'} · ${item.owner||'Sin asignar'}`,tag:age(item.createdAt),actions:[{label:'Ver',js:`adminInboxOpenIncident(${jsArg(item.id)})`,primary:true}]}));
   if(snapshot.pending.length)add({cat:'ops',rank:3,tone:'blue',icon:'clock',title:`${snapshot.pending.length} trabajador(es) sin revisión hoy`,detail:`Turnos planificados del ${fmt(snapshot.date)} sin registro de asistencia`,tag:'Hoy',actions:[{label:'Ver operación',js:'adminInboxOpenOperational()',primary:true}]});
+  // Solicitudes, mantenciones y estanques agregan sus pendientes aquí
+  // (src/modules/requests, maintenance y tanks).
+  (window.ShiftControlInboxSources||[]).forEach(source=>{
+    try{(source({age,jsArg})||[]).forEach(add)}catch(error){console.warn('[Bandeja] Una fuente de pendientes falló.',error)}
+  });
   rows.sort((a,b)=>a.rank-b.rank);
   const urgent=rows.filter(row=>row.rank===0).length;
   const invoiceTotal=invoicesToApprove.reduce((sum,inv)=>sum+Number(inv.montoTotal||0),0);
@@ -15399,23 +15411,11 @@ document.getElementById('holidayForm')?.addEventListener('submit',event=>{
 });
 
 
-document.getElementById('absenceForm')?.addEventListener('submit',event=>{
-  event.preventDefault();
-  if(!requireAppPermission('absences.manage'))return;
-
-  const id=document.getElementById('absenceId')?.value||'';
-  const employeeId=document.getElementById('absenceEmployee')?.value||'';
-  const type=document.getElementById('absenceType')?.value||'Licencia';
-  const start=document.getElementById('absenceFrom')?.value||'';
-  const end=document.getElementById('absenceTo')?.value||'';
-  const note=document.getElementById('absenceNote')?.value.trim()||'';
-
-  if(!employeeId)return alert('Selecciona un trabajador.');
-  if(!start||!end)return alert('Selecciona las fechas.');
-  if(end<start)return alert('La fecha final no puede ser anterior a la inicial.');
-
-  snapshot();
-
+// Registra (o actualiza) una ausencia y sus estados automáticos en Registro
+// real, sin guardar: quien llama hace snapshot(), save() y renderAll(). La
+// usan el formulario de ausencias y la aprobación de solicitudes. Devuelve
+// {ok:false} si la persona canceló o no se pudo sincronizar.
+function commitAbsenceRecord({id='',employeeId,type,start,end,note=''},{confirmWithoutShifts=true}={}){
   const existing=id
     ?AbsenceModule.findById(id)
     :null;
@@ -15433,25 +15433,18 @@ document.getElementById('absenceForm')?.addEventListener('submit',event=>{
 
   const workDates=scheduledWorkDates(employeeId,start,end);
 
-  if(!workDates.length){
+  if(!workDates.length&&confirmWithoutShifts){
     const proceed=confirm(
       'Este trabajador no tiene turnos A, B o C planificados dentro del período. '
       +'La ausencia se guardará, pero no generará registros en el calendario real. ¿Continuar?'
     );
 
-    if(!proceed){
-      undoStack.pop();
-      return;
-    }
+    if(!proceed)return {ok:false};
   }
 
   const syncResult=synchronizeAbsenceExecutions(absenceRecord);
 
-  if(!syncResult.ok){
-    undoStack.pop();
-    renderAll();
-    return;
-  }
+  if(!syncResult.ok)return {ok:false,synced:false};
 
   if(existing){
     AbsenceModule.update(existing.id,absenceRecord,{save:false});
@@ -15465,13 +15458,41 @@ document.getElementById('absenceForm')?.addEventListener('submit',event=>{
     +`${syncResult.generated} turno(s) actualizado(s) en Registro real`
   );
 
+  return {ok:true,generated:syncResult.generated,record:absenceRecord};
+}
+
+document.getElementById('absenceForm')?.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(!requireAppPermission('absences.manage'))return;
+
+  const id=document.getElementById('absenceId')?.value||'';
+  const employeeId=document.getElementById('absenceEmployee')?.value||'';
+  const type=document.getElementById('absenceType')?.value||'Licencia';
+  const start=document.getElementById('absenceFrom')?.value||'';
+  const end=document.getElementById('absenceTo')?.value||'';
+  const note=document.getElementById('absenceNote')?.value.trim()||'';
+
+  if(!employeeId)return alert('Selecciona un trabajador.');
+  if(!start||!end)return alert('Selecciona las fechas.');
+  if(end<start)return alert('La fecha final no puede ser anterior a la inicial.');
+
+  snapshot();
+
+  const result=commitAbsenceRecord({id,employeeId,type,start,end,note});
+
+  if(!result.ok){
+    undoStack.pop();
+    if(result.synced===false)renderAll();
+    return;
+  }
+
   save();
   closeModal('absenceModal');
   renderAll();
 
   toast(
-    syncResult.generated
-      ?`${type}: ${syncResult.generated} turno(s) actualizado(s)`
+    result.generated
+      ?`${type}: ${result.generated} turno(s) actualizado(s)`
       :`${type} guardada sin turnos programados`
   );
 });
@@ -18818,6 +18839,12 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/fuel/fuel-calc.js"></script>
 <script src="src/modules/fuel/fuel-import.js"></script>
 <script src="src/modules/fuel/fuel.js?v=20261218-pulido2"></script>
+<script src="src/modules/requests/requests-calc.js?v=20261219-estacion"></script>
+<script src="src/modules/requests/requests.js?v=20261219-estacion"></script>
+<script src="src/modules/maintenance/maintenance-calc.js?v=20261219-estacion"></script>
+<script src="src/modules/maintenance/maintenance.js?v=20261219-estacion"></script>
+<script src="src/modules/tanks/tanks-calc.js?v=20261219-estacion"></script>
+<script src="src/modules/tanks/tanks.js?v=20261219-estacion"></script>
 <script src="src/modules/cash-control/cash-calc.js?v=20261211c-efectivo"></script>
 <script src="src/modules/cash-control/cash-import.js?v=20261216a-ident"></script>
 <script src="src/modules/cash-control/cash-charts.js?v=20261218a-paginas"></script>

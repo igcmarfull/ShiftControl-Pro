@@ -16,12 +16,14 @@
     'absences',
     'additional',
     'evaluations',
-    'cashShortages'
+    'cashShortages',
+    'requests'
   ]);
 
   // Registros operativos con área propia. Los anteriores a la separación no
-  // tienen área y pertenecen a la isla.
-  const AREA_RECORD_COLLECTIONS=Object.freeze(['incidents','handoffs']);
+  // tienen área y pertenecen a la isla. tankReadings son los varillajes y
+  // recepciones de combustible.
+  const AREA_RECORD_COLLECTIONS=Object.freeze(['incidents','handoffs','tankReadings']);
   const CHECKLIST_PREFIX='TIENDA:';
 
   function normalizeText(value){

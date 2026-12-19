@@ -42,6 +42,8 @@ No asumir que `window.AppState` es canónico: hoy solo se declara y se marca com
 
 El módulo `src/modules/inventory/` (vista `inventory`) tiene almacenamiento propio en tablas `inv_*` de Supabase y no pasa por `state` ni `save()`. Las migraciones `20261015000100/200/300` están aplicadas en producción; sin ellas la vista muestra un aviso. No escribir inventario en `app_state`. Ver `docs/inventarios.md`.
 
+Solicitudes (`state.requests`), Mantenciones (`state.maintenance`) y Estanques (`settings.fuelTanks`, `state.tankReadings`) viven en `app_state` y publican pendientes en la Bandeja ADMIN mediante `window.ShiftControlInboxSources`. Para que las jefas guarden solicitudes y varillajes hace falta la migración `20261219120000` (no aplicada en producción al escribir esto). Ver `docs/solicitudes-mantenciones-estanques.md`.
+
 ## Orden de carga relevante
 
 Antes del bloque monolítico se cargan:

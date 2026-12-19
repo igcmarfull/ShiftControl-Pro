@@ -13,6 +13,8 @@
         'actual',
         'execution',
         'absences',
+        'requests',
+        'tanks',
         'incidents',
         'checklists',
         'handoff',
@@ -28,6 +30,8 @@
         'attendance.manage',
         'planning.manage',
         'absences.manage',
+        'requests.create',
+        'tanks.record',
         'incidents.manage',
         'checklists.manage',
         'handoff.manage',
@@ -39,7 +43,8 @@
     }),
     // La Jefa de Tienda tiene las mismas funciones que la Jefa de Isla, sobre
     // el personal, las incidencias, el checklist y las entregas de la tienda.
-    // Además registra facturas de tienda, que el administrador aprueba.
+    // Además registra facturas de tienda, que el administrador aprueba. Los
+    // estanques de combustible son solo de la isla.
     CHIEF_TIENDA:Object.freeze({
       views:Object.freeze([
         'operational-home',
@@ -47,6 +52,7 @@
         'actual',
         'execution',
         'absences',
+        'requests',
         'incidents',
         'checklists',
         'handoff',
@@ -64,6 +70,7 @@
         'attendance.manage',
         'planning.manage',
         'absences.manage',
+        'requests.create',
         'invoices.submit',
         'incidents.manage',
         'checklists.manage',

@@ -342,14 +342,15 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
 - El área de cada trabajador se toma de `employee.area` ("Isla" o "Tienda",
   sin distinguir mayúsculas ni tildes).
 - Al cargar, una jefa recibe solo los trabajadores de su área y sus registros
-  de `plans`, `executions`, `absences`, `additional`, `evaluations` y
-  `cashShortages`. Los datos generales se conservan.
+  de `plans`, `executions`, `absences`, `additional`, `evaluations`,
+  `cashShortages` y `requests` (solicitudes). Los datos generales se conservan.
 - La Jefa de Isla conserva el criterio anterior: si nadie tiene área "Isla",
   ve a todo el personal que no sea de tienda.
 - La Jefa de Tienda tiene las mismas vistas que la Jefa de Isla
   (`src/app/permissions.js`, `CHIEF_TIENDA`), sobre los datos de la tienda.
-- Incidencias (`incidents`) y entregas de turno (`handoffs`) guardan `area`;
-  los registros sin área son de isla. Los checklists de tienda usan la clave
+- Incidencias (`incidents`), entregas de turno (`handoffs`) y registros de
+  estanques (`tankReadings`, siempre de isla) guardan `area`; los registros
+  sin área son de isla. Los checklists de tienda usan la clave
   `TIENDA:<fecha>` y los de isla, `<fecha>`.
 - El checklist de tienda tiene 13 puntos: los cinco generales (sin surtidores
   ni patio) y ocho controles propios (`OPS_STORE_CHECKLIST_ITEMS`). Cada punto
@@ -392,6 +393,11 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   feriados y cierres solo los cambia el administrador. Una colección ausente
   o mal formada en lo enviado no se modifica. La escritura es condicional
   sobre `updated_at` (error `40001` si otro usuario guardó antes).
+- Solicitudes (`requests`) y registros de estanques (`tankReadings`) se
+  agregaron a esas funciones con la migración `20261219120000` (pendiente de
+  aplicar en producción), que además abre la carpeta `maintenance` del bucket
+  de evidencia solo al administrador. Ver
+  `docs/solicitudes-mantenciones-estanques.md`.
 - `src/storage.js` usa esas funciones cuando la sesión es de una jefa; si aún
   no existen en la base, vuelve al acceso directo anterior.
 

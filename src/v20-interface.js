@@ -20,10 +20,10 @@
   // Menú del Centro (celular): mismos grupos que la barra lateral. El estado de los grupos y de la búsqueda
   // se guarda aquí porque render() se ejecuta cada 1,5 s y no debe perderlo.
   const MENU_GROUPS=[
-    ['Hoy',[['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['handoff','Entrega de turno'],['incidents','Incidencias'],['checklists','Checklist operativo'],['daily-summary','Cierre del día']]],
-    ['Turnos y asistencia',[['planning','Planificación'],['weekly','Vista semanal'],['rolPlanning','Planificación rol'],['absences','Ausencias y cobertura'],['actual','Registro real'],['execution','Ejecución diaria'],['additional','Jornadas adicionales']]],
+    ['Hoy',[['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['handoff','Entrega de turno'],['incidents','Incidencias'],['checklists','Checklist operativo'],['maintenance','Mantenciones'],['daily-summary','Cierre del día']]],
+    ['Turnos y asistencia',[['planning','Planificación'],['weekly','Vista semanal'],['rolPlanning','Planificación rol'],['absences','Ausencias y cobertura'],['requests','Solicitudes'],['actual','Registro real'],['execution','Ejecución diaria'],['additional','Jornadas adicionales']]],
     ['Personas',[['employees','Trabajadores'],['team','Equipo de estación'],['evaluations','Evaluaciones'],['documents','Documentos']]],
-    ['Dinero y reportes',[['finance','Finanzas'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['reports','Reportes']]],
+    ['Dinero y reportes',[['finance','Finanzas'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['tanks','Estanques'],['reports','Reportes']]],
     ['Tienda y compras',[['inventory','Inventarios'],['coffee','Máquinas de café'],['invoices','Facturas y compras'],['invcost','Costo de facturas'],['suppliers','Proveedores']]],
     ['Sistema',[['audit','Historial'],['settings','Configuración']]]
   ];
