@@ -95,7 +95,7 @@ function timeline(m,admin,limit){
 }
 function docs(m){
   if(!m.documents.length)return '<div class="sx-empty">Aún no hay documentos en esta ficha.</div>';
-  return `<div class="ep-docs">${m.documents.map(d=>`<div class="ep-doc"><span class="sx-ico">${ic('doc')}</span><div><b>${esc(d.name||'Documento')}</b><small>${esc(d.type||'Archivo')}${d.date?` · ${dmy(d.date)}`:''}</small></div></div>`).join('')}</div>`;
+  return `<div class="ep-docs">${m.documents.map(d=>`<div class="ep-doc"><span class="sx-ico">${ic('doc')}</span><div><b>${esc(d.name||'Documento')}</b><small>${esc(d.type||'Archivo')}${d.date?` · ${dmy(d.date)}`:''}${d.expires&&!d.done?` · vence ${dmy(d.expires)}`:''}</small></div></div>`).join('')}</div>`;
 }
 
 function render(){

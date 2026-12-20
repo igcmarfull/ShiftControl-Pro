@@ -2,7 +2,7 @@
 // Verificación automática del cliente. Sin dependencias: node herramientas/verificar-app.js
 //
 // 1. Sintaxis de todos los .js de src/ (node --check).
-// 2. Pruebas *.test.js de src/.
+// 2. Pruebas *.test.js de src/ y supabase/functions/<nombre>/<nombre>.test.mjs.
 // 3. Cada <script src> y <link href> local de index.html apunta a un archivo
 //    que existe (sin contar el ?v=...).
 //
@@ -36,6 +36,22 @@ console.log(`Sintaxis: ${checked} archivos revisados.`);
 const tests = files.filter(file => file.endsWith('.test.js'));
 for (const file of tests) {
   const result = spawnSync(process.execPath, [file], { encoding: 'utf8', cwd: ROOT });
+  const passes = (result.stdout.match(/^PASS /gm) || []).length;
+  if (result.status !== 0) {
+    failures.push(`Prueba: ${rel(file)}\n${(result.stdout + result.stderr).trim().split('\n').slice(-15).join('\n')}`);
+    console.log(`FALLA ${rel(file)}`);
+  } else {
+    console.log(`ok    ${rel(file)}${passes ? ` (${passes} PASS)` : ''}`);
+  }
+}
+
+// Pruebas de las Edge Functions (TypeScript sin dependencias: node quita los tipos).
+const fnDir = path.join(ROOT, 'supabase', 'functions');
+const fnTests = fs.existsSync(fnDir)
+  ? fs.readdirSync(fnDir).map(name => path.join(fnDir, name, `${name}.test.mjs`)).filter(file => fs.existsSync(file)).sort()
+  : [];
+for (const file of fnTests) {
+  const result = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', file], { encoding: 'utf8', cwd: ROOT });
   const passes = (result.stdout.match(/^PASS /gm) || []).length;
   if (result.status !== 0) {
     failures.push(`Prueba: ${rel(file)}\n${(result.stdout + result.stderr).trim().split('\n').slice(-15).join('\n')}`);

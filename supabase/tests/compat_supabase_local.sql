@@ -30,3 +30,12 @@ create function storage.filename(name text) returns text language sql immutable 
 create function storage.extension(name text) returns text language sql immutable as $$ select reverse(split_part(reverse(name), '.', 1)) $$;
 grant all on storage.objects, storage.buckets to authenticated, anon, service_role;
 create table public.app_state(id uuid primary key default gen_random_uuid(), key text not null unique, data jsonb not null, updated_at timestamptz default now());
+-- Realtime (canales privados): realtime.messages y realtime.topic(), que lee el tema del canal.
+create schema realtime;
+grant usage on schema realtime to anon, authenticated, service_role;
+create table realtime.messages (id bigserial primary key, topic text not null, extension text not null, payload jsonb, event text, private boolean default true, inserted_at timestamptz default now());
+alter table realtime.messages enable row level security;
+grant select, insert on realtime.messages to authenticated;
+grant usage on sequence realtime.messages_id_seq to authenticated;
+create function realtime.topic() returns text language sql stable as $$ select nullif(current_setting('realtime.topic', true), '') $$;
+grant execute on function realtime.topic() to anon, authenticated, service_role;

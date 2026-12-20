@@ -1,0 +1,454 @@
+// Edge Function: notify — avisos al celular (Web Push).
+//
+// La app la invoca con supabaseClient.functions.invoke('notify', { body: { event, ... } })
+// después de guardar algo que le interesa a otra persona. La función NO confía
+// en el texto que manda la app: lee el estado de la empresa (app_state) con
+// service_role, comprueba que quien llama tiene derecho a avisar de eso y arma
+// el mensaje ella misma.
+//
+// Eventos:
+//   test              a mis propios equipos ("los avisos llegan").
+//   request_new       {requestId}  solicitud nueva → administración y jefa del área.
+//   request_answered  {requestId}  aprobada o rechazada → la trabajadora (portal).
+//   shifts_changed    {changes:[{employeeId,date}]}  turnos de los próximos 21 días → cada trabajadora.
+//   swap_offer        {requestId}  cambio de turno ofrecido → la compañera.
+//   swap_answered     {requestId}  la compañera aceptó o no → quien lo pidió (y la jefatura si aceptó).
+//   daily             (cron, cabecera x-cron-secret) recordatorio del próximo turno y documentos por vencer.
+//
+// Secretos (Edge Functions → Secrets): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY,
+// VAPID_SUBJECT (mailto: o https:) y, para el aviso diario, CRON_SECRET.
+// Tablas: migración 20261225120000_push_avisos.sql.
+//
+// El cifrado (RFC 8291, aes128gcm) y la firma VAPID (RFC 8292) usan solo
+// WebCrypto: no hay librerías externas que puedan fallar en el runtime.
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
+};
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+}
+
+/* ------------------------------------------------------------------ Web Push */
+const te = new TextEncoder();
+export function b64uEncode(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+export function b64uDecode(str: string): Uint8Array {
+  const s = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(s + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let i = 0;
+  for (const p of parts) { out.set(p, i); i += p.length; }
+  return out;
+}
+async function hkdf(salt: Uint8Array, ikm: Uint8Array, info: Uint8Array, length: number): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8));
+}
+
+// Cuerpo cifrado aes128gcm para una suscripción (p256dh y auth en base64url).
+export async function encryptPayload(payload: string, p256dh: string, auth: string): Promise<Uint8Array> {
+  const uaPublic = b64uDecode(p256dh);
+  const authSecret = b64uDecode(auth);
+  const local = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]) as CryptoKeyPair;
+  const asPublic = new Uint8Array(await crypto.subtle.exportKey("raw", local.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPublic, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const ecdh = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, local.privateKey, 256));
+  const ikm = await hkdf(authSecret, ecdh, concat(te.encode("WebPush: info\0"), uaPublic, asPublic), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, te.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(salt, ikm, te.encode("Content-Encoding: nonce\0"), 12);
+  const aesKey = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const plain = concat(te.encode(payload), new Uint8Array([2]));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aesKey, plain));
+  const header = new Uint8Array(16 + 4 + 1 + asPublic.length);
+  header.set(salt, 0);
+  new DataView(header.buffer).setUint32(16, 4096);
+  header[20] = asPublic.length;
+  header.set(asPublic, 21);
+  return concat(header, cipher);
+}
+
+// Cabecera Authorization VAPID (JWT ES256 firmado con la clave privada del servidor).
+export async function vapidAuthorization(endpoint: string, subject: string, publicKey: string, privateKey: string, now = Date.now()): Promise<string> {
+  const pub = b64uDecode(publicKey);
+  const jwk = { kty: "EC", crv: "P-256", x: b64uEncode(pub.slice(1, 33)), y: b64uEncode(pub.slice(33, 65)), d: privateKey, ext: true };
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const head = b64uEncode(te.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const claims = b64uEncode(te.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: subject })));
+  const unsigned = `${head}.${claims}`;
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, te.encode(unsigned)));
+  return `vapid t=${unsigned}.${b64uEncode(sig)}, k=${publicKey}`;
+}
+
+type Sub = { id: number; user_id: string; endpoint: string; p256dh: string; auth: string };
+type Vapid = { publicKey: string; privateKey: string; subject: string };
+type Message = { title: string; body: string; url?: string; tag?: string; silent?: boolean };
+
+async function sendOne(sub: Sub, msg: Message, vapid: Vapid): Promise<number> {
+  const body = await encryptPayload(JSON.stringify(msg), sub.p256dh, sub.auth);
+  const res = await fetch(sub.endpoint, {
+    method: "POST",
+    headers: {
+      Authorization: await vapidAuthorization(sub.endpoint, vapid.subject, vapid.publicKey, vapid.privateKey),
+      "Content-Encoding": "aes128gcm",
+      "Content-Type": "application/octet-stream",
+      TTL: "86400",
+      Urgency: msg.silent ? "low" : "normal",
+    },
+    body,
+  });
+  await res.body?.cancel();
+  return res.status;
+}
+
+/* ------------------------------------------------------------------ fechas y textos (zona de Santiago) */
+const TZ = "America/Santiago";
+const WD = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+export function santiagoNow(now = new Date()): { date: string; minutes: number } {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(now).map((p) => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, minutes: Number(parts.hour) * 60 + Number(parts.minute) };
+}
+export function addDays(iso: string, n: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+export function dayLabel(iso: string): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  return `${WD[d.getUTCDay()]} ${iso.slice(8, 10)}-${iso.slice(5, 7)}`;
+}
+const DEFAULT_SHIFTS: Record<string, string> = { A: "23:00–07:00", B: "07:00–15:00", C: "15:00–23:00" };
+const CODE_NAMES: Record<string, string> = { D: "libre", V: "vacaciones", L: "licencia", P: "permiso", X: "ausencia", F: "feriado" };
+export function shiftRange(settings: Record<string, unknown>, code: string): { start: number; end: number; label: string } | null {
+  const m = String(settings?.[code] || DEFAULT_SHIFTS[code] || "").match(/(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  const start = Number(m[1]) * 60 + Number(m[2]), end = Number(m[3]) * 60 + Number(m[4]);
+  const p = (x: number) => `${String(Math.floor(x / 60) % 24).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+  return { start, end, label: `${p(start)}–${p(end)}` };
+}
+export function codeText(settings: Record<string, unknown>, code: string): string {
+  const c = String(code || "").toUpperCase();
+  if (["A", "B", "C"].includes(c)) return `turno ${c} ${shiftRange(settings, c)?.label || ""}`.trim();
+  return CODE_NAMES[c] || (c ? `código ${c}` : "sin turno");
+}
+// ¿Ahora es horario silencioso? (por defecto 22:00 a 07:00)
+export function isQuiet(prefs: Prefs, minutes: number): boolean {
+  const p = (v: string) => { const m = String(v || "").match(/^(\d{1,2}):(\d{2})$/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  const from = p(prefs.quietFrom), to = p(prefs.quietTo);
+  if (from === null || to === null || from === to) return false;
+  return from < to ? minutes >= from && minutes < to : minutes >= from || minutes < to;
+}
+
+type Prefs = { events: Record<string, boolean>; quietFrom: string; quietTo: string };
+export function pushPrefs(settings: Record<string, unknown>): Prefs {
+  const raw = (settings?.push || {}) as Record<string, unknown>;
+  const ev = (raw.events || {}) as Record<string, unknown>;
+  const on = (k: string) => ev[k] !== false;
+  return {
+    events: { requests: on("requests"), answers: on("answers"), shifts: on("shifts"), swaps: on("swaps"), reminders: on("reminders"), expiries: on("expiries") },
+    quietFrom: typeof raw.quietFrom === "string" ? raw.quietFrom : "22:00",
+    quietTo: typeof raw.quietTo === "string" ? raw.quietTo : "07:00",
+  };
+}
+const areaOfEmployee = (e: Record<string, unknown> | undefined) => /tienda/i.test(String(e?.area || "")) ? "TIENDA" : "ISLA";
+const rangeText = (r: Record<string, unknown>) => {
+  const from = String(r.from || ""), to = String(r.to || from);
+  return to && to !== from ? `del ${dayLabel(from)} al ${dayLabel(to)}` : `del ${dayLabel(from)}`;
+};
+const recent = (iso: unknown, minutes = 30) => {
+  const t = Date.parse(String(iso || ""));
+  return Number.isFinite(t) && Date.now() - t < minutes * 60000 && t - Date.now() < 5 * 60000;
+};
+
+// Documentos de la ficha con fecha de vencimiento: los que vencen en 30, 7, 1 o 0 días.
+export function expiringDocs(state: Record<string, unknown>, today: string): { name: string; doc: string; date: string; days: number }[] {
+  const out: { name: string; doc: string; date: string; days: number }[] = [];
+  const employees = Array.isArray(state?.employees) ? state.employees as Record<string, unknown>[] : [];
+  for (const e of employees) {
+    if (e?.active === false) continue;
+    for (const d of (Array.isArray(e?.documents) ? e.documents as Record<string, unknown>[] : [])) {
+      const exp = String(d?.expires || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(exp) || d?.done) continue;
+      const days = Math.round((Date.parse(`${exp}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 864e5);
+      if ([30, 7, 1, 0].includes(days)) out.push({ name: String(e.name || "Trabajador"), doc: String(d.name || d.type || "Documento"), date: exp, days });
+    }
+  }
+  return out.sort((a, b) => a.days - b.days);
+}
+
+// Próximo turno que empieza entre 2 y 26 horas desde ahora (el cron corre una vez al día).
+export function nextShift(state: Record<string, unknown>, employeeId: string, now: { date: string; minutes: number }) {
+  const settings = (state?.settings || {}) as Record<string, unknown>;
+  const plans = Array.isArray(state?.plans) ? state.plans as Record<string, unknown>[] : [];
+  const absences = Array.isArray(state?.absences) ? state.absences as Record<string, unknown>[] : [];
+  const absent = (date: string) => absences.some((a) => a?.employeeId === employeeId &&
+    date >= String(a.start || a.from || "") && date <= String(a.end || a.to || a.start || a.from || ""));
+  const base = Date.parse(`${now.date}T00:00:00Z`) / 60000 + now.minutes;
+  let best: { date: string; code: string; at: number; label: string } | null = null;
+  for (const p of plans) {
+    if (p?.employeeId !== employeeId) continue;
+    const code = String(p.code || "").toUpperCase(), date = String(p.date || "");
+    if (!["A", "B", "C"].includes(code) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || absent(date)) continue;
+    const r = shiftRange(settings, code);
+    if (!r) continue;
+    const startDay = r.end <= r.start ? addDays(date, -1) : date;
+    const at = Date.parse(`${startDay}T00:00:00Z`) / 60000 + r.start;
+    const diff = at - base;
+    if (diff >= 120 && diff < 26 * 60 && (!best || at < best.at)) best = { date, code, at, label: r.label };
+  }
+  if (!best) return null;
+  const startDay = new Date(best.at * 60000).toISOString().slice(0, 10);
+  const when = startDay === now.date ? "Hoy" : startDay === addDays(now.date, 1) ? "Mañana" : dayLabel(startDay);
+  return { ...best, text: `${when} a las ${best.label.slice(0, 5)}: turno ${best.code} (${best.label}).` };
+}
+
+/* ------------------------------------------------------------------ servidor */
+type Caller = { userId: string; companyId: string; role: "ADMIN" | "CHIEF" | "WORKER"; area: string | null; employeeId: string | null };
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+
+async function identify(db: Db, userId: string, companyHint: string | null): Promise<Caller | null> {
+  const { data: members } = await db.from("company_memberships").select("company_id, role, area").eq("user_id", userId).eq("active", true);
+  const list = (members || []) as { company_id: string; role: string; area: string | null }[];
+  const m = list.find((x) => !companyHint || x.company_id === companyHint);
+  if (m) return { userId, companyId: m.company_id, role: m.role === "ADMIN" ? "ADMIN" : "CHIEF", area: m.area === "TIENDA" ? "TIENDA" : "ISLA", employeeId: null };
+  if (list.length) return null;
+  const { data: w } = await db.from("worker_accounts").select("company_id, employee_id, active").eq("user_id", userId).eq("active", true).maybeSingle();
+  if (!w || (companyHint && w.company_id !== companyHint)) return null;
+  return { userId, companyId: w.company_id, role: "WORKER", area: null, employeeId: w.employee_id };
+}
+async function staffUsers(db: Db, companyId: string, area: string | null): Promise<string[]> {
+  const { data } = await db.from("company_memberships").select("user_id, role, area").eq("company_id", companyId).eq("active", true);
+  return ((data || []) as { user_id: string; role: string; area: string | null }[])
+    .filter((m) => m.role === "ADMIN" || (m.role === "CHIEF" && (!area || (m.area === "TIENDA" ? "TIENDA" : "ISLA") === area)))
+    .map((m) => m.user_id);
+}
+async function workerUsers(db: Db, companyId: string, employeeIds: string[]): Promise<Map<string, string>> {
+  if (!employeeIds.length) return new Map();
+  const { data } = await db.from("worker_accounts").select("user_id, employee_id").eq("company_id", companyId).eq("active", true).in("employee_id", employeeIds);
+  return new Map(((data || []) as { user_id: string; employee_id: string }[]).map((w) => [w.employee_id, w.user_id]));
+}
+async function deliver(db: Db, vapid: Vapid, companyId: string, userIds: string[], msg: Message) {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!ids.length) return { sent: 0, failed: 0, devices: 0 };
+  const { data } = await db.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").eq("company_id", companyId).in("user_id", ids);
+  const subs = (data || []) as Sub[];
+  let sent = 0, failed = 0;
+  await Promise.all(subs.map(async (s) => {
+    try {
+      const status = await sendOne(s, msg, vapid);
+      if (status >= 200 && status < 300) {
+        sent++;
+        await db.from("push_subscriptions").update({ last_ok_at: new Date().toISOString(), fail_count: 0 }).eq("id", s.id);
+      } else if (status === 404 || status === 410) {
+        failed++;
+        await db.from("push_subscriptions").delete().eq("id", s.id);   // el equipo ya no existe
+      } else {
+        failed++;
+        await db.from("push_subscriptions").update({ fail_count: 1 }).eq("id", s.id);
+      }
+    } catch (_e) {
+      failed++;
+    }
+  }));
+  return { sent, failed, devices: subs.length };
+}
+
+async function loadState(db: Db, companyId: string, key: string): Promise<Record<string, unknown>> {
+  const { data } = await db.from("app_state").select("data").eq("company_id", companyId).eq("key", key).maybeSingle();
+  return (data?.data || {}) as Record<string, unknown>;
+}
+
+async function runDaily(db: Db, vapid: Vapid) {
+  const now = santiagoNow();
+  const { data: rows } = await db.from("app_state").select("company_id, data").eq("key", "main");
+  let sent = 0;
+  for (const row of (rows || []) as { company_id: string; data: Record<string, unknown> }[]) {
+    const state = row.data || {};
+    const settings = (state.settings || {}) as Record<string, unknown>;
+    const prefs = pushPrefs(settings);
+    const silent = isQuiet(prefs, now.minutes);
+    if (prefs.events.reminders) {
+      const { data: workers } = await db.from("worker_accounts").select("user_id, employee_id").eq("company_id", row.company_id).eq("active", true);
+      for (const w of (workers || []) as { user_id: string; employee_id: string }[]) {
+        const next = nextShift(state, w.employee_id, now);
+        if (!next) continue;
+        sent += (await deliver(db, vapid, row.company_id, [w.user_id], { title: "Tu próximo turno", body: next.text, url: "./", tag: `turno-${next.date}`, silent })).sent;
+      }
+    }
+    if (prefs.events.expiries) {
+      const docs = expiringDocs(state, now.date);
+      if (docs.length) {
+        const when = (d: number) => d === 0 ? "hoy" : d === 1 ? "mañana" : `en ${d} días`;
+        const body = docs.slice(0, 4).map((d) => `${d.doc} de ${d.name}: vence ${when(d.days)} (${dayLabel(d.date)})`).join(" · ") + (docs.length > 4 ? ` · y ${docs.length - 4} más` : "");
+        const { data: adminRows } = await db.from("company_memberships").select("user_id").eq("company_id", row.company_id).eq("active", true).eq("role", "ADMIN");
+        const admins = ((adminRows || []) as { user_id: string }[]).map((m) => m.user_id);
+        sent += (await deliver(db, vapid, row.company_id, admins, { title: docs.length === 1 ? "Un documento vence pronto" : `${docs.length} documentos vencen pronto`, body, url: "./?view=expiries", tag: `vence-${now.date}`, silent })).sent;
+      }
+    }
+  }
+  return { ok: true, sent };
+}
+
+async function handle(req: Request): Promise<Response> {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return jsonResponse({ error: "Método no permitido." }, 405);
+  const env = (k: string) => (globalThis as unknown as { Deno: { env: { get(k: string): string | undefined } } }).Deno.env.get(k) || "";
+  const vapid: Vapid = { publicKey: env("VAPID_PUBLIC_KEY"), privateKey: env("VAPID_PRIVATE_KEY"), subject: env("VAPID_SUBJECT") };
+  if (!vapid.publicKey || !vapid.privateKey || !/^(mailto:|https:)/.test(vapid.subject)) {
+    return jsonResponse({ error: "Faltan los secretos VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY o VAPID_SUBJECT.", code: "sin_vapid" }, 503);
+  }
+  const { createClient } = await import("npm:@supabase/supabase-js@2");
+  const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const event = String(body.event || "");
+
+  if (event === "daily") {
+    const secret = env("CRON_SECRET");
+    if (!secret || req.headers.get("x-cron-secret") !== secret) return jsonResponse({ error: "No autorizado." }, 401);
+    return jsonResponse(await runDaily(db, vapid));
+  }
+
+  const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
+  if (!jwt) return jsonResponse({ error: "No autenticado." }, 401);
+  const { data: auth } = await db.auth.getUser(jwt);
+  if (!auth?.user) return jsonResponse({ error: "Sesión inválida o expirada." }, 401);
+  const companyHint = typeof body.companyId === "string" ? body.companyId : null;
+  const caller = await identify(db, auth.user.id, companyHint);
+  if (!caller) return jsonResponse({ error: "Sin acceso a esta empresa." }, 403);
+
+  const key = /^[A-Za-z0-9_-]{1,40}$/.test(String(body.key || "")) ? String(body.key) : "main";
+  const state = await loadState(db, caller.companyId, key);
+  const settings = (state.settings || {}) as Record<string, unknown>;
+  const prefs = pushPrefs(settings);
+  const now = santiagoNow();
+  const silent = isQuiet(prefs, now.minutes);
+  const employees = (Array.isArray(state.employees) ? state.employees : []) as Record<string, unknown>[];
+  const emp = (id: unknown) => employees.find((e) => String(e?.id) === String(id));
+  const requests = (Array.isArray(state.requests) ? state.requests : []) as Record<string, unknown>[];
+  const request = requests.find((r) => String(r?.id) === String(body.requestId || ""));
+  const plans = (Array.isArray(state.plans) ? state.plans : []) as Record<string, unknown>[];
+  const codeOn = (employeeId: unknown, date: string) => String(plans.find((p) => String(p?.employeeId) === String(employeeId) && p?.date === date)?.code || "");
+  const skip = (reason: string) => jsonResponse({ sent: 0, skipped: reason });
+  const isStaff = caller.role === "ADMIN" || caller.role === "CHIEF";
+  const inArea = (r: Record<string, unknown> | undefined) => caller.role === "ADMIN" ||
+    (caller.role === "CHIEF" && (String(r?.area || "") || areaOfEmployee(emp(r?.employeeId))) === caller.area);
+
+  if (event === "test") {
+    return jsonResponse(await deliver(db, vapid, caller.companyId, [caller.userId], { title: "ShiftControl Pro", body: "Listo: los avisos llegan a este equipo.", url: "./", tag: "prueba" }));
+  }
+
+  if (event === "request_new") {
+    if (!prefs.events.requests) return skip("apagado");
+    if (!request || String(request.status) !== "pendiente" || !recent(request.requestedAt || request.createdAt)) return skip("sin solicitud nueva");
+    if (caller.role === "WORKER" ? String(request.employeeId) !== caller.employeeId : !inArea(request)) return jsonResponse({ error: "No autorizado." }, 403);
+    const area = String(request.area || "") || areaOfEmployee(emp(request.employeeId));
+    const to = (await staffUsers(db, caller.companyId, area)).filter((id) => id !== caller.userId);
+    const who = String(emp(request.employeeId)?.name || request.requestedBy || "Una trabajadora");
+    const type = String(request.type || "Solicitud");
+    return jsonResponse(await deliver(db, vapid, caller.companyId, to, {
+      title: "Nueva solicitud", body: `${who} pide ${type.toLowerCase()} ${rangeText(request)}.`, url: "./?view=requests", tag: `sol-${request.id}`, silent,
+    }));
+  }
+
+  if (event === "request_answered") {
+    if (!prefs.events.answers) return skip("apagado");
+    if (!isStaff || !inArea(request)) return jsonResponse({ error: "No autorizado." }, 403);
+    const status = String(request?.status || "");
+    if (!request || !["aprobada", "rechazada"].includes(status) || !recent(request.decidedAt)) return skip("sin respuesta nueva");
+    const to = await workerUsers(db, caller.companyId, [String(request.employeeId)]);
+    const note = request.decisionNote ? ` ${String(request.decisionNote).slice(0, 140)}` : "";
+    return jsonResponse(await deliver(db, vapid, caller.companyId, [...to.values()], {
+      title: status === "aprobada" ? "Solicitud aprobada" : "Solicitud rechazada",
+      body: `Tu solicitud de ${String(request.type || "").toLowerCase()} ${rangeText(request)} fue ${status}.${note}`, url: "./", tag: `sol-${request.id}`, silent,
+    }));
+  }
+
+  if (event === "shifts_changed") {
+    if (!prefs.events.shifts) return skip("apagado");
+    if (!isStaff) return jsonResponse({ error: "No autorizado." }, 403);
+    const limit = addDays(now.date, 21);
+    const changes = (Array.isArray(body.changes) ? body.changes : []).slice(0, 200) as Record<string, unknown>[];
+    const byEmp = new Map<string, Set<string>>();
+    for (const c of changes) {
+      const id = String(c?.employeeId || ""), date = String(c?.date || "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < now.date || date > limit) continue;
+      const e = emp(id);
+      if (!e || e.active === false || !inArea({ employeeId: id })) continue;
+      if (!byEmp.has(id)) byEmp.set(id, new Set());
+      byEmp.get(id)!.add(date);
+    }
+    const users = await workerUsers(db, caller.companyId, [...byEmp.keys()]);
+    let sent = 0, devices = 0;
+    for (const [id, dates] of byEmp) {
+      const uid = users.get(id);
+      if (!uid) continue;
+      const list = [...dates].sort();
+      const parts = list.slice(0, 4).map((d) => `${dayLabel(d)}: ${codeText(settings, codeOn(id, d))}`);
+      const more = list.length > 4 ? ` y ${list.length - 4} más` : "";
+      const r = await deliver(db, vapid, caller.companyId, [uid], {
+        title: list.length === 1 ? "Cambió tu turno" : `Cambiaron ${list.length} turnos tuyos`,
+        body: `${parts.join(" · ")}${more}.`, url: "./", tag: `turnos-${id}`, silent,
+      });
+      sent += r.sent; devices += r.devices;
+    }
+    return jsonResponse({ sent, devices, people: byEmp.size });
+  }
+
+  if (event === "swap_offer" || event === "swap_answered") {
+    if (!prefs.events.swaps) return skip("apagado");
+    if (!request || String(request.type) !== "Cambio de turno" || !request.swapWithId) return skip("sin cambio de turno");
+    const date = String(request.swapDate || request.from || "");
+    const mine = codeOn(request.employeeId, date), theirs = codeOn(request.swapWithId, date);
+    const asker = String(emp(request.employeeId)?.name || "Tu compañera");
+    const peer = String(emp(request.swapWithId)?.name || "Tu compañera");
+    if (event === "swap_offer") {
+      if (caller.role !== "WORKER" || String(request.employeeId) !== caller.employeeId || String(request.peerStatus || "") !== "esperando") return jsonResponse({ error: "No autorizado." }, 403);
+      const to = await workerUsers(db, caller.companyId, [String(request.swapWithId)]);
+      return jsonResponse(await deliver(db, vapid, caller.companyId, [...to.values()], {
+        title: "Te ofrecen un cambio de turno",
+        body: `${asker} quiere cambiar el ${dayLabel(date)}: su ${codeText(settings, mine)} por tu ${codeText(settings, theirs)}. Respóndele en el portal.`,
+        url: "./", tag: `cambio-${request.id}`, silent,
+      }));
+    }
+    const answer = String(request.peerStatus || "");
+    if (caller.role !== "WORKER" || String(request.swapWithId) !== caller.employeeId || !["aceptado", "rechazado"].includes(answer)) return jsonResponse({ error: "No autorizado." }, 403);
+    const to = [...(await workerUsers(db, caller.companyId, [String(request.employeeId)])).values()];
+    const first = await deliver(db, vapid, caller.companyId, to, {
+      title: answer === "aceptado" ? "Aceptaron tu cambio de turno" : "No aceptaron tu cambio de turno",
+      body: answer === "aceptado" ? `${peer} aceptó cambiar el ${dayLabel(date)}. Falta que lo apruebe la jefatura.` : `${peer} no puede cambiar el ${dayLabel(date)}.`,
+      url: "./", tag: `cambio-${request.id}`, silent,
+    });
+    if (answer !== "aceptado" || !prefs.events.requests) return jsonResponse(first);
+    const area = String(request.area || "") || areaOfEmployee(emp(request.employeeId));
+    const staff = await deliver(db, vapid, caller.companyId, await staffUsers(db, caller.companyId, area), {
+      title: "Cambio de turno para aprobar", body: `${asker} y ${peer} acordaron cambiar el ${dayLabel(date)}. Falta tu aprobación.`,
+      url: "./?view=requests", tag: `sol-${request.id}`, silent,
+    });
+    return jsonResponse({ sent: first.sent + staff.sent, failed: first.failed + staff.failed });
+  }
+
+  return jsonResponse({ error: "Evento desconocido." }, 400);
+}
+
+const D = (globalThis as unknown as { Deno?: { serve(h: (r: Request) => Promise<Response>): void } }).Deno;
+if (D?.serve) {
+  D.serve(async (req) => {
+    try {
+      return await handle(req);
+    } catch (error) {
+      return jsonResponse({ error: `No se pudo enviar el aviso: ${(error as Error)?.message || error}` }, 500);
+    }
+  });
+}

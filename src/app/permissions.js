@@ -25,7 +25,9 @@
         'evaluations',
         'reports',
         'additional',
-        'inventory'
+        'inventory',
+        'legal',
+        'pushAlerts'
       ]),
       actions:Object.freeze([
         'attendance.manage',
@@ -66,7 +68,9 @@
         'additional',
         'invoices',
         'inventory',
-        'coffee'
+        'coffee',
+        'legal',
+        'pushAlerts'
       ]),
       actions:Object.freeze([
         'attendance.manage',

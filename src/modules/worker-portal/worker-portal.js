@@ -14,7 +14,7 @@ const C=window.WorkerPortalCalc;
 const PREFS_KEY='shiftcontrol.portal.prefs';
 const THEMES=[['a','Oscuro'],['b','Prosercom'],['c','Pase'],['d','Suave'],['e','Agenda'],['f','Cielo']];
 const S={data:null,error:'',loading:false,tab:'home',sheet:null,form:null,sending:false,formError:'',loadedAt:0,booted:false,
-  cal:null,day:null,shiftView:'cal',cancelling:'',installHelp:false,prefs:readPrefs()};
+  cal:null,day:null,shiftView:'cal',cancelling:'',answering:'',installHelp:false,push:null,pushBusy:false,prefs:readPrefs()};
 let root=null;
 let installEvent=null;
 const darkQuery=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
@@ -103,7 +103,8 @@ function model(){
   return {d,t,emp,plans,absences,shifts,holidays,now,list,next:list[0]||null,after:list[1]||null,range,crew:d.crew||{},
     week:C.week({plans,absences,shifts,today:t}),
     weeks:C.weeks({plans,absences,shifts,today:t}),
-    vac,requests:d.requests||[],notices:C.notices(d.requests,t)};
+    vac,requests:(d.requests||[]).map(r=>d.swapStatus&&d.swapStatus[r.id]?{...r,...d.swapStatus[r.id]}:r),notices:C.notices(d.requests,t),
+    offers:Array.isArray(d.offers)?d.offers:[]};
 }
 
 /* ------------------------------------------------------- piezas comunes */
@@ -199,12 +200,45 @@ function requestRow(r){
   const icon=tone==='ok'?'check':tone==='bad'?'x':'clock';
   const what=r.type==='Cambio de turno'?`Cambio de turno ${dmy(r.from)}`:`${r.type} ${C.shortRange(r.from,r.to)}`;
   const extra=r.type==='Cambio de turno'?(r.swapWith?`con ${r.swapWith}`:r.targetCode?`pasar a ${r.targetCode==='D'?'descanso':`turno ${r.targetCode}`}`:''):'';
+  const mate=firstName(r.swapWith||'tu compañera');
+  const peer=r.peerStatus==='esperando'?`Esperando a que ${mate} acepte`:r.peerStatus==='aceptado'?`${mate} aceptó · falta tu jefatura`:'';
   const detail=pending
-    ?['Esperando respuesta',extra].filter(Boolean).join(' · ')
+    ?[peer||'Esperando respuesta',peer?'':extra].filter(Boolean).join(' · ')
     :[label,r.decidedAt?dmy(String(r.decidedAt).slice(0,10)):'',r.decisionNote||extra].filter(Boolean).join(' · ');
   const busy=S.cancelling&&S.cancelling===r.id;
   return `<div class="wp-rq"><i class="${tone||'muted'}">${svg(icon)}</i><div><b>${esc(what)}</b><small>${esc(detail)}</small>${r.note?`<small class="wp-note">«${esc(r.note)}»</small>`:''}${pending&&r.id?`<button type="button" class="wp-cancel" data-wp-cancel="${esc(r.id)}"${busy?' disabled':''}>${svg('x')}${busy?'Anulando…':'Anular'}</button>`:''}</div>${pending?'<em class="wp-st warn">Pendiente</em>':''}</div>`;
 }
+// Cambios de turno que me ofrecen compañeras (migración 20261226120000).
+function offersCard(m){
+  const list=m.offers.filter(o=>o&&o.id);
+  if(!list.length)return '';
+  const name=c=>{const x=String(c||'').toUpperCase();return x==='D'?'descanso':x?`turno ${x}`:'sin turno'};
+  const time=c=>{const sh=C.parseShift(m.shifts,String(c||'').toUpperCase());return sh?` (${sh.label})`:''};
+  return `<section class="wp-card wp-offers"><div class="wp-h"><b>Te ofrecen un cambio</b><span>${list.length===1?'1 por responder':`${list.length} por responder`}</span></div>${list.map(o=>{
+    const busy=S.answering===o.id;
+    const waiting=o.peerStatus==='aceptado';
+    return `<div class="wp-offer"><div class="wp-offer-t">${chip(o.theirCode)}<i class="wp-offer-x">${svg('swap')}</i>${chip(o.myCode)}<div><b>${esc(firstName(o.from||'Una compañera'))} · ${esc(cap(C.longDate(o.date)))}</b><small>Te da su ${esc(name(o.theirCode)+time(o.theirCode))} y toma tu ${esc(name(o.myCode)+time(o.myCode))}.</small>${o.note?`<small class="wp-note">«${esc(o.note)}»</small>`:''}</div></div>
+      ${waiting?'<p class="wp-offer-ok">Aceptaste. Falta que lo apruebe tu jefatura: tu turno cambia cuando lo apruebe.</p>'
+        :`<div class="wp-offer-b"><button type="button" class="wp-ghost" data-wp-swap="${esc(o.id)}" data-wp-ans="no"${busy?' disabled':''}>No puedo</button><button type="button" class="wp-primary" data-wp-swap="${esc(o.id)}" data-wp-ans="si"${busy?' disabled':''}>${svg('check')}${busy?'Enviando…':'Acepto'}</button></div>`}</div>`;
+  }).join('')}</section>`;
+}
+async function answerSwap(id,accept){
+  if(!id||S.answering)return;
+  if(!accept&&!confirm('¿Avisarle que no puedes hacer el cambio?'))return;
+  S.answering=id;render();
+  try{
+    const {error}=await client().rpc('worker_portal_swap_answer',{p_key:stateKey(),p_id:id,p_accept:accept});
+    if(error)throw error;
+    window.ShiftControlPush?.send?.('swap_answered',{requestId:id});
+    S.answering='';
+    toast(accept?'Listo. Le avisamos a tu compañera y a tu jefatura.':'Listo. Le avisamos que no puedes.');
+    await load();
+  }catch(error){
+    S.answering='';render();
+    toast(missingFunction(error)?'Esta opción todavía no está activa en el servidor. Avísale a tu jefatura.':friendly(error));
+  }
+}
+
 function recentCard(m){
   const recent=m.requests.slice(0,3);
   const pending=m.requests.filter(r=>(r.status||'pendiente')==='pendiente').length;
@@ -449,6 +483,7 @@ function formHtml(m){
     </div>
     <p class="wp-prev" data-wp-prev>${esc(formPreview(m))}</p>
     ${swap?`<label class="wp-full">Cambiar con<select data-wp-f="swapWithId"><option value="">Nadie: solo cambio mi turno</option>${mates.map(p=>`<option value="${esc(p.id)}"${f.swapWithId===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+      ${f.swapWithId?`<p class="wp-full wp-hint">Primero le preguntamos a ${esc(firstName((mates.find(p=>p.id===f.swapWithId)||{}).name||'tu compañera'))}. Si acepta, pasa a tu jefatura para que lo apruebe.</p>`:''}
       ${f.swapWithId?'':`<div class="wp-full"><span class="wp-lbl">Pasar a</span><div class="wp-seg sm">${['A','B','C','D'].map(c=>`<button type="button" class="${f.targetCode===c?'on':''}" data-wp-target="${c}">${c==='D'?'Descanso':`Turno ${c}`}</button>`).join('')}</div></div>`}`:''}
     <label class="wp-full">Motivo<textarea data-wp-f="note" maxlength="400" rows="2" placeholder="Opcional: lo verá tu jefatura">${esc(f.note)}</textarea></label>
     ${S.formError?`<p class="wp-err" role="alert">${esc(S.formError)}</p>`:''}
@@ -463,8 +498,13 @@ async function send(){
   if(problem){S.formError=problem;render();return}
   S.sending=true;S.formError='';render();
   try{
-    const {error}=await client().rpc('worker_portal_request',{p_key:stateKey(),p_request:req});
+    const {data:saved,error}=await client().rpc('worker_portal_request',{p_key:stateKey(),p_request:req});
     if(error)throw error;
+    if(saved?.id){
+      // aviso al celular de la jefatura (o, si es un cambio con una compañera, a ella primero)
+      const event=saved.peerStatus==='esperando'?'swap_offer':'request_new';
+      window.ShiftControlPush?.send?.(event,{requestId:saved.id});
+    }
     S.form=null;S.sheet=null;S.sending=false;S.tab='requests';
     toast('Solicitud enviada. Te avisaremos aquí cuando la revisen.');
     await load();
@@ -504,11 +544,38 @@ function menuHtml(m){
     <div class="wp-rows">
       <button type="button" class="wp-row" data-wp-pref="follow" role="switch" aria-checked="${S.prefs.follow}"><i class="wp-ic">${svg('moon')}</i><span>Seguir al celular<small>Oscuro de noche, Prosercom de día${S.prefs.follow?` · ahora ${th==='a'?'Oscuro':'Prosercom'}`:''}</small></span><em class="wp-sw-t${S.prefs.follow?' on':''}"></em></button>
       <button type="button" class="wp-row" data-wp-pref="big" role="switch" aria-checked="${S.prefs.big}"><i class="wp-ic">${svg('text')}</i><span>Letra más grande<small>${S.prefs.big?'Grande':'Normal'}</small></span><em class="wp-sw-t${S.prefs.big?' on':''}"></em></button>
+      ${pushRow()}
       <button type="button" class="wp-row" data-wp-install><i class="wp-ic">${svg('phone')}</i><span>Instalar en el celular<small>${standalone?'Ya la abres como app':'Para abrirla como una app, sin el navegador'}</small></span></button>
       ${S.installHelp?`<div class="wp-help"><b>iPhone (Safari):</b> toca Compartir y luego «Agregar a inicio».<br><b>Android (Chrome):</b> toca el menú ⋮ y luego «Instalar app» o «Agregar a la pantalla principal».</div>`:''}
       <button type="button" class="wp-row bad" data-wp-logout><i class="wp-ic">${svg('out')}</i><span>Cerrar sesión</span></button>
     </div>
     <p class="wp-foot">El tema se guarda en este celular. Lo puedes cambiar cuando quieras.</p>`;
+}
+
+// Avisos al celular de este equipo (push-client.js). El estado se lee al abrir Mi cuenta.
+function pushRow(){
+  const P=window.ShiftControlPush;
+  if(!P)return '';
+  if(S.push===null){S.push='';P.status().then(st=>{S.push=st;if(S.sheet==='menu')render()}).catch(()=>{S.push='unsupported'})}
+  const st=S.push;
+  const on=st==='on';
+  const sub={on:'Te avisamos cuando respondan tus solicitudes, te cambien un turno o te toque trabajar',
+    off:'Para enterarte sin abrir el portal',denied:'Bloqueados: actívalos en los ajustes del navegador',
+    'ios-install':'Primero instala el portal en la pantalla de inicio (abajo)',unsupported:'Este navegador no permite avisos'}[st]||'Revisando…';
+  const can=st==='on'||st==='off';
+  return `<button type="button" class="wp-row" data-wp-push role="switch" aria-checked="${on}" ${can&&!S.pushBusy?'':'disabled'}><i class="wp-ic">${svg('bell')}</i><span>Avisos en este celular<small>${esc(S.pushBusy?'Un momento…':sub)}</small></span><em class="wp-sw-t${on?' on':''}"></em></button>`;
+}
+async function togglePush(){
+  const P=window.ShiftControlPush;
+  if(!P||S.pushBusy)return;
+  S.pushBusy=true;render();
+  try{
+    if(S.push==='on'){await P.disable();toast('Avisos desactivados en este celular.')}
+    else{await P.enable();toast('Listo: te avisaremos en este celular.')}
+  }catch(error){toast(String(error?.message||error))}
+  S.pushBusy=false;
+  S.push=await P.status().catch(()=>'unsupported');
+  render();
 }
 
 function vacHtml(m){
@@ -584,7 +651,7 @@ function render(){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
     m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?requestsHtml(m):(HOME[th]||homeB)(m);
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+requestsHtml(m):offersCard(m)+(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
   }
   const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';
@@ -660,6 +727,8 @@ function onClick(event){
   if(ds.wpCancel){cancelRequest(ds.wpCancel);return}
   if(ds.wpTheme){S.prefs.theme=ds.wpTheme;S.prefs.follow=false;savePrefs();render();return}
   if(ds.wpPref){S.prefs[ds.wpPref]=!S.prefs[ds.wpPref];savePrefs();render();return}
+  if(ds.wpSwap){answerSwap(ds.wpSwap,ds.wpAns==='si');return}
+  if(ds.wpPush!==undefined){togglePush();return}
   if(ds.wpInstall!==undefined){install();return}
   if(ds.wpView){S.shiftView=ds.wpView;render();return}
   if(ds.wpMonth){moveMonth(Number(ds.wpMonth));return}

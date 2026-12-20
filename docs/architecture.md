@@ -228,10 +228,13 @@ El valor publicable de Supabase está en código cliente. Debe tratarse según e
   así que la base no se puede reconstruir desde cero solo con este directorio.
 - `supabase/functions/assign-chief/`: Edge Function desplegada.
 - `supabase/functions/invite-worker/`: Edge Function del Portal de la trabajadora (publicada).
+- `supabase/functions/notify/`: Edge Function de avisos al celular (Web Push; pendiente de publicar, ver `docs/avisos-celular.md`). Sus pruebas `notify.test.mjs` corren con `verificar-app.js`.
 - `supabase/tests/`: scripts SQL. Los `*_local.sql` (base desechable con datos
   ficticios) se ejecutan en CI con `herramientas/verificar-supabase.sh`, sobre
   la capa mínima `compat_supabase_local.sql`. `fase2_produccion.sql` es de solo
   verificación en producción y se ejecuta a mano.
+- `herramientas/pruebas-navegador/`: pruebas de la app en Chromium con un
+  Supabase falso (trabajo «Navegador» de CI).
 - `supabase/rollback/`: reversiones manuales (fase 2 y migraciones
   posteriores). No son migraciones y no deben colocarse en `supabase/migrations/`.
 

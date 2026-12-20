@@ -23,7 +23,7 @@ Fecha de este levantamiento: 26 de julio de 2026. Las áreas, la autenticación 
   `window.ShiftControlState` y los módulos de trabajadores, planificación,
   asistencia, jornadas adicionales, ausencias, feriados, auditoría,
   configuración y cierres.
-- No hay `package.json`, bundler, imports ESM, servidor de aplicación, pruebas de la aplicación, linter ni CI. `supabase/` contiene migraciones, la Edge Function `assign-chief` y scripts SQL manuales (`supabase/tests/`, `supabase/rollback/`).
+- No hay `package.json`, bundler, imports ESM, servidor de aplicación ni linter. Sí hay pruebas y CI (ver más abajo). `supabase/` contiene migraciones, Edge Functions (`assign-chief`, `invite-worker`, `notify`) y scripts SQL (`supabase/tests/`, `supabase/rollback/`).
 - Supabase aplica RLS por empresa y área. Las fases 1 y 2 del aislamiento de `app_state` están aplicadas (la fase 2, `20261014200100`, el 14-10-2026: `app_state` solo para el administrador; ver `docs/fase2-aislamiento-app-state.md`). No aplicar migraciones ni tocar producción sin autorización expresa.
 
 ## Estado y persistencia
@@ -49,6 +49,10 @@ Saldo de vacaciones (`src/modules/vacations/`, pestaña de Solicitudes, saldo in
 Cierre de mes guiado (vista `monthClose`, `src/modules/month-close/`), análisis de faltantes (Finanzas → Faltantes → «Análisis», `src/modules/shortages/shortages-analysis*.js`), Ficha 360 (vista oculta `profile`, `EmployeeProfile.open(id)`, también para jefas sin montos) y calendario de pagos (vista `payments`, `src/modules/payments/`) no necesitan migración. Colecciones nuevas solo del administrador: `state.payments` y `state.monthCloseSteps`. Ver `docs/cierre-faltantes-ficha-pagos.md`.
 
 Pedido sugerido (Inventarios → pestaña `ped`, `src/modules/inventory/inventory-order*.js`) y Resultado del mes (vista `monthResult`, `src/modules/month-result/`) no guardan datos ni necesitan migración. El Portal de la trabajadora (`src/modules/worker-portal/`) usa el rol `WORKER`, que NO está en `company_memberships`: vive en `worker_accounts` y solo lee con funciones `worker_portal_*` (migración `20261222120000` y Edge Function `invite-worker` en producción; migración `20261223120000` con `worker_portal_cancel_request` pendiente de aplicar). Una sesión `WORKER` no carga el estado ni el panel (`openWorkerPortalIfWorker()` en `index.html`, `resolveContext()` devuelve null). No agregar trabajadoras a `company_memberships`. Sus estilos (6 temas) están en `src/modules/worker-portal/worker-portal.css` y todos van dentro de `#workerPortal`, porque la ficha del trabajador del panel también usa clases `wp-*`. Ver `docs/pedido-resultado-portal.md`.
+
+Historial (`history`), Control legal (`legal`), Avisos al celular (`pushAlerts`, `src/push-client.js`, `sw.js`, Edge Function `notify`), cambio entre compañeras en el portal, Resumen de la semana (`weekSummary`), Edición en vivo (`src/live.js`, canal Realtime privado `sc-live:<company_id>`) y Vencimientos (`expiries`, `doc.expires`) están en `docs/historial-legal-avisos-vivo.md`. Migraciones pendientes de aplicar, en orden y después de `20261223120000`: `20261224120000`, `20261225120000`, `20261226120000` (renombra `worker_portal_data` y `worker_portal_request` a `sc_worker_portal_*_base` y las envuelve) y `20261227120000`. La clave privada VAPID nunca va al repositorio (ver `docs/avisos-celular.md`).
+
+Pruebas: `node herramientas/verificar-app.js` (sintaxis, `*.test.js`, pruebas de Edge Functions y referencias de `index.html`), `herramientas/verificar-supabase.sh` (migraciones y `supabase/tests/*_local.sql` en PostgreSQL 16) y `herramientas/pruebas-navegador/correr.js` (Chromium con Supabase falso). Las tres corren en GitHub Actions (`.github/workflows/pruebas.yml`). Plan para achicar `index.html`: `docs/plan-index-html.md`.
 
 ## Orden de carga relevante
 

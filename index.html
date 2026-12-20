@@ -4652,7 +4652,7 @@ body[data-role="chief"] #today table td:nth-child(2){
 .worker-general-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}.worker-info-item strong{display:block;margin-top:7px;font-size:14px;overflow-wrap:anywhere}
 .worker-record-list{display:grid;gap:8px}.worker-record-list>div{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:13px 14px}.worker-record-list>div>div{display:grid;gap:4px}.worker-record-list span{color:var(--muted);font-size:11px}.worker-record-list b{white-space:nowrap}
 .worker-doc-grid{display:grid;gap:8px}.worker-doc-grid article{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}.worker-doc-grid article>div:nth-child(2){display:grid;gap:3px;flex:1}.worker-doc-grid span{color:var(--muted);font-size:11px}.worker-doc-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:rgba(79,140,255,.12);color:var(--blue)}
-.worker-add-document{display:grid;grid-template-columns:minmax(0,1fr) 150px auto;gap:8px;margin-top:14px}.worker-profile-empty{grid-column:1/-1;padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
+.worker-add-document{display:grid;grid-template-columns:minmax(0,1fr) 140px 160px auto;gap:8px;margin-top:14px;align-items:end}.worker-doc-expires{display:grid;gap:3px;font-size:11px;color:var(--muted);font-weight:600}.worker-doc-exp{font-weight:700}.worker-doc-exp.warn{color:#d98a00}.worker-doc-exp.bad{color:#d64545}.worker-doc-exp.ok{color:#169a5a}.worker-profile-empty{grid-column:1/-1;padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px}
 @media(max-width:900px){.worker-profile-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.worker-general-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.worker-profile-grid{grid-template-columns:1fr}}
 @media(max-width:767px){.worker-drawer{width:100%!important;max-width:none!important}.worker-drawer .drawer-head{padding:14px 16px}.worker-drawer .drawer-body{padding:0 14px 90px}.worker-profile-hero{align-items:flex-start;flex-wrap:wrap}.worker-profile-hero>.btn{margin-left:80px;margin-top:-22px}.drawer-avatar.large{width:58px;height:58px}.worker-profile-title h3{font-size:20px}.worker-profile-tabs{margin:0 -14px;padding:12px 14px}.worker-profile-kpis,.worker-profile-kpis.compact{grid-template-columns:repeat(2,minmax(0,1fr))}.worker-profile-kpis strong{font-size:19px}.worker-general-grid{grid-template-columns:1fr}.health-card{align-items:flex-start}.health-score{width:76px;height:76px}.worker-add-document{grid-template-columns:1fr}.worker-record-list>div{align-items:flex-start}.worker-profile-content{padding-top:14px}}
 
@@ -5884,7 +5884,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
 <link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-pulido">
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
-<link rel="stylesheet" href="src/modules/worker-portal/worker-portal.css?v=20261223-temas">
+<link rel="stylesheet" href="src/modules/worker-portal/worker-portal.css?v=20261224-control">
+<link rel="stylesheet" href="src/ui-control.css?v=20261224-control">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261219-auditoria">
 <link rel="stylesheet" href="src/ui-pulido.css?v=20261219-auditoria">
@@ -6040,6 +6041,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="planning"><span>▦</span>Planificación</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="weekly"><span>▤</span>Vista semanal</button>
     <button class="nav-btn role-admin-visible" data-view="rolPlanning"><span>↻</span>Planificación rol</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="legal"><span>§</span>Control legal del rol</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="absences"><span>✚</span>Ausencias y cobertura</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="requests"><span>✉</span>Solicitudes <span id="requestsNavBadge" class="v52-nav-badge">0</span></button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="actual"><span>◷</span>Registro real</button>
@@ -6054,12 +6056,14 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible" data-view="workerAccess"><span>▢</span>Portal de trabajadoras</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="evaluations"><span>★</span>Evaluaciones mensuales</button>
     <button class="nav-btn role-admin-visible" data-view="documents"><span>🗎</span>Documentos</button>
+    <button class="nav-btn role-admin-visible" data-view="expiries"><span>⌛</span>Vencimientos</button>
   </div>
 
   <div class="nav-group">
     <div class="nav-group-title">Dinero y reportes</div>
     <button class="nav-btn role-admin-visible" data-view="finance"><span>$</span>Finanzas</button>
     <button class="nav-btn role-admin-visible" data-view="monthResult"><span>＝</span>Resultado del mes</button>
+    <button class="nav-btn role-admin-visible" data-view="weekSummary"><span>▤</span>Resumen de la semana</button>
     <button class="nav-btn role-admin-visible" data-view="payments"><span>▦</span>Calendario de pagos</button>
     <button class="nav-btn role-admin-visible" data-view="sales"><span>$</span>Ventas</button>
     <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
@@ -6081,6 +6085,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
   <div class="nav-group">
     <div class="nav-group-title">Sistema</div>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="audit"><span>≡</span>Historial de actividad</button>
+    <button class="nav-btn role-admin-visible" data-view="history"><span>↺</span>Historial y restaurar</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="pushAlerts"><span>◔</span>Avisos al celular</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="settings"><span>⚙</span>Configuración</button>
   </div>
 </nav>
@@ -6698,7 +6704,12 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="monthClose" class="view"><div id="monthCloseRoot"></div></section>
     <section id="payments" class="view"><div id="paymentsRoot"></div></section>
     <section id="monthResult" class="view"><div id="monthResultRoot"></div></section>
+    <section id="weekSummary" class="view"><div id="weekSummaryRoot"></div></section>
+    <section id="expiries" class="view"><div id="expiriesRoot"></div></section>
     <section id="workerAccess" class="view"><div id="workerAccessRoot"></div></section>
+    <section id="history" class="view"><div id="historyRoot"></div></section>
+    <section id="legal" class="view"><div id="legalRoot"></div></section>
+    <section id="pushAlerts" class="view"><div id="pushAlertsRoot"></div></section>
     <section id="profile" class="view"><div id="profileRoot"></div></section>
     <section id="maintenance" class="view"><div id="maintenanceRoot"></div></section>
     <section id="requests" class="view"><div id="requestsRoot"></div></section>
@@ -8777,11 +8788,13 @@ function renderPlanningInsights(prefix,days){
     }
     if(max>=7)streakAlerts.push(`${e.name}: ${max} días consecutivos planificados`);
   });
+  // Control legal del rol: infracciones del mes (horas, domingos, descanso, días seguidos)
+  const legal=window.LegalUI?.monthSummary?.(prefix)||null;
   const totals=['A','B','C'].map(code=>({code,count:monthPlans.filter(p=>p.code===code).length}));
   box.innerHTML=`
     <div class="planning-insight-card"><span>Celdas sin planificar</span><strong>${unplanned}</strong><small>En trabajadores activos durante el mes</small></div>
     <div class="planning-insight-card"><span>Turnos asignados</span><strong>${monthPlans.filter(p=>['A','B','C'].includes(p.code)).length}</strong><small>${totals.map(x=>`${x.code}: ${x.count}`).join(' · ')}</small></div>
-    <div class="planning-insight-card ${streakAlerts.length?'warning':''}"><span>Alertas de carga</span><strong>${streakAlerts.length}</strong><small>${streakAlerts[0]||'Sin jornadas consecutivas críticas'}</small></div>`;
+    <div class="planning-insight-card ${streakAlerts.length||legal?.bad?'warning':''}"><span>Alertas de carga</span><strong>${legal?legal.bad:streakAlerts.length}</strong><small>${legal?(legal.bad?`${legal.people} persona${legal.people===1?'':'s'} fuera de la ley · <a href="#" class="planning-legal-link" onclick="window.LegalUI.open();return false">Ver control legal</a>`:'El rol del mes cumple la ley'):(streakAlerts[0]||'Sin jornadas consecutivas críticas')}</small></div>`;
 }
 function duplicatePreviousMonth(){snapshot();
   const current=periodPrefix();
@@ -9952,7 +9965,7 @@ function renderWorkerProfile(id){
       ${[['RUT',e.rut||'—'],['Cargo',e.role||'—'],['Área',e.area||'—'],['Turno habitual',e.shift||'—'],['Fecha de ingreso',e.start?fmt(e.start):'—'],['Antigüedad',seniority+' año(s)'],['Teléfono',e.phone||'No registrado'],['Correo',e.email||'No registrado'],['Dirección',e.address||'No registrada'],['Contacto de emergencia',e.emergency||'No registrado'],['AFP',e.afp||'No registrada'],['Salud',e.healthSystem||'No registrada']].map(([a,b])=>`<div class="worker-info-item"><span>${a}</span><strong>${b}</strong></div>`).join('')}
       </div><div class="actions"><button class="btn primary" onclick="closeWorkerDrawer();editEmployee('${e.id}')">Editar ficha</button><button class="btn danger" onclick="closeWorkerDrawer();deleteEmployee('${e.id}')">Eliminar trabajador</button></div>
       <h4 class="wp-h">Documentos</h4>
-      <div class="worker-doc-grid">${d.docs.length?d.docs.map((x,i)=>`<article><div class="worker-doc-icon">▤</div><div><strong>${x.name||'Documento'}</strong><span>${x.type||'Archivo'} · ${x.date?fmt(x.date):'Sin fecha'}</span></div><button class="icon-btn" onclick="removeWorkerDocument('${e.id}',${i})">Eliminar</button></article>`).join(''):workerProfileEmpty('Aún no hay documentos en esta ficha.')}</div><div class="worker-add-document"><input class="field" id="workerDocName" placeholder="Ej: Contrato indefinido"><select class="select" id="workerDocType"><option>Contrato</option><option>Anexo</option><option>Licencia</option><option>Curso</option><option>Mutual</option><option>Otro</option></select><button class="btn primary" onclick="addWorkerDocument('${e.id}')">Agregar referencia</button></div><p class="muted">Esta versión guarda la referencia local del documento. La carga real de archivos se habilitará con la base compartida.</p>`,
+      <div class="worker-doc-grid">${d.docs.length?d.docs.map((x,i)=>`<article><div class="worker-doc-icon">▤</div><div><strong>${x.name||'Documento'}</strong><span>${x.type||'Archivo'} · ${x.date?fmt(x.date):'Sin fecha'}${workerDocExpiry(x)}</span></div><button class="icon-btn" onclick="removeWorkerDocument('${e.id}',${i})">Eliminar</button></article>`).join(''):workerProfileEmpty('Aún no hay documentos en esta ficha.')}</div><div class="worker-add-document"><input class="field" id="workerDocName" placeholder="Ej: Contrato plazo fijo"><select class="select" id="workerDocType"><option>Contrato</option><option>Anexo</option><option>Licencia</option><option>Curso</option><option>Mutual</option><option>Otro</option></select><label class="worker-doc-expires"><span>Vence (opcional)</span><input class="field" type="date" id="workerDocExpires" aria-label="Fecha en que vence (opcional)"></label><button class="btn primary" onclick="addWorkerDocument('${e.id}')">Agregar referencia</button></div><p class="muted">Esta versión guarda la referencia local del documento. La carga real de archivos se habilitará con la base compartida.</p>`,
     timeline:`<div class="worker-timeline">${d.timeline.length?d.timeline.map(x=>`<div class="worker-timeline-row"><i></i><div><strong>${x.type}</strong><span>${fmt(x.date)} · ${x.text}</span></div></div>`).join(''):workerProfileEmpty('No hay eventos en la línea de tiempo.')}</div>`
   }[tab]||'';
   const pending=hasCash?cashRows.filter(r=>r.firm&&!workerTrackedShortage(id,r.date)).length:0;
@@ -9982,15 +9995,27 @@ function openWorkerDrawer(id){
   workerDrawerOverlay.classList.add('open');
 }
 
+// Vencimiento del documento en la ficha (lo usa también la vista Vencimientos).
+function workerDocExpiry(x){
+  if(!x||!/^\d{4}-\d{2}-\d{2}$/.test(String(x.expires||'')))return x?.indefinite?' · <b class="worker-doc-exp ok">Indefinido</b>':'';
+  if(x.done)return ` · <b class="worker-doc-exp ok">Resuelto</b>`;
+  const days=Math.round((Date.parse(x.expires+'T12:00:00Z')-Date.parse(isoToday+'T12:00:00Z'))/864e5);
+  const tone=days<0?'bad':days<=30?'warn':'';
+  return ` · <b class="worker-doc-exp ${tone}">${days<0?'Venció':'Vence'} ${x.expires.split('-').reverse().join('-')}</b>`;
+}
 function addWorkerDocument(id){
   const name=document.getElementById('workerDocName')?.value.trim();
   const type=document.getElementById('workerDocType')?.value||'Otro';
+  const expires=document.getElementById('workerDocExpires')?.value||'';
   if(!name)return alert('Escribe el nombre del documento.');
-  EmployeeModule.addDocument(id,{
+  const doc={
     name,
     type,
     date:isoToday
-  });
+  };
+  if(/^\d{4}-\d{2}-\d{2}$/.test(expires))doc.expires=expires;
+  EmployeeModule.addDocument(id,doc);
+  if(typeof save==='function')save();
 
   renderWorkerProfile(id);
   toast('Documento agregado a la ficha');
@@ -9998,6 +10023,7 @@ function addWorkerDocument(id){
 function removeWorkerDocument(id,index){
   if(!confirm('¿Eliminar esta referencia documental?'))return;
   EmployeeModule.removeDocument(id,index);
+  if(typeof save==='function')save();
 
   renderWorkerProfile(id);
 }
@@ -18865,9 +18891,9 @@ body[data-role="chief"] .v17-chief-today{display:block}
 
 <!-- Versión fija y huella: el navegador no ejecuta el archivo si el CDN entrega otro. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
-<script src="src/config.js"></script>
+<script src="src/config.js?v=20261224-control"></script>
 <script src="src/auth.js?v=20261222-portal"></script>
-<script src="src/app/permissions.js?v=20261221-cierre"></script>
+<script src="src/app/permissions.js?v=20261224-control"></script>
 <script src="src/app/areas.js"></script>
 <script src="src/modules/inventory/inventory-api.js"></script>
 <script src="src/modules/inventory/inventory.js?v=20261222-pedido"></script>
@@ -18881,7 +18907,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/requests/requests-calc.js?v=20261219-estacion"></script>
 <script src="src/modules/vacations/vacations-calc.js?v=20261220-saldos"></script>
 <script src="src/modules/vacations/vacations.js?v=20261220-informe"></script>
-<script src="src/modules/requests/requests.js?v=20261220-saldos"></script>
+<script src="src/modules/requests/requests.js?v=20261224-control"></script>
 <script src="src/modules/maintenance/maintenance-calc.js?v=20261219-estacion"></script>
 <script src="src/modules/maintenance/maintenance.js?v=20261219-estacion"></script>
 <script src="src/modules/tanks/tanks-calc.js?v=20261220-saldos"></script>
@@ -18893,15 +18919,26 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/shortages/shortages-analysis-calc.js?v=20261221-cierre"></script>
 <script src="src/modules/shortages/shortages-analysis.js?v=20261221-cierre"></script>
 <script src="src/modules/employee-profile/employee-profile-calc.js?v=20261221-cierre"></script>
-<script src="src/modules/employee-profile/employee-profile.js?v=20261221-cierre"></script>
+<script src="src/modules/employee-profile/employee-profile.js?v=20261224-control"></script>
 <script src="src/modules/payments/payments-calc.js?v=20261221-cierre"></script>
 <script src="src/modules/payments/payments.js?v=20261221-cierre"></script>
 <script src="src/modules/month-result/month-result-calc.js?v=20261222-resultado"></script>
 <script src="src/modules/month-result/month-result.js?v=20261222-resultado"></script>
+<script src="src/modules/weekly-summary/weekly-summary-calc.js?v=20261224-control"></script>
+<script src="src/modules/weekly-summary/weekly-summary.js?v=20261224-control"></script>
+<script src="src/modules/expiries/expiries-calc.js?v=20261224-control"></script>
+<script src="src/modules/expiries/expiries.js?v=20261224-control"></script>
+<script src="src/live.js?v=20261224-control"></script>
 <script src="src/modules/worker-portal/worker-portal-calc.js?v=20261223-temas"></script>
-<script src="src/modules/worker-portal/worker-portal.js?v=20261223-temas"></script>
+<script src="src/modules/worker-portal/worker-portal.js?v=20261224-control"></script>
 <script src="src/vendor/qrcode-generator.js?v=1.4.4"></script>
 <script src="src/modules/worker-portal/worker-access.js?v=20261223-temas"></script>
+<script src="src/modules/history/history-calc.js?v=20261224-control"></script>
+<script src="src/modules/history/history.js?v=20261224-control"></script>
+<script src="src/modules/legal/legal-calc.js?v=20261224-control"></script>
+<script src="src/modules/legal/legal.js?v=20261224-control"></script>
+<script src="src/push-client.js?v=20261224-control"></script>
+<script src="src/modules/notifications/notifications.js?v=20261224-control"></script>
 <script src="src/modules/cash-control/cash-calc.js?v=20261211c-efectivo"></script>
 <script src="src/modules/cash-control/cash-import.js?v=20261216a-ident"></script>
 <script src="src/modules/cash-control/cash-charts.js?v=20261218a-paginas"></script>
@@ -18926,8 +18963,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
 <script src="src/modules/invoices/invoice-pdf.js?v=20261218-cantidad"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
-<script src="src/v20-interface.js?v=20261222-portal"></script>
-<script src="src/ui-papel.js?v=20261222-portal"></script>
+<script src="src/v20-interface.js?v=20261224-control"></script>
+<script src="src/ui-papel.js?v=20261224-control"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>

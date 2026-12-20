@@ -1,0 +1,101 @@
+// Pruebas de la Edge Function notify (sin red ni Supabase):
+//   node --experimental-strip-types supabase/functions/notify/notify.test.mjs
+// El cifrado se comprueba descifrando con una implementación independiente
+// (crypto de Node: createECDH, hkdfSync, aes-128-gcm), como lo haría el navegador.
+import assert from 'node:assert';
+import crypto from 'node:crypto';
+import * as N from './index.ts';
+
+let n = 0;
+const ok = async (name, fn) => { await fn(); n++; console.log('PASS', name); };
+const b64u = (buf) => Buffer.from(buf).toString('base64url');
+
+// "Navegador": par de claves de la suscripción y secreto auth.
+const ua = crypto.createECDH('prime256v1'); ua.generateKeys();
+const authSecret = crypto.randomBytes(16);
+const sub = { p256dh: b64u(ua.getPublicKey()), auth: b64u(authSecret) };
+
+function decrypt(body) {
+  const buf = Buffer.from(body);
+  const salt = buf.subarray(0, 16), rs = buf.readUInt32BE(16), idlen = buf[20];
+  const asPublic = buf.subarray(21, 21 + idlen), cipher = buf.subarray(21 + idlen);
+  assert.strictEqual(rs, 4096);
+  assert.strictEqual(idlen, 65);
+  const ecdh = ua.computeSecret(asPublic);
+  const info = Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPublic]);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', ecdh, authSecret, info, 32));
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+  d.setAuthTag(cipher.subarray(cipher.length - 16));
+  const plain = Buffer.concat([d.update(cipher.subarray(0, cipher.length - 16)), d.final()]);
+  assert.strictEqual(plain[plain.length - 1], 2, 'delimitador de último registro');
+  return plain.subarray(0, plain.length - 1).toString('utf8');
+}
+
+await ok('cifrado aes128gcm: el navegador lo descifra', async () => {
+  const msg = JSON.stringify({ title: 'Cambió tu turno', body: 'lun 22-12: turno C 15:00–23:00. Ñandú' });
+  const body = await N.encryptPayload(msg, sub.p256dh, sub.auth);
+  assert.strictEqual(decrypt(body), msg);
+  const other = await N.encryptPayload(msg, sub.p256dh, sub.auth);
+  assert.notDeepStrictEqual(Buffer.from(other).subarray(0, 16), Buffer.from(body).subarray(0, 16), 'sal distinta en cada envío');
+});
+
+await ok('firma VAPID: JWT ES256 válido con la clave pública', async () => {
+  const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const jwk = privateKey.export({ format: 'jwk' });
+  const pub = b64u(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')]));
+  const now = Date.UTC(2026, 11, 20, 12);
+  const h = await N.vapidAuthorization('https://fcm.googleapis.com/fcm/send/abc', 'mailto:demo@example.com', pub, jwk.d, now);
+  const m = h.match(/^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/);
+  assert.ok(m, h);
+  assert.strictEqual(m[4], pub);
+  const claims = JSON.parse(Buffer.from(m[2], 'base64url'));
+  assert.deepStrictEqual(claims, { aud: 'https://fcm.googleapis.com', exp: now / 1000 + 12 * 3600, sub: 'mailto:demo@example.com' });
+  const verify = crypto.createVerify('SHA256');
+  verify.update(`${m[1]}.${m[2]}`);
+  const key = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y }, format: 'jwk' });
+  assert.ok(verify.verify({ key, dsaEncoding: 'ieee-p1363' }, Buffer.from(m[3], 'base64url')));
+});
+
+await ok('horario silencioso 22:00–07:00 cruza la medianoche', async () => {
+  const p = N.pushPrefs({});
+  assert.strictEqual(N.isQuiet(p, 23 * 60), true);
+  assert.strictEqual(N.isQuiet(p, 6 * 60 + 59), true);
+  assert.strictEqual(N.isQuiet(p, 7 * 60), false);
+  assert.strictEqual(N.isQuiet(N.pushPrefs({ push: { quietFrom: '13:00', quietTo: '15:00' } }), 14 * 60), true);
+  assert.strictEqual(N.pushPrefs({ push: { events: { shifts: false } } }).events.shifts, false);
+  assert.strictEqual(N.pushPrefs({}).events.requests, true);
+});
+
+await ok('textos: fecha corta y turno con horario de la empresa', async () => {
+  assert.strictEqual(N.dayLabel('2026-12-22'), 'mar 22-12');
+  assert.strictEqual(N.codeText({ C: '14:00–22:00' }, 'C'), 'turno C 14:00–22:00');
+  assert.strictEqual(N.codeText({}, 'D'), 'libre');
+  assert.strictEqual(N.santiagoNow(new Date('2026-12-20T03:30:00Z')).date, '2026-12-20');   // 00:30 en Santiago (verano, UTC-3)
+  assert.strictEqual(N.santiagoNow(new Date('2026-12-20T02:30:00Z')).date, '2026-12-19');
+});
+
+await ok('recordatorio: la noche A de mañana empieza hoy a las 23:00', async () => {
+  const state = { settings: {}, plans: [
+    { employeeId: 'e1', date: '2026-12-21', code: 'A' },
+    { employeeId: 'e1', date: '2026-12-22', code: 'B' },
+  ], absences: [] };
+  const r = N.nextShift(state, 'e1', { date: '2026-12-20', minutes: 18 * 60 });
+  assert.strictEqual(r.text, 'Hoy a las 23:00: turno A (23:00–07:00).');
+  // con licencia ese día no hay recordatorio
+  const r2 = N.nextShift({ ...state, absences: [{ employeeId: 'e1', start: '2026-12-21', end: '2026-12-21' }] }, 'e1', { date: '2026-12-20', minutes: 18 * 60 });
+  assert.strictEqual(r2, null, 'el B del 22 empieza en 37 h: fuera de la ventana');
+});
+
+await ok('vencimientos: avisa a 30, 7, 1 y 0 días', async () => {
+  const state = { employees: [
+    { id: 'e1', name: 'Ana Demo', documents: [
+      { name: 'Contrato plazo fijo', expires: '2026-12-27' }, { name: 'Curso', expires: '2026-12-28' },
+      { name: 'Licencia', expires: '2026-12-20' }, { name: 'Listo', expires: '2026-12-21', done: true }] },
+    { id: 'e2', name: 'Inactiva', active: false, documents: [{ name: 'X', expires: '2026-12-20' }] }] };
+  const r = N.expiringDocs(state, '2026-12-20');
+  assert.deepStrictEqual(r.map((x) => [x.doc, x.days]), [['Licencia', 0], ['Contrato plazo fijo', 7]]);
+});
+
+console.log(`notify: ${n} pruebas OK`);

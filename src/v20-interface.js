@@ -21,11 +21,11 @@
   // se guarda aquí porque render() se ejecuta cada 1,5 s y no debe perderlo.
   const MENU_GROUPS=[
     ['Hoy',[['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['handoff','Entrega de turno'],['incidents','Incidencias'],['checklists','Checklist operativo'],['maintenance','Mantenciones'],['daily-summary','Cierre del día']]],
-    ['Turnos y asistencia',[['planning','Planificación'],['weekly','Vista semanal'],['rolPlanning','Planificación rol'],['absences','Ausencias y cobertura'],['requests','Solicitudes'],['actual','Registro real'],['execution','Ejecución diaria'],['additional','Jornadas adicionales']]],
-    ['Personas',[['employees','Trabajadores'],['team','Equipo de estación'],['workerAccess','Portal de trabajadoras'],['evaluations','Evaluaciones'],['documents','Documentos']]],
-    ['Dinero y reportes',[['finance','Finanzas'],['monthResult','Resultado del mes'],['payments','Calendario de pagos'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['tanks','Estanques'],['reports','Reportes'],['monthClose','Cierre de mes']]],
+    ['Turnos y asistencia',[['planning','Planificación'],['weekly','Vista semanal'],['rolPlanning','Planificación rol'],['legal','Control legal'],['absences','Ausencias y cobertura'],['requests','Solicitudes'],['actual','Registro real'],['execution','Ejecución diaria'],['additional','Jornadas adicionales']]],
+    ['Personas',[['employees','Trabajadores'],['team','Equipo de estación'],['workerAccess','Portal de trabajadoras'],['evaluations','Evaluaciones'],['documents','Documentos'],['expiries','Vencimientos']]],
+    ['Dinero y reportes',[['finance','Finanzas'],['monthResult','Resultado del mes'],['weekSummary','Resumen de la semana'],['payments','Calendario de pagos'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['tanks','Estanques'],['reports','Reportes'],['monthClose','Cierre de mes']]],
     ['Tienda y compras',[['inventory','Inventarios'],['coffee','Máquinas de café'],['invoices','Facturas y compras'],['invcost','Costo de facturas'],['suppliers','Proveedores']]],
-    ['Sistema',[['audit','Historial'],['settings','Configuración']]]
+    ['Sistema',[['audit','Historial'],['history','Historial y restaurar'],['pushAlerts','Avisos al celular'],['settings','Configuración']]]
   ];
   const menuState={open:new Set(['Hoy']),query:''};
   let menuArgs=null;

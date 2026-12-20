@@ -1,6 +1,7 @@
 # Pruebas automáticas en cada push y pull request.
 # - cliente: sintaxis de src/, pruebas *.test.js y referencias de index.html.
 # - base: todas las migraciones sobre PostgreSQL 16 vacío y supabase/tests/*_local.sql.
+# - navegador: la app en Chromium con un Supabase falso (herramientas/pruebas-navegador).
 # No despliega nada ni toca Supabase de producción.
 name: Pruebas
 
@@ -46,3 +47,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash herramientas/verificar-supabase.sh
+
+  navegador:
+    name: Navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar Playwright y Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - run: node herramientas/pruebas-navegador/correr.js

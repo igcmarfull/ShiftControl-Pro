@@ -94,9 +94,14 @@ function dateRange(r){
   if(r.from.slice(0,7)===String(r.to).slice(0,7))return `${r.from.slice(8)} al ${dmy(r.to)}`;
   return `${dm(r.from)} al ${dmy(r.to)}`;
 }
+// Respuesta de la compañera en un cambio pedido desde el portal (migración 20261226120000).
+function peerText(r){
+  const first=String(nameOf(r.swapWithId)||'').split(/\s+/)[0]||'la compañera';
+  return r.peerStatus==='esperando'?`esperando que ${esc(first)} acepte`:r.peerStatus==='aceptado'?`${esc(first)} aceptó`:r.peerStatus==='rechazado'?`${esc(first)} no aceptó`:'';
+}
 function summary(r){
   if(r.type==='Cambio de turno'){
-    if(r.swapWithId)return `Cambio de turno · ${dm(r.from)} con ${nameOf(r.swapWithId)}`;
+    if(r.swapWithId)return `Cambio de turno · ${dm(r.from)} con ${nameOf(r.swapWithId)}${peerText(r)?` · ${peerText(r)}`:''}`;
     return `Cambio de turno · ${dm(r.from)} a turno ${esc(r.targetCode||'—')}`;
   }
   return `${r.type} · ${r.from===r.to?dm(r.from):`${dm(r.from)} al ${dm(r.to)}`}`;
@@ -217,6 +222,7 @@ function detailHtml(r){
     const plans=state()?.plans||[];
     const own=C.planCode(plans,r.employeeId,r.from);
     facts=[['Tipo','Cambio de turno'],['Fecha',dmy(r.from)],['Su turno',shiftLabel(own)],r.swapWithId?['Cambia con',`${nameOf(r.swapWithId)} (${C.planCode(plans,r.swapWithId,r.from)||'—'})`]:['Pasa a',shiftLabel(r.targetCode)]];
+    if(r.swapWithId&&r.peerStatus)facts.push(['La compañera',r.peerStatus==='aceptado'?'Aceptó el cambio':r.peerStatus==='rechazado'?'No aceptó':'Todavía no responde']);
   }else{
     const days=C.workingDays(r.from,r.to,holidays());
     const shifts=rows.filter(row=>['A','B','C'].includes(row.own)).length;
@@ -336,7 +342,7 @@ function send(){
   S.form=blankForm();S.error='';S.modal=false;S.tab='pendiente';S.selected=request.id;
   render();
   notify(isAdmin()?'Solicitud guardada':'Solicitud enviada al administrador');
-  if(role()==='CHIEF')checkSaved(request.id);
+  if(role()==='CHIEF'){checkSaved(request.id);window.ShiftControlPush?.sendAfterSave?.('request_new',{requestId:request.id})}
 }
 
 // Sin la migración 20261219120000 el servidor no guarda lo que envía una
@@ -356,6 +362,7 @@ function approve(id){
   const dates=r.type==='Cambio de turno'?[r.from]:C.datesBetween(r.from,r.to);
   if(typeof window.isClosed==='function'&&dates.some(d=>window.isClosed(d.slice(0,7))))return alert('El mes de esta solicitud está cerrado. Reábrelo en Planificación para aprobarla.');
   if(r.type==='Cambio de turno'&&r.from<today())return alert('La fecha del cambio ya pasó. Rechaza la solicitud o corrige la planificación a mano.');
+  if(r.type==='Cambio de turno'&&r.peerStatus==='esperando'&&!confirm(`${nameOf(r.swapWithId)} todavía no responde si acepta el cambio.\n\n¿Aprobarlo igual?`))return;
   const name=nameOf(r.employeeId);
   if(typeof window.snapshot==='function')window.snapshot();
   const changes={status:'aprobada',decidedBy:who(),decidedAt:new Date().toISOString()};
@@ -374,6 +381,7 @@ function approve(id){
   window.renderAll?.();
   render();
   notify(r.type==='Cambio de turno'?'Solicitud aprobada · planificación actualizada':'Solicitud aprobada · ausencia registrada');
+  window.ShiftControlPush?.sendAfterSave?.('request_answered',{requestId:id});
 }
 
 function applyShiftChange(r){
@@ -410,6 +418,7 @@ function reject(id){
   window.save?.();
   render();
   notify('Solicitud rechazada');
+  window.ShiftControlPush?.sendAfterSave?.('request_answered',{requestId:id});
 }
 
 function cancelRequest(id){
