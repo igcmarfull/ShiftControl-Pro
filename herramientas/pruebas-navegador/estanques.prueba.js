@@ -49,6 +49,20 @@ module.exports=async function({abrir,prueba}){
     await p.context().close();
   });
 
+  await prueba('estanques: sin estanques configurados abre en Informe diario con el botón para subir',async()=>{
+    const s=require('./semilla.js')();s.settings.fuelTanks=[];s.tankReadings=[];
+    const p=await abrir({antes:stub(),estado:s});
+    await ir(p);
+    let txt=await texto(p);
+    assert.ok(/Todavía no hay informes del controlador/.test(txt),txt.slice(0,600));
+    assert.ok(await p.locator('#tanksRoot [data-fr-upload="informe"]').count()>0,'falta el botón Subir informe del día');
+    await vista(p,'varillaje');
+    await p.click('#tanksRoot [data-tk-view="informe"].sx-link');await p.waitForTimeout(250);
+    assert.ok(/Todavía no hay informes del controlador/.test(await texto(p)));
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
   await prueba('estanques: con informes abre en Informe diario y las 5 vistas muestran los números',async()=>{
     const p=await abrir({antes:stub(),estado:conInformes()});
     await ir(p);

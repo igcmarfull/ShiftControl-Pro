@@ -175,7 +175,7 @@ function render(){
   const tanks=TankModule.tanks();
   const record=canRecord();
   const F=Fuel();
-  if(!S.view)S.view=F&&F.has()?'informe':'varillaje';
+  if(!S.view)S.view=F&&(F.has()||!tanks.length)?'informe':'varillaje';
   if(!F)S.view='varillaje';
   if(S.view!=='varillaje'){
     el.innerHTML=`<div class="sx-head"><div><h1>Estanques</h1><p>Informe diario del controlador: cuadratura de cada estanque, agua, cuándo pedir, surtidores y descargas contra la guía.</p></div><div class="sx-acts">${F.uploadButtons()}</div></div>${tabsHtml()}${F.html(S.view)}`;
@@ -186,7 +186,7 @@ function render(){
     isAdmin()?`<button type="button" class="btn" data-tk-config title="Configurar estanques">${svg(ICON.gear)}${tanks.length?'<span class="sx-hide-m">Configurar</span>':'Configurar estanques'}</button>`:''].join('');
   const head=`<div class="sx-head"><div><h1>Estanques</h1><p>Nivel de cada estanque, cuadratura del varillaje contra lo vendido y recepciones de combustible.</p></div><div class="sx-acts">${acts}</div></div>${tabsHtml()}`;
   if(!tanks.length){
-    el.innerHTML=`${head}<div class="sx-card"><div class="sx-empty"><span class="sx-ico info">${svg(ICON.tank)}</span><b>Todavía no hay estanques configurados</b>${isAdmin()?'Agrega cada estanque con su capacidad y, si la tienes, la tabla de aforo (centímetros → litros) del fabricante.':'Pídele al administrador que configure los estanques para empezar a registrar varillajes.'}${isAdmin()?`<button type="button" class="btn primary" data-tk-config style="margin-top:14px">${svg(ICON.gear)}Configurar estanques</button>`:''}</div></div>`;
+    el.innerHTML=`${head}<div class="sx-card"><div class="sx-empty"><span class="sx-ico info">${svg(ICON.tank)}</span><b>Todavía no hay estanques configurados</b>${isAdmin()?'Agrega cada estanque con su capacidad y, si la tienes, la tabla de aforo (centímetros → litros) del fabricante.':'Pídele al administrador que configure los estanques para empezar a registrar varillajes.'}${isAdmin()?`<button type="button" class="btn primary" data-tk-config style="margin-top:14px">${svg(ICON.gear)}Configurar estanques</button>`:''}${Fuel()?`<span style="margin-top:12px">¿Tienes el informe diario del controlador? No hace falta configurar nada: <button type="button" class="sx-link" data-tk-view="informe">súbelo en Informe diario</button>.</span>`:''}</div></div>`;
     renderLayer();return;
   }
   const infos=tanks.map(tankInfo);
