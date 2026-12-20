@@ -45,6 +45,8 @@
     else if(table==='rpc:worker_portal_data'){if(window.__WP_FAIL)error={message:'Failed to fetch'};else data=portalData()}
     else if(table==='rpc:worker_portal_request'){const r={...state.args.p_request,id:'n'+Date.now(),employeeId:EMP,status:'pendiente',requestedAt:new Date().toISOString(),source:'portal'};window.__wpRequests.push(r);window.__lastReq=r;data=r}
     else if(table==='rpc:worker_portal_swap_answer'){window.__swapAns=state.args;(window.__WP_OFFERS||[]).forEach(o=>{if(o.id===state.args.p_id)o.peerStatus=state.args.p_accept?'aceptado':'rechazado'});window.__WP_OFFERS=(window.__WP_OFFERS||[]).filter(o=>o.peerStatus!=='rechazado');data={ok:true}}
+    else if(table==='rpc:worker_portal_open_shifts'){if(window.__WP_OLD)error={code:'PGRST202',message:'Could not find the function public.worker_portal_open_shifts'};else data={shifts:(window.__WP_OPEN||[]).map(o=>({...o}))}}
+    else if(table==='rpc:worker_portal_take_shift'){window.__takeArgs=state.args;const o=(window.__WP_OPEN||[]).find(x=>x.id===state.args.p_id);if(!o)error={message:'Ese turno no está disponible para ti.'};else if(state.args.p_take&&o.reason)error={code:'22023',message:o.reason};else{o.mine=!!state.args.p_take;o.takers=Math.max(0,(o.takers||0)+(state.args.p_take?1:-1));data={...o}}}
     else if(table==='rpc:worker_portal_my_month'){if(window.__WP_OLD)error={code:'PGRST202',message:'Could not find the function public.worker_portal_my_month'};else data=myMonth()}
     else if(table==='rpc:worker_portal_cancel_request'){if(window.__WP_OLD)error={code:'PGRST202',message:'Could not find the function public.worker_portal_cancel_request'};else{window.__wpRequests=window.__wpRequests.filter(r=>r.id!==state.args.p_id);data=true}}
     else data=one?null:[];

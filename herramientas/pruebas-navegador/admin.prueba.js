@@ -134,6 +134,57 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('turnos disponibles: publicar, ver quién puede y asignar',async()=>{
+    const p=await abrir();
+    await ir(p,'requests');
+    await p.click('[data-rq-view=turnos]');await p.waitForTimeout(250);
+    assert.ok(/Turnos disponibles/.test(await p.locator('#requestsRoot h1').innerText()));
+    await p.fill('[data-os-f=date]','2026-12-23');
+    await p.selectOption('[data-os-f=code]','B');await p.waitForTimeout(150);
+    assert.ok(/Pueden tomarlo|Nadie de Isla/.test(await p.locator('#osHint').innerText()));
+    await p.fill('[data-os-f=note]','Cubre licencia');
+    await p.click('[data-os-publish]');await p.waitForTimeout(300);
+    let os=(await estado(p)).openShifts;
+    assert.strictEqual(os.length,1);
+    assert.deepStrictEqual({date:os[0].date,code:os[0].code,area:os[0].area,status:os[0].status,note:os[0].note},{date:'2026-12-23',code:'B',area:'ISLA',status:'abierto',note:'Cubre licencia'});
+    // Repetido: no.
+    await p.fill('[data-os-f=date]','2026-12-23');await p.selectOption('[data-os-f=code]','B');
+    await p.click('[data-os-publish]');await p.waitForTimeout(200);
+    assert.ok(/ya está publicado/.test(await p.locator('#osErr').innerText()));
+    // Una trabajadora se ofrece (lo haría worker_portal_take_shift).
+    const emp=await p.evaluate(()=>{const s=window.ShiftControlState.get();const o=s.openShifts[0];const c=window.OpenShiftsCalc.candidates(s,o);const pick=(c.find(x=>!x.reason)||c[0]).employee;o.takers=[{id:pick.id,employeeId:pick.id,name:pick.name,at:new Date().toISOString()}];window.RequestsUI.render();return pick.id});
+    assert.ok(/1 interesada/.test(await p.locator('.os-item').first().innerText()));
+    await p.click(`[data-os-assign][data-emp="${emp}"]`);await p.waitForTimeout(300);
+    const st=await estado(p);
+    os=st.openShifts;
+    assert.strictEqual(os[0].status,'asignado');
+    assert.strictEqual(os[0].assignedTo,emp);
+    assert.strictEqual(st.plans.find(x=>x.employeeId===emp&&x.date==='2026-12-23').code,'B');
+    assert.ok(/Lo toma/.test(await p.locator('#requestsRoot').innerText()));
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('turnos disponibles: publicar desde los reemplazos de una licencia',async()=>{
+    const p=await abrir();
+    const r=await p.evaluate(()=>{
+      const s=window.ShiftControlState.get();
+      s.absences.push({id:'abT',employeeId:'e3',type:'Licencia médica',start:'2026-12-24',end:'2026-12-24'});
+      s.executions.push({id:'xT',employeeId:'e3',date:'2026-12-24',status:'Ausente',absenceId:'abT',source:'absence-period',plannedShift:'C'});
+      window.openAbsenceReplacementCenter('abT');
+      const btn=[...document.querySelectorAll('#absenceReplacementContent button')].find(b=>/Publicar en el portal/.test(b.textContent));
+      if(!btn)return 'sin botón';
+      btn.click();
+      const o=s.openShifts.find(x=>x.executionId==='xT');
+      const on=/Publicado en el portal/.test(document.getElementById('absenceReplacementContent').textContent);
+      window.closeModal('absenceReplacementModal');
+      return o?{code:o.code,date:o.date,repl:o.replacedEmployeeId,abs:o.absenceId,on}:'no publicó';
+    });
+    assert.deepStrictEqual(r,{code:'C',date:'2026-12-24',repl:'e3',abs:'abT',on:true});
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
   await prueba('jefa de isla: sus vistas abren sin errores',async()=>{
     const q=await abrir({antes:"window.__ROLE='CHIEF';window.__AREA='ISLA'"});
     const vistas=await q.evaluate(()=>[...new Set([...document.querySelectorAll('.nav-btn[data-view]')].map(b=>b.dataset.view))].filter(v=>window.ShiftControlPermissions.canOpenView(v)));

@@ -4901,11 +4901,12 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/coffee/coffee.css">
 <link rel="stylesheet" href="src/modules/fuel/fuel.css">
 <link rel="stylesheet" href="src/ui-estacion.css?v=20261223-temas">
+<link rel="stylesheet" href="src/modules/open-shifts/open-shifts.css?v=20261229-turnos">
 <link rel="stylesheet" href="src/modules/cash-control/cash-control.css?v=20261218b-ident">
 <link rel="stylesheet" href="src/modules/invoice-cost/invoice-cost.css">
 <link rel="stylesheet" href="src/modules/documents/documents.css">
 <link rel="stylesheet" href="src/modules/sales-analysis/sales-analysis.css">
-<link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261210-pacto">
+<link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261220-sim">
 <link rel="stylesheet" href="src/modules/sales/sales.css">
 <link rel="stylesheet" href="src/ui-papel.css">
 <link rel="stylesheet" href="src/report-export.css?v=20261218-pulido">
@@ -5884,7 +5885,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-tablet.css?v=20261016-tablet">
 <link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-pulido">
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
-<link rel="stylesheet" href="src/modules/worker-portal/worker-portal.css?v=20261228-mimes">
+<link rel="stylesheet" href="src/modules/worker-portal/worker-portal.css?v=20261229-turnos">
 <link rel="stylesheet" href="src/ui-control.css?v=20261224-control">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261219-auditoria">
@@ -13377,6 +13378,18 @@ function coveragePill(absence){
   return `<span class="coverage-pill ${className}">${label}</span>`;
 }
 
+// Turnos disponibles: publicar en el portal un turno de la licencia que nadie cubre (src/modules/open-shifts).
+function portalPublishHtml(absence,row){
+  const ui=window.OpenShiftsUI;
+  if(!ui||!row.execution||row.date<isoToday||window.ShiftControlPermissions?.getRole?.()!=='ADMIN')return '';
+  const published=ui.publishedFor(row.execution.id);
+  if(published){
+    const n=(published.takers||[]).length;
+    return `<div class="replacement-portal is-on"><span>Publicado en el portal · ${n?`${n} interesada${n===1?'':'s'}`:'nadie se ha ofrecido todavía'}</span><button type="button" class="btn small" onclick="closeModal('absenceReplacementModal');OpenShiftsUI.show('${escapeHtml(published.id)}')">Ver</button></div>`;
+  }
+  return `<div class="replacement-portal"><span>¿Nadie a mano? Publícalo y que se ofrezcan desde su portal.</span><button type="button" class="btn small" onclick="OpenShiftsUI.publishFromAbsence('${escapeHtml(absence.id)}','${escapeHtml(row.execution.id)}','${row.date}')">Publicar en el portal</button></div>`;
+}
+
 function ensureReplacementCenterModal(){
   let modal=document.getElementById('absenceReplacementModal');
   if(modal)return modal;
@@ -13518,6 +13531,8 @@ function renderAbsenceReplacementCenter(absenceId){
               Mostrar no disponibles
             </label>
           </div>
+
+          ${portalPublishHtml(absence,row)}
 
           ${
             candidates.length
@@ -18907,7 +18922,9 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/requests/requests-calc.js?v=20261219-estacion"></script>
 <script src="src/modules/vacations/vacations-calc.js?v=20261220-saldos"></script>
 <script src="src/modules/vacations/vacations.js?v=20261220-informe"></script>
-<script src="src/modules/requests/requests.js?v=20261224-control"></script>
+<script src="src/modules/open-shifts/open-shifts-calc.js?v=20261229-turnos"></script>
+<script src="src/modules/open-shifts/open-shifts.js?v=20261229-turnos"></script>
+<script src="src/modules/requests/requests.js?v=20261229-turnos"></script>
 <script src="src/modules/maintenance/maintenance-calc.js?v=20261219-estacion"></script>
 <script src="src/modules/maintenance/maintenance.js?v=20261219-estacion"></script>
 <script src="src/modules/tanks/tanks-calc.js?v=20261220-saldos"></script>
@@ -18930,7 +18947,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/expiries/expiries.js?v=20261224-control"></script>
 <script src="src/live.js?v=20261224-control"></script>
 <script src="src/modules/worker-portal/worker-portal-calc.js?v=20261228-mimes"></script>
-<script src="src/modules/worker-portal/worker-portal.js?v=20261228-mimes"></script>
+<script src="src/modules/worker-portal/worker-portal.js?v=20261229-turnos"></script>
 <script src="src/vendor/qrcode-generator.js?v=1.4.4"></script>
 <script src="src/modules/worker-portal/worker-access.js?v=20261223-temas"></script>
 <script src="src/modules/history/history-calc.js?v=20261224-control"></script>
@@ -18955,8 +18972,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/documents/documents.js?v=20261219-auditoria"></script>
 <script src="src/modules/sales-analysis/sales-analysis-calc.js"></script>
 <script src="src/modules/sales-analysis/sales-analysis.js"></script>
-<script src="src/modules/rol-planning/rol-planning-calc.js?v=20261220-sabados"></script>
-<script src="src/modules/rol-planning/rol-planning.js?v=20261220-sabados"></script>
+<script src="src/modules/rol-planning/rol-planning-calc.js?v=20261220-sim"></script>
+<script src="src/modules/rol-planning/rol-planning.js?v=20261220-sim"></script>
 <script src="src/modules/sales/sales.js?v=20261218-pulido2"></script>
 <script src="src/modules/suppliers/suppliers.js"></script>
 <script src="src/modules/suppliers/suppliers-ui.js?v=20261218-pulido2"></script>

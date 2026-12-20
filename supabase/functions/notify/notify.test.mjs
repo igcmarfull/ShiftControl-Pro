@@ -98,4 +98,23 @@ await ok('vencimientos: avisa a 30, 7, 1 y 0 días', async () => {
   assert.deepStrictEqual(r.map((x) => [x.doc, x.days]), [['Licencia', 0], ['Contrato plazo fijo', 7]]);
 });
 
+await ok('turnos disponibles: a quién se avisa', async () => {
+  const state = { settings: {}, employees: [
+    { id: 'e1', name: 'Ana Demo', area: 'Isla' }, { id: 'e2', name: 'Bea Demo', area: 'Isla' },
+    { id: 'e3', name: 'Cata Demo', area: 'Tienda' }, { id: 'e4', name: 'Dani Demo', area: 'Isla', active: false }],
+    openShifts: [
+      { id: 'os1', date: '2026-12-23', code: 'B', area: 'ISLA', status: 'abierto', replacedEmployeeId: 'e2', takers: [{ employeeId: 'e1', name: 'Ana Demo', at: '2026-12-20T10:00:00Z' }] },
+      { id: 'os2', date: '2026-12-24', code: 'C', area: 'ISLA', status: 'asignado', assignedTo: 'e1', takers: [{ employeeId: 'e1' }, { employeeId: 'e2' }] }] };
+  const pub = N.openShiftNotices(state, 'os1', 'open_shift_published');
+  assert.deepStrictEqual(pub.notices[0].employeeIds, ['e1'], 'misma área, activa, no la que falta');
+  assert.match(pub.notices[0].body, /^mié 23-12: turno B 07:00–15:00\./);
+  const taken = N.openShiftNotices(state, 'os1', 'open_shift_taken', 'e1');
+  assert.strictEqual(taken.notices[0].staff, true);
+  assert.match(taken.notices[0].body, /Ana Demo quiere el turno B/);
+  assert.strictEqual(N.openShiftNotices(state, 'os1', 'open_shift_taken', 'e3'), null, 'no se ofreció');
+  const asg = N.openShiftNotices(state, 'os2', 'open_shift_assigned');
+  assert.deepStrictEqual(asg.notices.map((x) => x.employeeIds), [['e1'], ['e2']]);
+  assert.strictEqual(N.openShiftNotices(state, 'os2', 'open_shift_published'), null, 'ya asignado');
+});
+
 console.log(`notify: ${n} pruebas OK`);

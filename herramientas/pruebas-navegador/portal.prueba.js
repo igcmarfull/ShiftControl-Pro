@@ -96,6 +96,36 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('portal: turnos disponibles (ofrecerse, retirarse, motivo)',async()=>{
+    const q=await portal({antes:`(()=>{const pad=n=>String(n).padStart(2,'0');const d=new Date();d.setDate(d.getDate()+4);const iso=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());window.__WP_OPEN=[{id:'os1',date:iso,code:'C',note:'Cubre vacaciones',status:'abierto',takers:1,mine:false,assignedToMe:false},{id:'os2',date:iso,code:'A',status:'abierto',takers:0,mine:false,assignedToMe:false,reason:'Pasarías tus 42 horas semanales.'}]})()`});
+    await q.waitForTimeout(400);
+    const card=q.locator('.wp-open');
+    assert.strictEqual(await card.count(),1);
+    const txt=await card.innerText();
+    assert.ok(/1 puedes tomar/.test(txt)&&/Pasarías tus 42 horas/.test(txt)&&/1 compañera ya se ofreció/.test(txt),txt);
+    assert.strictEqual(await q.locator('[data-wp-take]').count(),1,'solo el que le cabe');
+    await q.click('[data-wp-take=os1]');
+    assert.ok(/¿Tomas este turno\?/.test(await q.locator('.wp-sheet').innerText()));
+    await q.click('[data-wp-take-ok=os1]');await q.waitForTimeout(600);
+    assert.deepStrictEqual(await q.evaluate(()=>window.__takeArgs),{p_key:'main',p_id:'os1',p_take:true});
+    assert.ok(await q.evaluate(()=>window.__calls.includes('fn:notify:open_shift_taken')));
+    assert.strictEqual(await q.locator('.wp-sheet').count(),0);
+    assert.ok(/Te ofreciste/.test(await q.locator('.wp-open').innerText()));
+    await q.click('[data-wp-drop=os1]');await q.waitForTimeout(600);
+    assert.strictEqual(await q.evaluate(()=>window.__takeArgs.p_take),false);
+    assert.strictEqual(await q.locator('[data-wp-take=os1]').count(),1);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('portal: turnos disponibles sin la migración no aparecen',async()=>{
+    const q=await portal({antes:'window.__WP_OLD=true;window.__WP_OPEN=[{id:"x",date:"2099-01-01",code:"B",status:"abierto"}]'});
+    await q.waitForTimeout(400);
+    assert.strictEqual(await q.locator('.wp-open').count(),0);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('portal: Mi mes muestra solo lo suyo (aprobadas, sin rechazados ni notas)',async()=>{
     const q=await portal();
     await q.click('[data-wp-tab=mine]');await q.waitForTimeout(500);

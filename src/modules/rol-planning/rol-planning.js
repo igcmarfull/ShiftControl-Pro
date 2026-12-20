@@ -20,7 +20,7 @@ const diasMes=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
 const hoy=new Date();
 
 const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,cantidad:null,puestos:null,horas:{},pacto:false,sabados:0,
-  busy:false,progreso:0,resultado:null,entrada:null,mes:1,error:'',guardado:null,rec:null};
+  busy:false,progreso:0,resultado:null,entrada:null,mes:1,error:'',guardado:null,rec:null,vista:'rol',sim:null};
 
 function loadPrefs(){
   try{
@@ -34,7 +34,10 @@ function loadPrefs(){
   }catch(_){}
   if(!S.minimos)S.minimos=JSON.parse(JSON.stringify(Calc().DEFAULTS.minimos));
 }
-function savePrefs(){try{localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto,sabados:S.sabados}))}catch(_){}}
+function savePrefs(){try{
+  const prev=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}');
+  localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto,sabados:S.sabados,...(prev.sim?{sim:prev.sim}:{})}));
+}catch(_){}}
 
 /* ------------------------------------------------------------ datos de la app */
 const appState=()=>window.ShiftControlState?.get?.()||window.state||{};
@@ -242,7 +245,7 @@ function vistaTurnosPT(o){
   return `<table class="rolp-pt"><tr><th>Part-time</th><th>Turnos que haría (fines de semana del año)</th></tr>${o.turnos.map((t,i)=>`<tr><td>Part-time ${i+1}</td><td>${t.combos.map(c=>`${combo(c)} <em>${c.veces}</em>`).join(' · ')}${t.fines?` <small>de ${t.fines} fines de semana</small>`:''}</td></tr>`).join('')}</table>`;
 }
 // por qué cada persona tiene ese máximo de domingos trabajables
-const libresTxt=c=>c.sabados?`2 libres al mes + ${7-c.sabados} adicionales; los otros ${c.sabados} se dan en sábado`:'2 libres al mes + 7 adicionales';
+const libresTxt=c=>c.adicionales===0?'2 libres al mes; sin los 7 adicionales del art. 38 bis':c.sabados?`2 libres al mes + ${7-c.sabados} adicionales; los otros ${c.sabados} se dan en sábado`:'2 libres al mes + 7 adicionales';
 function vistaFalta(r,e){
   const C=Calc(),c=r.cotas,n=e.trabajadores.length;
   const fer=C.feriadosLegales(S.anio);Object.assign(fer,e.feriadosExtra||{});
@@ -273,6 +276,7 @@ function vistaFalta(r,e){
   return `<div class="rolp-card rolp-falta">
     <h3>Qué te falta</h3>
     <p>Con ${n} trabajadores no alcanza para la dotación mínima: quedan <b>${r.faltan} turnos sin cubrir</b> en el año (${partes.join(', ')}). El turno más corto es la ${NOMBRE_TURNO[peor[0]]}.</p>
+    ${r.reacomodo?`<p class="rolp-mini">Después de armar el rol se reacomodaron turnos para tapar huecos, siempre dentro de la ley: bajaron de ${r.reacomodo.antes} a ${r.reacomodo.despues}.</p>`:''}
     ${c.faltaDomingos>0?`<p class="rolp-mini">Por qué: cada domingo necesita ${c.toqueDomingo} personas distintas (mañana + tarde + noche) y, por ley, cada persona de jornada completa puede trabajar como máximo ${c.trabajables} domingos al año (${libresTxt(c)}). Eso da ${c.toqueTotal} domingos-persona necesarios y tus ${n} trabajadores alcanzan para ${c.capacidadDomingos}.</p>`:''}
     ${e.pacto&&c.faltaDomingos>0?`<p class="rolp-mini">El pacto de jornada promedio está considerado: permite semanas de 6 turnos, pero no da más domingos. Lo que falta son domingos, y eso solo se resuelve con más gente o con menos dotación el domingo.</p>`:''}
     ${!e.pacto&&c.faltaSemana>0?`<p class="rolp-mini">De lunes a domingo se piden ${c.turnosSemana} turnos por semana y tus ${n} trabajadores alcanzan para ${Math.floor(c.capacidadSemana)} sin pasar las 42 h. Un pacto de jornada promedio (art. 22 bis) permitiría semanas de 6 turnos; márcalo arriba solo si está firmado.</p>`:''}
@@ -381,6 +385,112 @@ function vistaResultado(){
   </div>`;
 }
 
+/* ------------------------------------------------------------ simulador: ¿cuánta gente necesito? */
+// Prueba combinaciones de personal con personas ficticias (no toca a nadie ni guarda turnos): el piso sale al tiro
+// con las cotas; «Probar» arma el rol del año con el mismo generador, el reacomodo y la revisión legal.
+const SIM_DEF={ft:12,pt:0,vacaciones:21,pacto:false,sabados:false,art2:false,sueldoJornada:0,sueldoFinde:0,minimos:null};
+function sim(){
+  if(!S.sim){
+    S.sim={...SIM_DEF,minimos:JSON.parse(JSON.stringify(S.minimos)),pacto:S.pacto,sabados:!!S.sabados,filas:[],busy:false,avance:0};
+    const ps=puestos();S.sim.ft=ps.filter(p=>horasDe(p.id)>20).length||12;S.sim.pt=ps.filter(p=>horasDe(p.id)<=20).length;
+    try{const g=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}').sim;if(g){['sueldoJornada','sueldoFinde','vacaciones'].forEach(k=>{if(Number(g[k])>=0)S.sim[k]=Number(g[k])})}}catch(_){}
+  }
+  return S.sim;
+}
+const simClave=c=>JSON.stringify([c.ft,c.pt,c.vacaciones,c.pacto,c.sabados,c.art2,c.minimos.habil,c.minimos.festivo,S.anio]);
+const simCfg=()=>{const s=sim();return {ft:s.ft,pt:s.pt,vacaciones:s.vacaciones,pacto:s.pacto,sabados:s.sabados,art2:s.art2,minimos:JSON.parse(JSON.stringify(s.minimos))}};
+const simEntrada=c=>Calc().armarSimulacion({anio:S.anio,ft:c.ft,pt:c.pt,vacaciones:c.vacaciones,minimos:c.minimos,pacto:c.pacto,sabados:c.sabados?3:0,articulo38:c.art2?'2':'7'});
+const pesos=n=>'$ '+Math.round(Number(n)||0).toLocaleString('es-CL');
+const simDesc=c=>`<b>${c.ft} jornada completa${c.pt?` + ${c.pt} part-time`:''}</b><small>${[c.pacto?'pacto':'',c.sabados?'3 sábados':'',c.art2?'N° 2':'',`L-S ${c.minimos.habil.M}-${c.minimos.habil.T}-${c.minimos.habil.N}`,`D ${c.minimos.festivo.M}-${c.minimos.festivo.T}-${c.minimos.festivo.N}`,c.vacaciones?`${c.vacaciones} días de vacaciones`:''].filter(Boolean).join(' · ')}</small>`;
+function simGuardarPrefs(){
+  try{const p=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}');const s=sim();p.sim={sueldoJornada:s.sueldoJornada,sueldoFinde:s.sueldoFinde,vacaciones:s.vacaciones};localStorage.setItem(PREFS_KEY,JSON.stringify(p))}catch(_){}
+}
+function simProbar(){
+  const s=sim();if(s.busy)return;
+  const cfg=simCfg(),clave=simClave(cfg);
+  if(cfg.ft+cfg.pt<2){s.error='Pon al menos dos personas.';render();return}
+  s.error='';s.busy=true;s.avance=0;render();
+  let g;
+  try{g=Calc().crearGenerador(simEntrada(cfg),{intentos:6,msReacomodo:4000})}catch(e){s.busy=false;s.error=e.message||String(e);render();return}
+  const tick=()=>{
+    if(S.sim!==s)return;
+    let p;
+    try{p=g.paso(2)}catch(e){s.busy=false;s.error=e.message||String(e);render();return}
+    s.avance=p.hechos/p.total;
+    const bar=$('rolpSimBar');if(bar)bar.style.width=Math.round(s.avance*100)+'%';
+    if(!p.listo){setTimeout(tick,0);return}
+    const r=g.resultado();
+    const dom=(r.huecos||[]).filter(h=>new Date(h.fecha+'T12:00:00Z').getUTCDay()===0).reduce((x,h)=>x+h.faltan,0);
+    s.filas=s.filas.filter(f=>f.clave!==clave);
+    s.filas.unshift({clave,cfg,faltan:r.rol?r.faltan:null,domingos:dom,legal:!!r.legal,cotas:r.cotas,motivo:r.rol?'':r.motivo});
+    s.filas.length=Math.min(s.filas.length,6);
+    s.busy=false;render();
+  };
+  setTimeout(tick,30);
+}
+function simUsar(i){
+  const f=sim().filas[i];if(!f||f.cfg.art2)return;
+  const c=f.cfg;
+  S.minimos=JSON.parse(JSON.stringify(c.minimos));S.pacto=c.pacto;S.sabados=c.sabados?3:0;
+  S.cantidad=Math.min(40,Math.max(2,c.ft+c.pt));puestos();
+  for(let k=0;k<S.cantidad;k++){
+    if(k>=c.ft){if(S.puestos[k])S.puestos[k]='';S.horas[`__puesto${k+1}`]=20}
+    else if(!S.puestos[k])S.horas[`__puesto${k+1}`]=42;
+  }
+  S.vista='rol';S.resultado=null;savePrefs();generar();
+}
+function vistaSim(){
+  const C=Calc(),s=sim(),cfg=simCfg(),clave=simClave(cfg);
+  const cot=C.cotas(C.preparar(simEntrada(cfg)));
+  const fila=s.filas.find(f=>f.clave===clave);
+  const costo=f=>C.costoSimulacion({faltan:f.faltan||0,ft:f.cfg.ft,pt:f.cfg.pt,sueldoJornada:s.sueldoJornada,sueldoFinde:s.sueldoFinde});
+  const hayS=s.sueldoJornada>0;
+  const num=(k,min,max,paso=1)=>`<div class="rolp-simn"><button class="rolp-btn sm" data-act="sim-menos" data-k="${k}" aria-label="Menos">−</button><input type="number" min="${min}" max="${max}" step="${paso}" value="${esc(s[k])}" data-sim="${k}"><button class="rolp-btn sm" data-act="sim-mas" data-k="${k}" aria-label="Más">+</button></div>`;
+  const mi=(t,x)=>`<input type="number" min="0" max="6" value="${esc(s.minimos[t][x])}" data-simmin="${t}.${x}" aria-label="Mínimo ${x} ${t}">`;
+  const tg=(k,txt,sub)=>`<label class="rolp-pacto"><input type="checkbox" data-sim="${k}" ${s[k]?'checked':''}><span><b>${txt}</b>${sub?`<small>${sub}</small>`:''}</span></label>`;
+  const c0=fila?costo(fila):null;
+  const kpi=fila&&fila.faltan!==null?`
+    <div class="rolp-kpi"><span>Turnos sin cubrir</span><b class="${fila.faltan?'o':'g'}">${fila.faltan?`~${fmt(fila.faltan/12)} al mes`:'0'}</b><small>${fila.faltan} al año${fila.faltan?` · ${fila.domingos} en domingo`:''}</small></div>
+    <div class="rolp-kpi"><span>Si los pagas como turno extra</span><b>${hayS?pesos(c0.extra):'—'}</b><small>${hayS?`al mes · ${pesos(c0.turnoExtra)} cada turno, con 50 % de recargo`:'pon el sueldo para calcularlo'}</small></div>
+    <div class="rolp-kpi"><span>Sueldos de la planta</span><b>${hayS?pesos(c0.planta):'—'}</b><small>${hayS?'brutos, al mes':'pon el sueldo para calcularlo'}</small></div>
+    <div class="rolp-kpi"><span>Qué falta</span><b>${cot.faltaDomingos>0?'Domingos':cot.faltaSemana>0?'Horas':fila.faltan?'Ajuste fino':'Nada'}</b><small>${cot.faltaDomingos>0?`faltan ${cot.faltaDomingos} domingos-persona al año`:cot.faltaSemana>0?`faltan ${cot.faltaSemana} turnos por semana`:fila.faltan?'el rol no calza del todo':'cabe un rol legal completo'}</small></div>`
+  :`<div class="rolp-kpi wide"><span>Piso, por cálculo</span><b>${cot.faltaDomingos>0||cot.faltaSemana>0?'No alcanza':'Puede alcanzar'}</b><small>Domingos: se necesitan ${cot.toqueTotal} domingos-persona al año y esta gente da ${cot.capacidadDomingos}. Semana: se piden ${cot.turnosSemana} turnos y caben ${fmt(cot.capacidadSemana)}. Aprieta «Probar» para armar el rol del año y saber cuántos turnos quedan sin cubrir.</small></div>`;
+  const filas=s.filas.map((f,i)=>{
+    const c=costo(f),sel=f.clave===clave;
+    const est=f.faltan===null?`<span class="rolp-pill r">No cabe</span>`:!f.faltan?`<span class="rolp-pill g">Todo en regla</span>`:`<span class="rolp-pill o">${f.domingos} de ${f.faltan} en domingo</span>`;
+    return `<tr class="${sel?'sel':''}"><td class="d">${simDesc(f.cfg)}<div class="rolp-simacc">${f.cfg.art2?'<small>N° 2: solo simulación</small>':`<button class="rolp-btn sm" data-act="sim-usar" data-i="${i}">Usar esta</button>`}<button class="rolp-btn sm" data-act="sim-quitar" data-i="${i}">Quitar</button></div></td>
+      <td class="n"><b>${f.faltan===null?'—':fmt(f.faltan/12)}</b>${est}</td><td class="n">${hayS?`<b>${pesos(c.total)}</b><small class="rolp-simc">${pesos(c.planta)} sueldos<br>+ ${pesos(c.extra)} extra</small>`:'—'}</td></tr>`;
+  }).join('');
+  return `<div class="rolp-sim">
+    <div class="rolp-card rolp-simcfg">
+      <h3>Dotación mínima por turno</h3>
+      <div class="rolp-mt rolp-min"><i></i><b>M</b><b>T</b><b>N</b><em>Lunes a sábado</em>${mi('habil','M')}${mi('habil','T')}${mi('habil','N')}<em>Domingo y festivo</em>${mi('festivo','M')}${mi('festivo','T')}${mi('festivo','N')}</div>
+      <h3>Personal</h3>
+      <div class="rolp-simr"><span>Jornada completa (42 h)</span>${num('ft',0,40)}</div>
+      <div class="rolp-simr"><span>Part-time de fin de semana (20 h)</span>${num('pt',0,20)}</div>
+      <div class="rolp-simr"><span>Vacaciones por persona (días corridos)</span>${num('vacaciones',0,60)}</div>
+      <h3>Acuerdos</h3>
+      ${tg('pacto','Pacto de jornada promedio (art. 22 bis)')}
+      ${tg('sabados','3 de los 7 domingos adicionales en sábado (art. 38 bis)')}
+      ${tg('art2','Art. 38 N° 2: sin los 7 domingos adicionales','Solo para comparar: aplica únicamente si el abogado confirma que el servicentro no es N° 7.')}
+      <h3>Sueldos brutos al mes</h3>
+      <div class="rolp-simr"><span>Jornada completa</span><input class="rolp-simp" type="number" min="0" step="1000" placeholder="Ej: 620000" value="${s.sueldoJornada||''}" data-sim="sueldoJornada"></div>
+      <div class="rolp-simr"><span>Part-time 20 h</span><input class="rolp-simp" type="number" min="0" step="1000" placeholder="Ej: 300000" value="${s.sueldoFinde||''}" data-sim="sueldoFinde"></div>
+      <div class="rolp-go"><button class="rolp-btn pri" data-act="sim-probar" ${s.busy?'disabled':''}>${s.busy?'Probando…':'Probar'}</button>
+        ${s.busy?`<div class="rolp-prog"><i id="rolpSimBar" style="width:${Math.round(s.avance*100)}%"></i></div>`:'<small>Arma el rol del año con personas ficticias. Tarda unos segundos.</small>'}</div>
+      ${s.error?`<p class="rolp-err">${esc(s.error)}</p>`:''}
+    </div>
+    <div class="rolp-simres">
+      <div class="rolp-kpis">${kpi}</div>
+      <div class="rolp-card">
+        <div class="rolp-sh"><h3>Comparar alternativas</h3><small>Cada «Probar» agrega una fila (hasta 6).</small></div>
+        ${filas?`<div class="rolp-simt"><table><tr><th>Alternativa</th><th class="n">Sin cubrir al mes</th><th class="n">Costo al mes</th></tr>${filas}</table></div>`
+        :'<p class="rolp-empty">Todavía no pruebas ninguna combinación.</p>'}
+        <p class="rolp-mini">Turno extra: 7,5 h con 50 % de recargo, valor hora = sueldo ÷ 30 × 28 ÷ (4 × 42) (fórmula de la DT). Es una estimación: no incluye cotizaciones del empleador, licencias ni recargo de domingo. Un turno sin cubrir que se paga como extra puede quedar fuera de la ley (domingo libre, más de 2 horas extra en el día): revísalo con el abogado. «Usar esta» pasa la combinación al planificador; los puestos nuevos quedan «por contratar».</p>
+      </div>
+    </div>
+  </div>`;
+}
 function render(){
   const root=$('rolPlanningRoot');
   if(!root||!Calc())return;
@@ -388,8 +498,8 @@ function render(){
   root.innerHTML=`
   <div class="rolp-head"><h1>Planificación rol</h1>
     <p>Genera el rol anual de turnos rotativos (mañana, tarde y noche) que cumple la ley laboral y la dotación mínima. Es aparte de la Planificación mensual: nada cambia allí hasta que presiones «Guardar en Planificación».</p></div>
-  ${vistaConfig()}
-  ${vistaResultado()}`;
+  <div class="rolp-tabs" role="tablist"><button role="tab" class="${S.vista==='sim'?'':'on'}" aria-selected="${S.vista!=='sim'}" data-act="vista" data-v="rol">Rol anual</button><button role="tab" class="${S.vista==='sim'?'on':''}" aria-selected="${S.vista==='sim'}" data-act="vista" data-v="sim">¿Cuánta gente necesito?</button></div>
+  ${S.vista==='sim'?vistaSim():vistaConfig()+vistaResultado()}`;
   window.scrollTo(0,sc);
 }
 
@@ -405,6 +515,11 @@ function onClick(ev){
   else if(a==='cant-'||a==='cant+'){S.cantidad=Math.min(40,Math.max(2,(S.cantidad||12)+(a==='cant+'?1:-1)));puestos();savePrefs();render()}
   else if(a==='usar-gente'){const o=S.rec?.lista?.[Number(b.dataset.i)];if(o){if(o.minimos)S.minimos=JSON.parse(JSON.stringify(o.minimos));S.cantidad=Math.min(40,puestos().length+o.cantidad);puestos();if(o.tipo==='finde')for(let i=S.cantidad-o.cantidad;i<S.cantidad;i++)S.horas[`__puesto${i+1}`]=20;savePrefs();generar()}}
   else if(a==='mes-'||a==='mes+'){S.mes=Math.min(12,Math.max(1,S.mes+(a==='mes+'?1:-1)));render()}
+  else if(a==='vista'){S.vista=b.dataset.v==='sim'?'sim':'rol';render()}
+  else if(a==='sim-probar')simProbar();
+  else if(a==='sim-usar')simUsar(Number(b.dataset.i));
+  else if(a==='sim-quitar'){sim().filas.splice(Number(b.dataset.i),1);render()}
+  else if(a==='sim-menos'||a==='sim-mas'){const s=sim(),k=b.dataset.k,lim={ft:[0,40],pt:[0,20],vacaciones:[0,60]}[k];if(lim){s[k]=Math.min(lim[1],Math.max(lim[0],(Number(s[k])||0)+(a==='sim-mas'?1:-1)));if(k==='vacaciones')simGuardarPrefs();render()}}
 }
 function onChange(ev){
   const t=ev.target;
@@ -427,6 +542,14 @@ function onChange(ev){
       else delete S.minimos.irrenunciable;
       savePrefs();render();
     }else{S.minimos[tipo][s]=Math.min(6,Math.max(0,Math.round(Number(t.value)||0)));savePrefs();if(tipo==='festivo'&&!S.minimos.irrenunciable)render()}
+  }else if(t.dataset.sim){
+    const s=sim(),k=t.dataset.sim;
+    if(t.type==='checkbox')s[k]=!!t.checked;
+    else{const lim={ft:[0,40],pt:[0,20],vacaciones:[0,60],sueldoJornada:[0,1e8],sueldoFinde:[0,1e8]}[k];s[k]=Math.min(lim[1],Math.max(lim[0],Math.round(Number(t.value)||0)))}
+    if(['sueldoJornada','sueldoFinde','vacaciones'].includes(k))simGuardarPrefs();
+    render();
+  }else if(t.dataset.simmin){
+    const [tipo,x]=t.dataset.simmin.split('.');sim().minimos[tipo][x]=Math.min(6,Math.max(0,Math.round(Number(t.value)||0)));render();
   }else if(t.dataset.cfg==='pacto'){S.pacto=!!t.checked;S.resultado=null;savePrefs();render()}
   else if(t.dataset.cfg==='sabados'){S.sabados=t.checked?3:0;S.resultado=null;savePrefs();render()}
   else if(t.dataset.cfg==='anio'){S.anio=Number(t.value);S.resultado=null;render()}

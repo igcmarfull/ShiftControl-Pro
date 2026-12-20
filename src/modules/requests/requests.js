@@ -275,15 +275,21 @@ function render(){
   if(!S.selected&&list.length&&(admin||window.innerWidth>767))S.selected=list[0].id;
   const selected=S.selected?RequestModule.findById(S.selected):null;
   const balances=!!window.VacationsUI;
-  if(!balances)S.view='bandeja';
-  const views=balances?`<div class="sx-seg rq-views" role="tablist"><button type="button" role="tab" data-rq-view="bandeja" class="${S.view==='bandeja'?'on':''}">Solicitudes${pendingCount()?` · ${pendingCount()}`:''}</button><button type="button" role="tab" data-rq-view="saldos" class="${S.view==='saldos'?'on':''}">Saldos<span class="sx-hide-m"> de vacaciones</span></button></div>`:'';
-  const head=`<div class="sx-head"><div><h1>${S.view==='saldos'?'Saldo de vacaciones':'Solicitudes'}</h1><p>${S.view==='saldos'
+  const turnos=admin&&!!window.OpenShiftsUI;
+  if((S.view==='saldos'&&!balances)||(S.view==='turnos'&&!turnos))S.view='bandeja';
+  const osN=turnos?window.OpenShiftsUI.pendingCount():0;
+  const views=balances||turnos?`<div class="sx-seg rq-views" role="tablist"><button type="button" role="tab" data-rq-view="bandeja" class="${S.view==='bandeja'?'on':''}">Solicitudes${pendingCount()?` · ${pendingCount()}`:''}</button>${turnos?`<button type="button" role="tab" data-rq-view="turnos" class="${S.view==='turnos'?'on':''}">Turnos<span class="sx-hide-m"> disponibles</span>${osN?` · ${osN}`:''}</button>`:''}${balances?`<button type="button" role="tab" data-rq-view="saldos" class="${S.view==='saldos'?'on':''}">Saldos<span class="sx-hide-m"> de vacaciones</span></button>`:''}</div>`:'';
+  const head=`<div class="sx-head"><div><h1>${S.view==='saldos'?'Saldo de vacaciones':S.view==='turnos'?'Turnos disponibles':'Solicitudes'}</h1><p>${S.view==='turnos'
+    ?'Publica turnos sin cubrir: las trabajadoras del área los ven en su portal y se ofrecen. Solo pueden ofrecerse si les cabe en su jornada y con descanso; tú eliges a quién se lo das.'
+    :S.view==='saldos'
     ?'Días que le quedan a cada persona según su fecha de ingreso: 15 días hábiles por año (1,25 por mes), feriado progresivo y tope de dos períodos.'
     :admin
     ?'Vacaciones, permisos y cambios de turno que piden las jefas. Al aprobar, la ausencia o el cambio quedan registrados solos.'
     :'Pide vacaciones, permisos o cambios de turno para tu personal. El administrador las aprueba.'}</p></div><div class="sx-acts">${views}${admin&&S.view==='bandeja'?`<button type="button" class="btn primary" data-rq-new>${svg(ICON.plus)}Nueva solicitud</button>`:''}</div></div>`;
   if(S.view==='saldos'){
     el.innerHTML=`${head}${window.VacationsUI.html()}`;
+  }else if(S.view==='turnos'){
+    el.innerHTML=`${head}${window.OpenShiftsUI.html()}`;
   }else if(admin){
     el.innerHTML=`${head}<div class="rq-wrap">${listCard('Bandeja de solicitudes','Enviadas por las jefas de turno')}${detailHtml(selected)}</div>`;
   }else{
@@ -461,6 +467,7 @@ function onClick(event){
   const v=event.target.closest('[data-rq-view]');
   if(v){S.view=v.dataset.rqView;render();return}
   if(S.view==='saldos'&&event.target.closest('#requests')&&window.VacationsUI?.onClick(event))return;
+  if(S.view==='turnos'&&event.target.closest('#requests')&&window.OpenShiftsUI?.onClick(event))return;
   const t=event.target.closest('button');if(!t)return;
   if(t.dataset.rqType){S.form.type=t.dataset.rqType;S.error='';refreshForm();return}
   if(t.dataset.rqTab){S.tab=t.dataset.rqTab;S.selected=null;render();return}

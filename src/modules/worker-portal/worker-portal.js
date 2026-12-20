@@ -6,6 +6,10 @@
    worker_portal_cancel_request (migraciones 20261222120000 y 20261223120000).
    La pestaña «Mi mes» (su evaluación aprobada y sus faltantes de caja) se lee
    aparte, al abrirla, con worker_portal_my_month (migración 20261228120000).
+   «Turnos disponibles» (turnos sin cubrir que publica la administración) se
+   leen con worker_portal_open_shifts y la trabajadora se ofrece con
+   worker_portal_take_shift (migración 20261229120000). Sin esa migración la
+   tarjeta no aparece.
    Cálculos en worker-portal-calc.js; estilos y los 6 temas en
    worker-portal.css. El tema se guarda en este equipo
    (shiftcontrol.portal.prefs, se conserva al cerrar sesión). */
@@ -17,7 +21,8 @@ const PREFS_KEY='shiftcontrol.portal.prefs';
 const THEMES=[['a','Oscuro'],['b','Prosercom'],['c','Pase'],['d','Suave'],['e','Agenda'],['f','Cielo']];
 const S={data:null,error:'',loading:false,tab:'home',sheet:null,form:null,sending:false,formError:'',loadedAt:0,booted:false,
   cal:null,day:null,shiftView:'cal',cancelling:'',answering:'',installHelp:false,push:null,pushBusy:false,prefs:readPrefs(),
-  mine:null,mineState:'',mineError:'',mineAll:false,mineAt:0};
+  mine:null,mineState:'',mineError:'',mineAll:false,mineAt:0,
+  open:[],openState:'',taking:'',takeId:''};
 let root=null;
 let installEvent=null;
 const darkQuery=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
@@ -91,6 +96,21 @@ async function load(){
     S.error=friendly(error);
   }
   S.loading=false;
+  render();
+  if(S.data)loadOpen();
+}
+
+// Turnos disponibles de mi área. Sin la función en el servidor, la tarjeta no aparece.
+async function loadOpen(){
+  if(S.openState==='loading'||S.openState==='missing')return;
+  S.openState='loading';
+  try{
+    const {data,error}=await client().rpc('worker_portal_open_shifts',{p_key:stateKey()});
+    if(error)throw error;
+    S.open=Array.isArray(data?.shifts)?data.shifts:[];S.openState='ok';
+  }catch(error){
+    S.openState=missingFunction(error)?'missing':'error';
+  }
   render();
 }
 
@@ -242,6 +262,66 @@ function offersCard(m){
         :`<div class="wp-offer-b"><button type="button" class="wp-ghost" data-wp-swap="${esc(o.id)}" data-wp-ans="no"${busy?' disabled':''}>No puedo</button><button type="button" class="wp-primary" data-wp-swap="${esc(o.id)}" data-wp-ans="si"${busy?' disabled':''}>${svg('check')}${busy?'Enviando…':'Acepto'}</button></div>`}</div>`;
   }).join('')}</section>`;
 }
+// Turnos disponibles (migración 20261229120000).
+function openShiftLine(o,m){
+  const sh=C.parseShift(m.shifts,String(o.code||'').toUpperCase());
+  const start=sh?(sh.wraps?`empieza el ${C.longDate(C.addDays(o.date,-1))} a las ${sh.label.slice(0,5)}`:sh.label):'';
+  return {sh,title:`${cap(C.longDate(o.date))}`,sub:`Turno ${esc(o.code)}${sh?` · ${esc(sh.label)}`:''}${sh&&sh.wraps?` · ${esc(start)}`:''}`};
+}
+function openCard(m){
+  if(S.openState!=='ok')return '';
+  const list=S.open.filter(o=>o&&o.id);
+  if(!list.length)return '';
+  const rank=o=>o.assignedToMe?0:o.mine?2:o.reason?3:1;
+  const sorted=list.slice().sort((a,b)=>rank(a)-rank(b)||String(a.date).localeCompare(String(b.date)));
+  const can=list.filter(o=>!o.reason&&!o.mine&&!o.assignedToMe).length;
+  const head=can?`${can===1?'1 puedes tomar':`${can} puedes tomar`}`:list.some(o=>o.assignedToMe)?'tienes uno asignado':list.some(o=>o.mine)?'esperando respuesta':'ninguno te calza';
+  return `<section class="wp-card wp-offers wp-open"><div class="wp-h"><b>Turnos disponibles</b><span>${esc(head)}</span></div>${sorted.slice(0,5).map(o=>{
+    const l=openShiftLine(o,m);
+    const busy=S.taking===o.id;
+    let foot;
+    if(o.assignedToMe)foot='<p class="wp-offer-ok ok">Es tuyo: ya quedó en tu planificación.</p>';
+    else if(o.mine)foot=`<div class="wp-open-b"><p class="wp-offer-ok">Te ofreciste. Tu jefatura elige y te avisamos.</p><button type="button" class="wp-ghost" data-wp-drop="${esc(o.id)}"${busy?' disabled':''}>${busy?'…':'Retirarme'}</button></div>`;
+    else if(o.reason)foot=`<p class="wp-open-no">${svg('x')}${esc(o.reason)}</p>`;
+    else foot=`<button type="button" class="wp-primary" data-wp-take="${esc(o.id)}"${busy?' disabled':''}>${svg('plus')}Lo quiero</button>`;
+    const others=o.takers&&!o.mine&&!o.assignedToMe?`<small>${o.takers===1?'1 compañera ya se ofreció':`${o.takers} compañeras ya se ofrecieron`}</small>`:'';
+    return `<div class="wp-offer${o.reason&&!o.mine?' off':''}"><div class="wp-offer-t">${chip(o.code)}<div><b>${esc(l.title)}</b><small>${l.sub}</small>${o.note?`<small class="wp-note">«${esc(o.note)}»</small>`:''}${others}</div></div>${foot}</div>`;
+  }).join('')}</section>`;
+}
+function takeHtml(m){
+  const o=S.open.find(x=>x.id===S.takeId);
+  if(!o)return '<p class="wp-sub">Ese turno ya no está disponible.</p>';
+  const l=openShiftLine(o,m);
+  const busy=S.taking===o.id;
+  const hours=l.sh?C.hoursText(l.sh.hours-(l.sh.minutes>360?0.5:0)):'';
+  return `<div class="wp-take">${chip(o.code)}<div><b>${esc(l.title)}</b><small>${l.sub}</small></div></div>
+    <ul class="wp-take-l"><li>${svg('check')}<span>Te cabe en tu jornada semanal${hours?` (suma ${esc(hours)})`:''}, con tu descanso de 12 horas.</span></li>
+    <li>${svg('users')}<span>Pueden ofrecerse otras compañeras: tu jefatura elige y te avisamos.</span></li>
+    <li>${svg('cal')}<span>Si te lo dan, aparece en tus turnos. Hasta entonces puedes retirarte.</span></li></ul>
+    <div class="wp-offer-b"><button type="button" class="wp-ghost" data-wp-close>Ahora no</button><button type="button" class="wp-primary" data-wp-take-ok="${esc(o.id)}"${busy?' disabled':''}>${svg('check')}${busy?'Enviando…':'Me ofrezco'}</button></div>`;
+}
+async function takeShift(id,take){
+  if(!id||S.taking)return;
+  if(!take&&!confirm('¿Retirarte de este turno?'))return;
+  S.taking=id;render();
+  try{
+    const {data,error}=await client().rpc('worker_portal_take_shift',{p_key:stateKey(),p_id:id,p_take:take});
+    if(error)throw error;
+    if(take)window.ShiftControlPush?.send?.('open_shift_taken',{shiftId:id});
+    S.open=S.open.map(o=>o.id===id&&data?{...o,...data}:o);
+    S.taking='';
+    if(S.sheet==='take'){S.sheet=null;S.takeId=''}
+    toast(take?'Listo. Le avisamos a tu jefatura.':'Listo. Te retiraste de ese turno.');
+    S.openState='ok';loadOpen();
+  }catch(error){
+    S.taking='';
+    if(S.sheet==='take'){S.sheet=null;S.takeId=''}
+    render();
+    toast(missingFunction(error)?'Esta opción todavía no está activa en el servidor. Avísale a tu jefatura.':friendly(error));
+    loadOpen();
+  }
+}
+
 async function answerSwap(id,accept){
   if(!id||S.answering)return;
   if(!accept&&!confirm('¿Avisarle que no puedes hacer el cambio?'))return;
@@ -663,7 +743,7 @@ function vacHtml(m){
 }
 
 function sheetHtml(m){
-  const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)]};
+  const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)],take:['¿Tomas este turno?',()=>takeHtml(m)]};
   const [title,body]=map[S.sheet]||[];
   if(!body)return '';
   return `<div class="wp-sheet-bg" data-wp-close></div><div class="wp-sheet sh-${S.sheet}" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1" data-wp-sheet="${esc(S.sheet)}">
@@ -716,7 +796,7 @@ function render(){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
     m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m):offersCard(m)+(HOME[th]||homeB)(m);
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m):offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
   }
   const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';
@@ -795,6 +875,9 @@ function onClick(event){
   if(ds.wpTheme){S.prefs.theme=ds.wpTheme;S.prefs.follow=false;savePrefs();render();return}
   if(ds.wpPref){S.prefs[ds.wpPref]=!S.prefs[ds.wpPref];savePrefs();render();return}
   if(ds.wpSwap){answerSwap(ds.wpSwap,ds.wpAns==='si');return}
+  if(ds.wpTake){S.takeId=ds.wpTake;S.sheet='take';render();root.querySelector('[data-wp-sheet]')?.focus({preventScroll:true});return}
+  if(ds.wpTakeOk){takeShift(ds.wpTakeOk,true);return}
+  if(ds.wpDrop){takeShift(ds.wpDrop,false);return}
   if(ds.wpPush!==undefined){togglePush();return}
   if(ds.wpInstall!==undefined){install();return}
   if(ds.wpView){S.shiftView=ds.wpView;render();return}
@@ -831,7 +914,7 @@ function boot(){
     root.addEventListener('input',onInput);
     root.addEventListener('change',onInput);
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.sheet)closeSheet()});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();else if(!document.hidden&&S.booted&&S.openState==='ok')loadOpen();if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
     darkQuery?.addEventListener?.('change',()=>{if(S.prefs.follow)render()});
     setInterval(tick,30000);
   }

@@ -199,6 +199,21 @@ prueba('art. 38 bis con 3 sábados: 3 domingos más por persona, fines de semana
   assert.ok(con.faltan<sin.faltan,`con sábados faltan ${con.faltan}, sin sábados ${sin.faltan}`);
   console.log(`   12 + 2 part-time, 3-4-2 todos los días, con pacto: faltan ${sin.faltan} sin sábados y ${con.faltan} con 3 sábados`);
 });
+prueba('reacomodo: tapa huecos moviendo turnos, sigue legal y no toca lo anterior a la fecha de inicio',()=>{
+  const nueve=[...Array(9)].map((_,i)=>({id:`R${i+1}`,inicio:'2020-01-01',horas:42}));
+  const inp={anio:2027,desde:'2027-01-01',trabajadores:nueve,minimos};
+  const sin=C.generar(inp,{intentos:4,reacomodo:false}),con=C.generar(inp,{intentos:4});
+  assert.ok(con.reacomodo&&con.reacomodo.despues<con.reacomodo.antes,JSON.stringify(con.reacomodo));
+  assert.ok(con.faltan<sin.faltan,`con reacomodo faltan ${con.faltan}, sin reacomodo ${sin.faltan}`);
+  assert.strictEqual(inc(con.hallazgos).filter(h=>h.regla!=='Dotación mínima por turno').length,0,'sin incumplimientos legales');
+  // replanificar desde abril con la historia del primer rol: enero a marzo queda igual
+  const hist={};Object.entries(con.rol).forEach(([k,s])=>{const [id,iso]=k.split('|');if(iso<'2027-04-01')(hist[id]=hist[id]||{})[iso]=s});
+  const abr=C.generar({...inp,desde:'2027-04-01',historia:hist},{intentos:2,msReacomodo:3000});
+  Object.entries(hist).forEach(([id,d])=>Object.entries(d).forEach(([iso,s])=>assert.strictEqual(abr.rol[`${id}|${iso}`],s,`${id} ${iso}`)));
+  Object.keys(abr.rol).forEach(k=>{const [id,iso]=k.split('|');if(iso<'2027-04-01')assert.strictEqual(hist[id]?.[iso],abr.rol[k],`turno nuevo antes de abril: ${k}`)});
+  assert.ok(abr.legal,'replanificado sigue legal');
+  console.log(`   9 personas: faltan ${sin.faltan} sin reacomodo y ${con.faltan} con reacomodo`);
+});
 prueba('revisión con 3 sábados detecta un año sin fines de semana libres',()=>{
   const uno=[{id:'X',inicio:null,horas:42}];
   const rol={};

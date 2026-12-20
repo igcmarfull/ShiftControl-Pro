@@ -1,6 +1,7 @@
 // Edge Function: notify — avisos al celular (Web Push).
 //
 // La app la invoca con supabaseClient.functions.invoke('notify', { body: { event, ... } })
+// Turnos disponibles: open_shift_published, open_shift_taken y open_shift_assigned (body.shiftId).
 // después de guardar algo que le interesa a otra persona. La función NO confía
 // en el texto que manda la app: lee el estado de la empresa (app_state) con
 // service_role, comprueba que quien llama tiene derecho a avisar de eso y arma
@@ -184,6 +185,43 @@ export function expiringDocs(state: Record<string, unknown>, today: string): { n
     }
   }
   return out.sort((a, b) => a.days - b.days);
+}
+
+// Turnos disponibles (migración 20261229120000): a quién se avisa y qué se dice.
+// staff = administración y jefas del área; employeeIds = trabajadoras (por su ficha).
+type OpenNotice = { staff?: boolean; employeeIds?: string[]; title: string; body: string; tag: string };
+export function openShiftNotices(state: Record<string, unknown>, shiftId: string, event: string, takerId = ""): { area: string; shift: Record<string, unknown>; notices: OpenNotice[] } | null {
+  const list = (Array.isArray(state?.openShifts) ? state.openShifts : []) as Record<string, unknown>[];
+  const o = list.find((x) => String(x?.id) === String(shiftId));
+  if (!o) return null;
+  const settings = (state.settings || {}) as Record<string, unknown>;
+  const employees = (Array.isArray(state.employees) ? state.employees : []) as Record<string, unknown>[];
+  const area = String(o.area || "ISLA").toUpperCase() === "TIENDA" ? "TIENDA" : "ISLA";
+  const date = String(o.date || ""), what = codeText(settings, String(o.code || ""));
+  const when = /^\d{4}-\d{2}-\d{2}$/.test(date) ? dayLabel(date) : date;
+  const takers = (Array.isArray(o.takers) ? o.takers : []) as Record<string, unknown>[];
+  const tag = `abierto-${o.id}`;
+  const status = String(o.status || "abierto");
+  if (event === "open_shift_published") {
+    if (status !== "abierto") return null;
+    const ids = employees.filter((e) => e?.active !== false && areaOfEmployee(e) === area && String(e.id) !== String(o.replacedEmployeeId || "")).map((e) => String(e.id));
+    return { area, shift: o, notices: [{ employeeIds: ids, title: "Hay un turno disponible", body: `${when}: ${what}. Si te calza, ofrécete en tu portal.`, tag }] };
+  }
+  if (event === "open_shift_taken") {
+    const t = takers.find((x) => String(x?.employeeId) === String(takerId));
+    if (status !== "abierto" || !t) return null;
+    const name = String(t.name || employees.find((e) => String(e.id) === String(takerId))?.name || "Una trabajadora");
+    const n = takers.length;
+    return { area, shift: { ...o, takenAt: t.at }, notices: [{ staff: true, title: "Se ofrecieron para un turno", body: `${name} quiere el ${what} del ${when}.${n > 1 ? ` Ya son ${n} interesadas.` : ""} Elige en Solicitudes → Turnos disponibles.`, tag }] };
+  }
+  if (event === "open_shift_assigned") {
+    if (status !== "asignado" || !o.assignedTo) return null;
+    const others = takers.map((x) => String(x?.employeeId || "")).filter((id) => id && id !== String(o.assignedTo));
+    const notices: OpenNotice[] = [{ employeeIds: [String(o.assignedTo)], title: "Te dieron el turno", body: `${when}: ${what}. Ya está en tus turnos.`, tag }];
+    if (others.length) notices.push({ employeeIds: others, title: "Turno asignado a otra compañera", body: `El ${what} del ${when} se lo dieron a otra compañera. Gracias por ofrecerte.`, tag });
+    return { area, shift: o, notices };
+  }
+  return null;
 }
 
 // Próximo turno que empieza entre 2 y 26 horas desde ahora (el cron corre una vez al día).
@@ -437,6 +475,31 @@ async function handle(req: Request): Promise<Response> {
       url: "./?view=requests", tag: `sol-${request.id}`, silent,
     });
     return jsonResponse({ sent: first.sent + staff.sent, failed: first.failed + staff.failed });
+  }
+
+  if (event === "open_shift_published" || event === "open_shift_taken" || event === "open_shift_assigned") {
+    const pref = event === "open_shift_taken" ? prefs.events.requests : event === "open_shift_assigned" ? prefs.events.answers : prefs.events.shifts;
+    if (!pref) return skip("apagado");
+    const r = openShiftNotices(state, String(body.shiftId || ""), event, caller.employeeId || "");
+    if (!r) return skip("sin turno disponible");
+    if (event === "open_shift_taken") {
+      if (caller.role !== "WORKER") return jsonResponse({ error: "No autorizado." }, 403);
+      const me = emp(caller.employeeId);
+      if (!me || areaOfEmployee(me) !== r.area) return jsonResponse({ error: "No autorizado." }, 403);
+      if (!recent(r.shift.takenAt)) return skip("sin cambio nuevo");
+    } else {
+      if (!isStaff || !(caller.role === "ADMIN" || caller.area === r.area)) return jsonResponse({ error: "No autorizado." }, 403);
+      if (!recent(event === "open_shift_published" ? r.shift.createdAt : r.shift.assignedAt)) return skip("sin cambio nuevo");
+    }
+    let sent = 0, failed = 0;
+    for (const n of r.notices) {
+      const to = n.staff ? await staffUsers(db, caller.companyId, r.area) : [...(await workerUsers(db, caller.companyId, n.employeeIds || [])).values()];
+      const res = await deliver(db, vapid, caller.companyId, to.filter((id) => id !== caller.userId), {
+        title: n.title, body: n.body, url: n.staff ? "./?view=requests" : "./", tag: n.tag, silent,
+      });
+      sent += res.sent; failed += res.failed;
+    }
+    return jsonResponse({ sent, failed });
   }
 
   return jsonResponse({ error: "Evento desconocido." }, 400);

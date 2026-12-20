@@ -161,7 +161,10 @@ function efectivoPorDia(n,s,offset){
 
 /* ------------------------------------------------------------------ contexto común */
 // domingos adicionales del art. 38 bis que se dan en sábado (acuerdo escrito): 0 a 3
-function sabadosDe(input){return Math.max(0,Math.min(3,Math.round(Number(input&&input.sabados)||0)))}
+function sabadosDe(input){return input&&String(input.articulo38)==='2'?0:Math.max(0,Math.min(3,Math.round(Number(input&&input.sabados)||0)))}
+// domingos adicionales por año de contrato que exige el art. 38 bis: solo para el art. 38 N° 7 (comercio y servicios
+// que atienden al público); input.articulo38='2' (servicios continuos) los quita. Simulación: lo define el abogado.
+function adicionalesDe(input){return input&&String(input.articulo38)==='2'?0:7-sabadosDe(input)}
 function tipoDia(n,feriados){return weekday(n)===6||feriados[isoOf(n)]?'festivo':'habil'}
 function requerido(n,s,minimos,feriados){
   const ref=s==='N'?n+1:n;                    // la noche se clasifica por el día en que termina (7 de sus 8 horas)
@@ -209,7 +212,7 @@ function preparar(input){
   for(let y=anio-2;y<=anio+1;y++)Object.assign(feriados,feriadosLegales(y));
   Object.assign(feriados,input.feriadosExtra||{});
   const minimos=input.minimos||DEFAULTS.minimos;
-  const sabados=sabadosDe(input);
+  const sabados=sabadosDe(input),adicionales=adicionalesDe(input);
   const W=input.trabajadores.map((t,w)=>{
     const horas=Number(t.horas)||DEFAULTS.horas;
     const inicio=t.inicio&&/^\d{4}-\d{2}-\d{2}$/.test(t.inicio)?t.inicio:`${anio}-01-01`;
@@ -245,7 +248,7 @@ function preparar(input){
       const porMes={};doms.forEach(n=>{porMes[ym(n)]=(porMes[ym(n)]||0)+1});
       const base=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0);
       const sabs=[];for(let n=a0;n+1<a1;n++)if(weekday(n)===5)sabs.push(n);   // fines de semana del año de contrato
-      return {a0,a1,doms,base,sabs,cupo:Math.max(0,doms.length-base-(7-sabados))};
+      return {a0,a1,doms,base,sabs,cupo:Math.max(0,doms.length-base-adicionales)};
     });
   });
   const meses=[...new Set(days.map(d=>d.ym))];
@@ -254,7 +257,7 @@ function preparar(input){
   const ciclos=new Map();
   semanas.forEach((ks,lunes)=>{const c=cicloDe(lunes);if(!ciclos.has(c))ciclos.set(c,[]);ciclos.get(c).push(lunes)});
   return {anio,desde,fin,H0,H1,D,days,J,feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
-    kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto,sabados,ciclos};
+    kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto,sabados,adicionales,ciclos};
 }
 
 /* Estado mutable de un intento: arreglos planos (trabajador*D + día) para poder copiarlo barato y volver
@@ -514,6 +517,9 @@ function motor(ctx){
       if(!alguno)break;
     }
     if(nivel>=3)return null;                     // semana difícil: solo la dotación mínima
+    // si no alcanza la gente y después viene el reacomodo, las horas que sobran se guardan para tapar huecos
+    // (el reacomodo completa la jornada al final)
+    if(huecos&&op.sinRelleno)return null;
     const orden=[...Array(NW).keys()].sort(()=>rand()-0.5);
     for(const w of orden){
       if(hoy[w]||st.S[w*D+k])continue;
@@ -544,7 +550,217 @@ function motor(ctx){
     }
     return null;
   }
-  ctx._motor={base,set,get:()=>st,planDia,impedimento,NW,NA,PREV,pesoCambio};
+  /* ---- REACOMODO: después de generar, intenta tapar los turnos sin cubrir moviendo turnos ya puestos
+     (cadenas de cambios). Revisa solo las reglas obligatorias, las mismas de impedimento, mirando la
+     semana y el año completos (no el orden en que se armó el rol): ausencias, descanso entre jornadas,
+     10 h diarias, jornada semanal (o el pacto 22 bis), 6 días por semana y seguidos, descanso semanal y
+     compensatorio por festivo, 2 domingos libres al mes, cupo de domingos del año de contrato, fines de
+     semana del art. 38 bis con sábados e irrenunciables. Nunca toca lo anterior a `desde`. */
+  function crearReparador(st0,rand){
+    const NM=ctx.nMeses;
+    const S=st0.S.slice(),E=new Int16Array(NW*D),P=new Uint8Array(NW*D),cov=new Int16Array(D*3);
+    const domMes=new Int16Array(NW*NM),domAnio=new Int16Array(NW*NA),irrN=new Int16Array(D);
+    let relajar=false;
+    function marcar(w,k,c,sg){
+      const o=w*D;
+      for(const [kk,mn] of J[k*3+c-1].efe){
+        const antes=P[o+kk]>0;
+        P[o+kk]+=sg;E[o+kk]+=sg*mn;
+        if(antes===P[o+kk]>0)continue;
+        const d=days[kk],s2=antes?-1:1;
+        if(d.wd===6){domMes[w*NM+ctx.mesIdx[kk]]+=s2;const a=anioIdx[o+kk];if(a>=0)domAnio[w*NA+a]+=s2}
+        if(d.irr&&irrHist[o+kk]===0)irrN[kk]+=s2;
+      }
+      cov[k*3+c-1]+=sg;
+    }
+    for(let w=0;w<NW;w++)for(let k=0;k<D;k++)if(S[w*D+k])marcar(w,k,S[w*D+k],1);
+    const minSem=(w,lunes)=>{const ks=ctx.semanas.get(lunes);if(!ks)return 0;let m=0;for(const kk of ks)m+=E[w*D+kk];return m};
+    function semanaOk(w,lunes){
+      const ks=ctx.semanas.get(lunes);if(!ks)return true;
+      const o=w*D;let m=0,pres=0,posibles=0,fest=0;
+      for(const kk of ks){
+        m+=E[o+kk];const oc=P[o+kk]>0;
+        if(oc)pres++;else if(!(days[kk].irr&&days[kk].wd!==6))posibles++;
+        if(oc&&days[kk].fer)fest++;
+      }
+      if(pres>6||posibles+(7-ks.length)<1+fest)return false;
+      const legal=days[ks[0]].legal,prom=Math.min(W[w].pactadaMin,legal);
+      if(!ctx.pacto||W[w].pactadaMin<legal)return m<=prom;
+      if(m>PACTO_MAX_SEMANA)return false;
+      if(m>legal){                                  // no más de 2 semanas seguidas sobre la jornada legal
+        const sobre=l=>ctx.semanas.has(l)&&minSem(w,l)>days[ctx.semanas.get(l)[0]].legal;
+        let run=1;for(let l=lunes-7;sobre(l);l-=7)run++;for(let l=lunes+7;sobre(l);l+=7)run++;
+        if(run>2)return false;
+      }
+      const cl=ctx.ciclos.get(cicloDe(lunes));let tot=0;cl.forEach(l=>{tot+=minSem(w,l)});
+      return tot<=prom*cl.length;
+    }
+    function finesOk(w,a){
+      const o=w*D;let ok=0;
+      for(const n of W[w].anios[a].sabs){
+        const k=n-H0;
+        if(k<0)continue;
+        if(k+1>=D||(!P[o+k]&&!P[o+k+1]))ok++;
+        if(ok>=ctx.sabados)return true;
+      }
+      return false;
+    }
+    // ¿es legal el turno que w tiene el día k (ya marcado)?
+    function legal(w,k){
+      const o=w*D,t=W[w],c=S[o+k],j=J[k*3+c-1];
+      for(const [kk,mn] of j.efe){if(AUS[o+kk]||E[o+kk]>600)return false;void mn}
+      const prev=k>0?S[o+k-1]:0,next=k+1<D?S[o+k+1]:0;
+      if(prev===3&&c!==3)return false;
+      if(c===3&&next&&next!==3)return false;
+      if(prev){const jp=J[(k-1)*3+prev-1],gap=(j.ini-jp.fin)/6e4;if(gap<jp.dur||(!relajar&&gap<POLITICA_DESCANSO_MIN))return false}
+      if(next){const jn=J[(k+1)*3+next-1],gap=(jn.ini-j.fin)/6e4;if(gap<j.dur||(!relajar&&gap<POLITICA_DESCANSO_MIN))return false}
+      const vistos=[];
+      for(const [kk] of j.efe){const l=days[kk].lunes;if(vistos.includes(l))continue;vistos.push(l);if(!semanaOk(w,l))return false}
+      const k0=j.efe[0][0],k1=j.efe[j.efe.length-1][0];
+      let run=k1-k0+1;for(let x=k0-1;x>=0&&P[o+x];x--)run++;for(let x=k1+1;x<D&&P[o+x];x++)run++;
+      if(run>MAX_CONSECUTIVOS)return false;
+      for(const [kk] of j.efe){
+        const d=days[kk];
+        if(!t.exento&&(d.wd===5||d.wd===6)){
+          if(d.wd===6){
+            const mi=ctx.mesIdx[kk];
+            if(domMes[w*NM+mi]>ctx.domMesTot[mi]-2)return false;
+            const a=anioIdx[o+kk];
+            if(a>=0&&domAnio[w*NA+a]>t.anios[a].cupo)return false;
+          }
+          if(ctx.sabados){const a=anioIdx[o+kk];if(a>=0&&!finesOk(w,a))return false}
+        }
+        if(d.irr&&kk>=kDesde){
+          if(irrHist[o+kk]===1)return false;
+          if(irrHist[o+kk]===0&&irrN[kk]>Math.floor(nSinHist[kk]/2))return false;
+        }
+      }
+      return true;
+    }
+    const poner=(w,k,c)=>{S[w*D+k]=c;marcar(w,k,c,1)};
+    const quitar=w=>k=>{const c=S[w*D+k];marcar(w,k,c,-1);S[w*D+k]=0;return c};
+    function probar(w,k,c){poner(w,k,c);if(legal(w,k))return true;quitar(w)(k);return false}
+    const falta=(k,c)=>req[k*3+c-1]-cov[k*3+c-1];
+    const libre=(w,k)=>!S[w*D+k];
+    const orden=()=>{const a=[...Array(NW).keys()];for(let i=a.length-1;i>0;i--){const r=Math.floor(rand()*(i+1));[a[i],a[r]]=[a[r],a[i]]}return a};
+    // turnos de w que se podrían soltar para tomar el hueco (misma semana y vecinas; domingos del mismo año)
+    function candidatos(w,k){
+      const o=w*D,out=[];
+      for(let x=Math.max(kDesde,k-10);x<=Math.min(kFin,k+10);x++)if(x!==k&&S[o+x])out.push(x);
+      if(days[k].wd>=5||days[k+1]?.wd===6){
+        const a=anioIdx[o+k];
+        for(let x=kDesde;x<=kFin;x++)if(S[o+x]&&Math.abs(x-k)>10&&(days[x].wd===6||(days[x].wd===5&&S[o+x]===3))&&anioIdx[o+x]===a)out.push(x);
+      }
+      for(let i=out.length-1;i>0;i--){const r=Math.floor(rand()*(i+1));[out[i],out[r]]=[out[r],out[i]]}
+      return out.slice(0,14);
+    }
+    // tapa el hueco (k,c) sin abrir otro; prof = cuántos huecos intermedios puede abrir y volver a tapar
+    function tapar(k,c,prof,veto){
+      for(const w of orden())if(libre(w,k)&&probar(w,k,c))return true;
+      for(const w of orden()){                       // cambia de turno a quien sobra ese mismo día
+        const c2=S[w*D+k];
+        if(!c2||c2===c||falta(k,c2)>=0)continue;
+        quitar(w)(k);if(probar(w,k,c))return true;poner(w,k,c2);
+      }
+      if(prof<=0)return false;
+      for(const w of orden()){                       // cambia de turno a quien está ese día y tapa el turno que deja
+        const c2=S[w*D+k];
+        if(!c2||c2===c||veto.includes(w))continue;
+        quitar(w)(k);
+        if(probar(w,k,c)){if(tapar(k,c2,prof-1,[...veto,w]))return true;quitar(w)(k)}
+        poner(w,k,c2);
+      }
+      for(const w of orden()){
+        if(!libre(w,k)||veto.includes(w))continue;
+        for(const r of candidatos(w,k)){
+          const cr=quitar(w)(r);
+          if(probar(w,k,c)){
+            if(falta(r,cr)<=0)return true;           // ese turno le sobraba al día
+            if(tapar(r,cr,prof-1,[...veto,w]))return true;
+            quitar(w)(k);
+          }
+          poner(w,r,cr);
+        }
+      }
+      return false;
+    }
+    const huecos=()=>{const h=[];for(let k=kDesde;k<=kFin;k++)for(let c=1;c<=3;c++)for(let i=falta(k,c);i>0;i--)h.push([k,c]);return h};
+    // corre un hueco a otro día (sin agregar huecos) para salir de donde ya no se puede tapar nada
+    function desplazar(){
+      const hs=huecos();if(!hs.length)return;
+      const [k,c]=hs[Math.floor(rand()*hs.length)];
+      for(const w of orden()){
+        if(!libre(w,k))continue;
+        for(const r of candidatos(w,k)){
+          const cr=quitar(w)(r);
+          if(probar(w,k,c)){if(falta(r,cr)>0)tapar(r,cr,1,[w]);return}
+          poner(w,r,cr);
+        }
+      }
+    }
+    // al final: completar la jornada pactada con turnos de lunes a sábado que no toquen domingo ni festivo,
+    // donde hay menos gente sobre el mínimo (no cambia los huecos; usa las horas que ya se pagan)
+    function rellenar(){
+      relajar=false;
+      for(let k=kDesde;k<=kFin;k++){
+        const d=days[k];
+        if(d.wd===6||d.fer)continue;
+        for(const w of orden()){
+          if(!libre(w,k)||(k>0&&S[w*D+k-1]===3))continue;
+          const ks=ctx.semanas.get(d.lunes);let m=0;for(const kk of ks)m+=E[w*D+kk];
+          if(m+450>W[w].pactadaMin)continue;
+          const cs=[1,2,3].filter(c=>!(c===3&&(days[k+1]?.wd===6||days[k+1]?.fer))&&cov[k*3+c-1]<Math.max(4,req[k*3+c-1]+2))
+            .sort((a,b)=>(cov[k*3+a-1]-req[k*3+a-1])-(cov[k*3+b-1]-req[k*3+b-1]));
+          for(const c of cs)if(probar(w,k,c))break;
+        }
+      }
+    }
+    let rellenado=false;
+    const fases=[{prof:0,rel:false},{prof:1,rel:false},{prof:1,rel:true},{prof:2,rel:true}];
+    let fase=0,cola=null,mejoro=false,vueltas=0,saltos=0;
+    const inicial=huecos().length;
+    return {
+      inicial,
+      // ms: tiempo de esta tajada; sobra: si hay tiempo para seguir buscando después de las fases
+      paso(ms,sobra=true){
+        const t0=Date.now();
+        while(Date.now()-t0<ms){
+          if(fase>=fases.length){
+            if(!sobra||!huecos().length)break;
+            desplazar();saltos++;
+            if(saltos%15===0){relajar=true;for(const [k,c] of huecos())if(falta(k,c)>0)tapar(k,c,1,[])}
+            continue;
+          }
+          if(!cola){cola=huecos();mejoro=false;relajar=fases[fase].rel}
+          if(!cola.length){
+            if(mejoro&&vueltas<3){vueltas++;cola=null;continue}
+            fase++;vueltas=0;cola=null;continue;
+          }
+          const [k,c]=cola.pop();
+          if(falta(k,c)>0&&tapar(k,c,fases[fase].prof,[]))mejoro=true;
+        }
+        const n=huecos().length;
+        return {listo:fase>=fases.length&&(!sobra||!n),avance:Math.min(1,fase/fases.length),faltan:n};
+      },
+      resultado(){
+        if(!rellenado){rellenado=true;rellenar()}
+        const rol={},hs=[];
+        W.forEach((t,w)=>{for(let k=0;k<=kFin;k++){const c=S[w*D+k];if(c)rol[`${t.id}|${days[k].iso}`]=NAME[c]}});
+        for(let k=kDesde;k<=kFin;k++)for(let c=1;c<=3;c++){const f=falta(k,c);if(f>0)hs.push({fecha:days[k].iso,turno:NAME[c],faltan:f})}
+        const kEne=dayNum(`${ctx.anio}-01-01`)-H0;
+        const cont={noches:[],domingos:[],festivos:[],M:[],T:[]};
+        let cambios=0,cambiosPronto=0;
+        W.forEach((t,w)=>{
+          const o=w*D;let n=0,dm=0,fe=0,m=0,ta=0;
+          for(let k=kEne;k<=kFin;k++){const s=S[o+k];if(s===3)n++;if(s===1)m++;if(s===2)ta++;if(P[o+k]&&days[k].wd===6)dm++;if(P[o+k]&&days[k].fer)fe++}
+          cont.noches.push(n);cont.domingos.push(dm);cont.festivos.push(fe);cont.M.push(m);cont.T.push(ta);
+          for(let k=kDesde;k<=kFin;k++){const pv=PREV[o+k];if(pv>=0&&pv!==S[o+k]){cambios++;if(k-kDesde<14)cambiosPronto++}}
+        });
+        return {rol,huecos:hs,faltan:hs.reduce((s2,h)=>s2+h.faltan,0),cont,cambios,cambiosPronto};
+      }
+    };
+  }
+  ctx._motor={base,set,get:()=>st,planDia,impedimento,crearReparador,NW,NA,PREV,pesoCambio};
   return ctx._motor;
 }
 
@@ -632,7 +848,7 @@ function cotas(ctx){
   const toque=doms.map(d=>requerido(d.n,'M',minimos,feriados)+requerido(d.n,'T',minimos,feriados)
     +Math.max(requerido(d.n-1,'N',minimos,feriados),requerido(d.n,'N',minimos,feriados)));
   const porMes={};doms.forEach(d=>{porMes[d.ym]=(porMes[d.ym]||0)+1});
-  const libresMin=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0)+7-(ctx.sabados||0);
+  const libresMin=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0)+(ctx.adicionales??7);
   const trabajables=Math.max(1,doms.length-libresMin);
   const cotaDomingos=Math.ceil(toque.reduce((s,v)=>s+v,0)/trabajables);
   const sem=['habil','habil','habil','habil','habil','habil','festivo'];
@@ -642,7 +858,7 @@ function cotas(ctx){
   const completos=W.filter(t=>!t.exento).length,exentos=W.length-completos;
   const capacidadDomingos=completos*trabajables+exentos*doms.length;
   const capacidadSemana=W.reduce((s,t)=>s+(ctx.pacto?Math.min(t.pactadaMin,42*60)/450:Math.floor(Math.min(t.pactadaMin,42*60)/450)),0);
-  return {domingosAnio:doms.length,libresMinimos:libresMin,sabados:ctx.sabados||0,trabajables,cotaDomingos,turnosSemana,cotaHoras,
+  return {domingosAnio:doms.length,libresMinimos:libresMin,sabados:ctx.sabados||0,adicionales:ctx.adicionales??7,trabajables,cotaDomingos,turnosSemana,cotaHoras,
     minimo:Math.max(cotaDomingos,cotaHoras),toqueTotal,toqueDomingo:Math.max(...toque),capacidadDomingos,capacidadSemana,
     faltaDomingos:Math.max(0,toqueTotal-capacidadDomingos),faltaSemana:Math.max(0,turnosSemana-capacidadSemana)};
 }
@@ -773,7 +989,7 @@ function revisar(input,rol){
         const libres=ns.filter(n=>weekday(n)===6&&!trabaja(id,n)).length;
         if(libres<2)h('Art. 38 inc. 4','2 domingos libres en el mes',id,m,'INCUMPLE',`${libres} domingo(s) completo(s) libre(s)`);
       });
-      aniosContrato(t.inicio||`${anio}-01-01`,H0,fin).forEach(([a0,a1])=>{
+      if(String(input.articulo38)!=='2')aniosContrato(t.inicio||`${anio}-01-01`,H0,fin).forEach(([a0,a1])=>{
         const doms=[];for(let n=a0;n<a1;n++)if(weekday(n)===6)doms.push(n);
         const conocidos=doms.filter(n=>n<=fin&&n>=H0);
         const libres=conocidos.filter(n=>!trabaja(id,n)).length;
@@ -832,10 +1048,20 @@ function crearGenerador(input,opts={}){
   let hechosH=0,mejor=null,mejorH=null,fallas=0;
   const motivos={};
   let ultimoFallo=null;
-  const listo=()=>hechos>=total&&(mejor||hechosH>=totalHuecos);
+  // reacomodo (si no cupo un rol completo): unidades de avance y tiempo máximo
+  const R=opts.reacomodo===false?0:10,msMax=opts.msReacomodo||8000;
+  let rep=null,repRes=null,repMs=0;
+  const generado=()=>hechos>=total&&(mejor||hechosH>=totalHuecos);
+  const listo=()=>generado()&&(!!mejor||!R||!mejorH||!!repRes);
   return {
-    ctx,total:total+totalHuecos,
+    ctx,total:total+totalHuecos+R,
     paso(n=5){
+      if(generado()&&!listo()){
+        if(!rep)rep=motor(ctx).crearReparador(mejorH.st,rng(semilla+5));
+        const t0=Date.now(),p=rep.paso(Math.min(150,msMax-repMs));repMs+=Date.now()-t0;p.avance=Math.max(p.avance*0.5,repMs/msMax);
+        if(p.listo||repMs>=msMax)repRes=rep.resultado();
+        return {hechos:total+totalHuecos+Math.round((repRes?1:p.avance)*R),total:total+totalHuecos+R,listo:listo(),validos:hechos-fallas,mejor:null};
+      }
       for(let i=0;i<n&&!listo();i++){
         if(hechos<total){
           const rand=rng(semilla+hechos*7919);
@@ -845,28 +1071,38 @@ function crearGenerador(input,opts={}){
           if(!mejor||r.puntaje<mejor.puntaje)mejor=r;
         }else{
           const rand=rng(semilla+99991+hechosH*7919);
-          const r=intento(ctx,rand,{ruido:hechosH===0?0:40+hechosH*3,umbralRelleno:hechosH%2?220:160,reintentos:4,huecos:true});
+          const r=intento(ctx,rand,{ruido:hechosH===0?0:40+hechosH*3,umbralRelleno:hechosH%2?220:160,reintentos:4,huecos:true,sinRelleno:R>0});
           hechosH++;
           if(!mejorH||r.puntaje<mejorH.puntaje)mejorH=r;
         }
       }
       const h=mejor?0:hechosH;
-      return {hechos:Math.min(total,hechos)+h,total:mejor?total:total+totalHuecos,listo:listo(),validos:hechos-fallas,mejor:mejor?.puntaje??null};
+      return {hechos:Math.min(total,hechos)+h,total:mejor?total:total+totalHuecos+R,listo:listo(),validos:hechos-fallas,mejor:mejor?.puntaje??null};
     },
     resultado(){
       const base={cotas:c0};
-      const elegido=mejor||mejorH;
+      let elegido=mejor||mejorH;
       if(!elegido){
         const top=Object.entries(motivos).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
         return {...base,ok:false,motivo:ultimoFallo?.motivo||'No se encontró un rol válido',bloqueos:top};
       }
-      const hallazgos=revisar(input,elegido.rol);
-      const legales=hallazgos.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan'&&x.regla!=='Dotación mínima por turno');
-      const completo=!mejorH||!!mejor;
+      let hallazgos=revisar(input,elegido.rol);
+      let legales=hallazgos.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan'&&x.regla!=='Dotación mínima por turno');
+      let reacomodo=null;
+      if(!mejor&&repRes&&repRes.faltan<elegido.faltan){
+        // el reacomodo solo se usa si la revisión legal independiente lo deja igual de limpio
+        const h2=revisar(input,repRes.rol);
+        const l2=h2.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan'&&x.regla!=='Dotación mínima por turno');
+        if(l2.length<=legales.length){
+          reacomodo={antes:elegido.faltan,despues:repRes.faltan};
+          elegido={...elegido,...repRes};hallazgos=h2;legales=l2;
+        }
+      }
+      const completo=!mejorH||!!mejor||elegido.faltan===0;
       const top=Object.entries(motivos).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
       return {...base,ok:legales.length===0&&completo,legal:legales.length===0,parcial:!completo,rol:elegido.rol,hallazgos,
         huecos:completo?[]:elegido.huecos,faltan:completo?0:elegido.faltan,puntaje:elegido.puntaje,cont:elegido.cont,
-        cambios:elegido.cambios,cambiosPronto:elegido.cambiosPronto,bloqueos:completo?[]:top,
+        cambios:elegido.cambios,cambiosPronto:elegido.cambiosPronto,bloqueos:completo?[]:top,reacomodo,
         motivo:legales.length?'El rol generado no pasó la revisión legal independiente':completo?'':'Con estos trabajadores no alcanza para cubrir la dotación mínima'};
     }
   };
@@ -1002,8 +1238,35 @@ function desdePlanes(plans){
   return {historia,conocidos,ausencias};
 }
 
+/* ================================================================== SIMULADOR (¿cuánta gente necesito?) */
+/* Arma una entrada ficticia para probar una combinación de personal sin tocar a nadie: ft personas de jornada
+   completa (42 h) y pt part-time de fin de semana (20 h, solo sábado, domingo y festivos), todas con años de
+   contrato que calzan con el año calendario y `vacaciones` días corridos de feriado repartidos en el año. */
+function armarSimulacion(p){
+  const anio=Number(p.anio),ft=Math.max(0,Math.round(Number(p.ft)||0)),pt=Math.max(0,Math.round(Number(p.pt)||0));
+  const vac=Math.max(0,Math.min(60,Math.round(Number(p.vacaciones)||0)));
+  const fer={...feriadosLegales(anio),...feriadosLegales(anio+1)};
+  const trabajadores=[],ausencias={};
+  for(let i=0;i<ft;i++){
+    const id=`__simJ${i+1}`;trabajadores.push({id,nombre:`Jornada completa ${i+1}`,inicio:`${anio-5}-01-01`,horas:42});
+    if(vac){const d0=dayNum(`${anio}-${String(i%12+1).padStart(2,'0')}-${String(4+(i*7)%14).padStart(2,'0')}`),set=new Set();for(let k=0;k<vac;k++)set.add(isoOf(d0+k));ausencias[id]=set}
+  }
+  const semana=new Set();for(let n=dayNum(`${anio}-01-01`);n<=dayNum(`${anio+1}-01-01`);n++)if(weekday(n)<5&&!fer[isoOf(n)])semana.add(isoOf(n));
+  for(let i=0;i<pt;i++){const id=`__simF${i+1}`;trabajadores.push({id,nombre:`Fin de semana ${i+1}`,inicio:`${anio-5}-01-01`,horas:20});ausencias[id]=semana}
+  return {anio,desde:`${anio}-01-01`,trabajadores,ausencias,minimos:p.minimos||DEFAULTS.minimos,pacto:!!p.pacto,sabados:p.sabados||0,articulo38:p.articulo38==='2'?'2':'7'};
+}
+// Costo mensual de una combinación: sueldos brutos de la planta y turnos sin cubrir pagados como turno extra
+// (7,5 h efectivas con 50 % de recargo; valor hora = sueldo / 30 × 28 / (4 × 42), fórmula de la DT).
+function costoSimulacion(p){
+  const sJ=Number(p.sueldoJornada)||0,sF=Number(p.sueldoFinde)||0;
+  const hora=sJ/30*28/(4*42),turnoExtra=Math.round(hora*1.5*7.5);
+  const turnosMes=(Number(p.faltan)||0)/12;
+  const planta=(Number(p.ft)||0)*sJ+(Number(p.pt)||0)*sF,extra=Math.round(turnosMes*turnoExtra);
+  return {turnoExtra,turnosMes,planta,extra,total:planta+extra};
+}
+
 const API={DEFAULTS,SHIFTS,IRRENUNCIABLES,feriadosLegales,jornadaLegalMin,crearGenerador,generar,revisar,cotas,
-  preparar,aPlanes,desdePlanes,crearRecomendador,requerido,_interno:{dayNum,isoOf,weekday,localToUtc,splitByDay,efectivoPorDia,jornada,solsticio,FERIADOS_MANUAL}};
+  preparar,aPlanes,desdePlanes,crearRecomendador,requerido,armarSimulacion,costoSimulacion,_interno:{dayNum,isoOf,weekday,localToUtc,splitByDay,efectivoPorDia,jornada,solsticio,FERIADOS_MANUAL}};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 root.RolPlanningCalc=API;
 })(typeof window!=='undefined'?window:globalThis);
