@@ -185,7 +185,7 @@ permanecen fuera del módulo.
 
 ### Inventarios
 
-Módulo nuevo, **fuera de `state`**: no usa `app_state` ni `save()`. Los datos viven en tablas `inv_*` de Supabase y se leen y escriben solo mediante funciones RPC (`src/modules/inventory/inventory-api.js`, `window.InventoryApi`). La interfaz (`inventory.js`, `window.InventoryUI`) se pinta en `#inventoryRoot` y se activa al abrir la vista `inventory`. Si las migraciones no están aplicadas, muestra «Aún no está habilitado». Detalle en `docs/inventarios.md`.
+Módulo nuevo, **fuera de `state`**: no usa `app_state` ni `save()`. Los datos viven en tablas `inv_*` de Supabase y se leen y escriben solo mediante funciones RPC (`src/modules/inventory/inventory-api.js`, `window.InventoryApi`). La interfaz (`inventory.js`, `window.InventoryUI`) se pinta en `#inventoryRoot` y se activa al abrir la vista `inventory`. Si las migraciones no están aplicadas, muestra «Aún no está habilitado». Detalle en `docs/inventarios.md`. La pestaña «Pedido sugerido» (`inventory-order-calc.js` e `inventory-order.js`) calcula cuánto pedir a cada proveedor con las ventas de 4 semanas y las recepciones; no guarda datos (ver `docs/pedido-resultado-portal.md`).
 
 ## Resumen de propiedad del estado principal
 
@@ -276,6 +276,8 @@ Las siguientes vistas y flujos existen hoy, pero no están extraídos como módu
 | Reportes | Vista `reports`, reportes operativos/contables, CSV, Excel (`docs/reportes-excel.md`) e impresión. Botón «Informe mensual» (solo administrador, `src/modules/monthly-report/`): PDF de 2 páginas con lo más importante del mes; ver `docs/vacaciones-litros-informe-mensual.md` |
 | Cierre de mes | Vista `monthClose` (solo administrador, `src/modules/month-close/`): revisa que no falte nada, genera liquidación, informe y respaldo, y cierra el mes con `MonthClosureModule`; ver `docs/cierre-faltantes-ficha-pagos.md` |
 | Calendario de pagos | Vista `payments` (solo administrador, `src/modules/payments/`): facturas aprobadas, mantenciones y pagos anotados a mano (`state.payments`) por día y por semana; ver `docs/cierre-faltantes-ficha-pagos.md` |
+| Resultado del mes | Vista `monthResult` (solo administrador, `src/modules/month-result/`): lo que entró, lo que salió y cuánto quedó en el mes, cascada, 12 meses y PDF; no guarda datos; ver `docs/pedido-resultado-portal.md` |
+| Portal de trabajadoras | Vista `workerAccess` (solo administrador, `src/modules/worker-portal/worker-access.js`): da, pausa y quita el acceso al Portal de la trabajadora (pantalla aparte `worker-portal.js` para cuentas `WORKER`); requiere la migración `20261222120000` y la Edge Function `invite-worker`; ver `docs/pedido-resultado-portal.md` |
 | Ficha 360 | Vista oculta `profile` (administrador y jefas, `src/modules/employee-profile/`): el último año de una persona, con PDF; se abre con `EmployeeProfile.open(id)` desde el perfil del mes; ver `docs/cierre-faltantes-ficha-pagos.md` |
 | Auditoría | Vista `audit`, más una auditoría auxiliar en clave local separada |
 | Ausencias | Vista `absences`, sincronización de ejecuciones y cobertura de reemplazos |

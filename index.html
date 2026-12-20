@@ -4900,7 +4900,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/suppliers/suppliers.css">
 <link rel="stylesheet" href="src/modules/coffee/coffee.css">
 <link rel="stylesheet" href="src/modules/fuel/fuel.css">
-<link rel="stylesheet" href="src/ui-estacion.css?v=20261221-cierre">
+<link rel="stylesheet" href="src/ui-estacion.css?v=20261222-portal">
 <link rel="stylesheet" href="src/modules/cash-control/cash-control.css?v=20261218b-ident">
 <link rel="stylesheet" href="src/modules/invoice-cost/invoice-cost.css">
 <link rel="stylesheet" href="src/modules/documents/documents.css">
@@ -6050,6 +6050,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <div class="nav-group-title">Personas</div>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="employees"><span>◉</span>Trabajadores</button>
     <button class="nav-btn role-admin-visible" data-view="team"><span>◍</span>Equipo de estación</button>
+    <button class="nav-btn role-admin-visible" data-view="workerAccess"><span>▢</span>Portal de trabajadoras</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="evaluations"><span>★</span>Evaluaciones mensuales</button>
     <button class="nav-btn role-admin-visible" data-view="documents"><span>🗎</span>Documentos</button>
   </div>
@@ -6057,6 +6058,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
   <div class="nav-group">
     <div class="nav-group-title">Dinero y reportes</div>
     <button class="nav-btn role-admin-visible" data-view="finance"><span>$</span>Finanzas</button>
+    <button class="nav-btn role-admin-visible" data-view="monthResult"><span>＝</span>Resultado del mes</button>
     <button class="nav-btn role-admin-visible" data-view="payments"><span>▦</span>Calendario de pagos</button>
     <button class="nav-btn role-admin-visible" data-view="sales"><span>$</span>Ventas</button>
     <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
@@ -6694,6 +6696,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="tanks" class="view"><div id="tanksRoot"></div></section>
     <section id="monthClose" class="view"><div id="monthCloseRoot"></div></section>
     <section id="payments" class="view"><div id="paymentsRoot"></div></section>
+    <section id="monthResult" class="view"><div id="monthResultRoot"></div></section>
+    <section id="workerAccess" class="view"><div id="workerAccessRoot"></div></section>
     <section id="profile" class="view"><div id="profileRoot"></div></section>
     <section id="maintenance" class="view"><div id="maintenanceRoot"></div></section>
     <section id="requests" class="view"><div id="requestsRoot"></div></section>
@@ -17043,6 +17047,24 @@ document.querySelectorAll('.nav-btn').forEach(button=>{
 function authenticatedUser(){
   return window.ShiftControlAuth?.legacyUser()||null;
 }
+// Portal de la trabajadora: una cuenta sin membresía pero con acceso al
+// portal (rol WORKER) no carga el estado de la empresa ni el panel; abre su
+// propia pantalla. Devuelve true si la sesión es de trabajadora.
+function openWorkerPortalIfWorker(){
+  if(window.AuthContext?.get?.()?.role!=='WORKER')return false;
+  const screen=document.getElementById('loginScreen');
+  if(screen){
+    screen.classList.add('hidden');
+    screen.setAttribute('aria-hidden','true');
+  }
+  if(window.WorkerPortal?.boot){
+    window.WorkerPortal.boot();
+  }else{
+    window.ShiftControlAuth?.signOut?.().catch(()=>{});
+    showLoginScreen('El portal no está disponible en esta versión. Recarga la página.');
+  }
+  return true;
+}
 function applyAuthenticatedIdentity(user){
   if(!user)return;
   document.body.dataset.authenticated='true';
@@ -17161,6 +17183,7 @@ async function loginShiftControl(event){
 
   try{
     await window.ShiftControlAuth.signIn(email,password,{remember});
+    if(openWorkerPortalIfWorker())return false;
     await window.ShiftControlStorage?.bootstrap();
     const user=authenticatedUser();
     applyAuthenticatedIdentity(user);
@@ -17249,6 +17272,7 @@ async function acceptShiftControlInvitation(event){
 
   try{
     await window.ShiftControlAuth.acceptInvitation(password);
+    if(openWorkerPortalIfWorker())return false;
     await window.ShiftControlStorage?.bootstrap();
     const user=authenticatedUser();
     applyAuthenticatedIdentity(user);
@@ -17284,6 +17308,7 @@ async function completeShiftControlRecovery(event){
 
   try{
     await window.ShiftControlAuth.completeRecovery(password);
+    if(openWorkerPortalIfWorker())return false;
     await window.ShiftControlStorage?.bootstrap();
     const user=authenticatedUser();
     applyAuthenticatedIdentity(user);
@@ -17332,6 +17357,7 @@ async function initializeShiftControlAuth(){
       showRecoveryScreen();
       return;
     }
+    if(openWorkerPortalIfWorker())return;
     const user=authenticatedUser();
     if(user){
       await window.ShiftControlStorage?.bootstrap();
@@ -18838,12 +18864,14 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <!-- Versión fija y huella: el navegador no ejecuta el archivo si el CDN entrega otro. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="src/config.js"></script>
-<script src="src/auth.js?v=20261218-olvide"></script>
+<script src="src/auth.js?v=20261222-portal"></script>
 <script src="src/app/permissions.js?v=20261221-cierre"></script>
 <script src="src/app/areas.js"></script>
 <script src="src/modules/inventory/inventory-api.js"></script>
-<script src="src/modules/inventory/inventory.js"></script>
+<script src="src/modules/inventory/inventory.js?v=20261222-pedido"></script>
 <script src="src/modules/inventory/inventory-sales.js"></script>
+<script src="src/modules/inventory/inventory-order-calc.js?v=20261222-pedido"></script>
+<script src="src/modules/inventory/inventory-order.js?v=20261222-pedido"></script>
 <script src="src/modules/coffee/coffee.js?v=20261218-pulido2"></script>
 <script src="src/modules/fuel/fuel-calc.js"></script>
 <script src="src/modules/fuel/fuel-import.js?v=20261220-saldos"></script>
@@ -18866,6 +18894,11 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/employee-profile/employee-profile.js?v=20261221-cierre"></script>
 <script src="src/modules/payments/payments-calc.js?v=20261221-cierre"></script>
 <script src="src/modules/payments/payments.js?v=20261221-cierre"></script>
+<script src="src/modules/month-result/month-result-calc.js?v=20261222-resultado"></script>
+<script src="src/modules/month-result/month-result.js?v=20261222-resultado"></script>
+<script src="src/modules/worker-portal/worker-portal-calc.js?v=20261222-portal"></script>
+<script src="src/modules/worker-portal/worker-portal.js?v=20261222-portal"></script>
+<script src="src/modules/worker-portal/worker-access.js?v=20261222-portal"></script>
 <script src="src/modules/cash-control/cash-calc.js?v=20261211c-efectivo"></script>
 <script src="src/modules/cash-control/cash-import.js?v=20261216a-ident"></script>
 <script src="src/modules/cash-control/cash-charts.js?v=20261218a-paginas"></script>
@@ -18890,8 +18923,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
 <script src="src/modules/invoices/invoice-pdf.js?v=20261218-cantidad"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
-<script src="src/v20-interface.js?v=20261221-cierre"></script>
-<script src="src/ui-papel.js?v=20261221-cierre"></script>
+<script src="src/v20-interface.js?v=20261222-portal"></script>
+<script src="src/ui-papel.js?v=20261222-portal"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>
@@ -18907,7 +18940,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/exports/report-excel.js"></script>
 <script src="src/ui-report-export.js?v=20261218-pulido"></script>
 <script src="src/ui-inbox.js"></script>
-<script src="src/storage.js?v=20261218-cache-jefe"></script>
+<script src="src/storage.js?v=20261222-portal"></script>
 
 <script src="src/app/state.js"></script>
 <script src="src/app/bridge.js"></script>

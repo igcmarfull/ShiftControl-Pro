@@ -22,8 +22,8 @@
   const MENU_GROUPS=[
     ['Hoy',[['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['handoff','Entrega de turno'],['incidents','Incidencias'],['checklists','Checklist operativo'],['maintenance','Mantenciones'],['daily-summary','Cierre del día']]],
     ['Turnos y asistencia',[['planning','Planificación'],['weekly','Vista semanal'],['rolPlanning','Planificación rol'],['absences','Ausencias y cobertura'],['requests','Solicitudes'],['actual','Registro real'],['execution','Ejecución diaria'],['additional','Jornadas adicionales']]],
-    ['Personas',[['employees','Trabajadores'],['team','Equipo de estación'],['evaluations','Evaluaciones'],['documents','Documentos']]],
-    ['Dinero y reportes',[['finance','Finanzas'],['payments','Calendario de pagos'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['tanks','Estanques'],['reports','Reportes'],['monthClose','Cierre de mes']]],
+    ['Personas',[['employees','Trabajadores'],['team','Equipo de estación'],['workerAccess','Portal de trabajadoras'],['evaluations','Evaluaciones'],['documents','Documentos']]],
+    ['Dinero y reportes',[['finance','Finanzas'],['monthResult','Resultado del mes'],['payments','Calendario de pagos'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['tanks','Estanques'],['reports','Reportes'],['monthClose','Cierre de mes']]],
     ['Tienda y compras',[['inventory','Inventarios'],['coffee','Máquinas de café'],['invoices','Facturas y compras'],['invcost','Costo de facturas'],['suppliers','Proveedores']]],
     ['Sistema',[['audit','Historial'],['settings','Configuración']]]
   ];

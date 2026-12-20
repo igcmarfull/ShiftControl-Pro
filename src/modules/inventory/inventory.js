@@ -61,6 +61,7 @@ function unitPlural(name){
 /* ------------------------------------------------- íconos y gráficos */
 
 const ICONS={
+  ped:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h3"/>',
   tienda:'<path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/>',
   cigarrillos:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 9h12"/><path d="M10 13h4"/>',
   lubricantes:'<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
@@ -276,7 +277,7 @@ async function load(){
     await refreshOverview();
     S.status='ready';
     S.online=true;
-    if(!['home','mov','apr','aud'].includes(S.view)&&!S.view.startsWith('inv:')&&!S.view.startsWith('count:'))S.view='home';
+    if(!['home','mov','apr','aud','ped'].includes(S.view)&&!S.view.startsWith('inv:')&&!S.view.startsWith('count:'))S.view='home';
     await loadView(true);
   }catch(error){
     const info=Api.classify(error);
@@ -322,6 +323,9 @@ async function loadView(initial){
         shortages:await Api.reportShortages(item.id)
       };
     }
+  }else if(view==='ped'&&window.InventoryOrder){
+    await Promise.all(invList().filter(item=>item.active).map(item=>ensureProducts(item.id,true)));
+    await window.InventoryOrder.load();
   }else if(view==='mov'){
     S.movs=await Api.movements(S.companyId,{
       inventoryId:S.movFilter.inv==='todos'?null:S.movFilter.inv,kind:S.movFilter.kind||null,limit:150
@@ -409,10 +413,11 @@ function titleOf(product,base){
 function tabs(){
   const items=[['home','Panel','home']];
   invList().filter(item=>item.active).forEach(item=>items.push([`inv:${item.code}`,item.name,item.code]));
+  if(window.InventoryOrder)items.push(['ped','Pedido sugerido','ped']);
   items.push(['mov','Movimientos','mov'],['apr','Aprobaciones','apr']);
   if(isAdmin())items.push(['aud','Auditoría','aud']);
   const pending=S.overview?.pending_total||0;
-  return `<div class="inv-tabs" role="tablist">${items.map(([key,label,icon])=>`<button role="tab" class="${S.view===key||(S.view.startsWith('count:')&&key==='inv:'+S.view.slice(6))?'on':''}" data-go="${key}">${ico(icon)}<span>${esc(label)}</span>${key==='apr'&&pending?`<span class="inv-badge">${pending}</span>`:''}</button>`).join('')}</div>`;
+  return `<div class="inv-tabs" role="tablist">${items.map(([key,label,icon])=>`<button role="tab" class="${S.view===key||(S.view.startsWith('count:')&&key==='inv:'+S.view.slice(6))?'on':''}" data-go="${key}">${ico(icon)}<span>${esc(label)}</span>${key==='apr'&&pending?`<span class="inv-badge">${pending}</span>`:''}${key==='ped'&&window.InventoryOrder.badge()?`<span class="inv-badge">${window.InventoryOrder.badge()}</span>`:''}</button>`).join('')}</div>`;
 }
 function nav(){
   return `<div class="inv-nav">${tabs()}${syncHtml()}</div>`;
@@ -1680,6 +1685,7 @@ function render(){
   else if(S.view==='home')html=viewHome();
   else if(S.view.startsWith('inv:'))html=viewInventory();
   else if(S.view.startsWith('count:'))html=viewCount();
+  else if(S.view==='ped'&&window.InventoryOrder)html=window.InventoryOrder.view();
   else if(S.view==='mov')html=viewMovements();
   else if(S.view==='apr')html=viewApprovals();
   else if(S.view==='aud'&&isAdmin())html=viewAudit();
@@ -1748,7 +1754,8 @@ function init(){
 }
 
 window.addEventListener('inventory:changed',()=>{if(S.companyId)refreshSilently()});
-window.InventoryUI={init,onShow,onHide,state:S};
+// Piezas que usa la pestaña Pedido sugerido (inventory-order.js).
+window.InventoryUI={init,onShow,onHide,state:S,parts:{head,nav,ico,render:()=>render()}};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
 else init();
 })();

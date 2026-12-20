@@ -243,6 +243,26 @@
     return Object.freeze(context);
   }
 
+  async function loadWorkerContext(user,profile){
+    try{
+      const {data,error}=await getClient().rpc('worker_portal_me');
+      if(error||!data||!data.company_id||!data.employee_id)return null;
+      return Object.freeze({
+        userId:user.id,
+        email:user.email||data.email||'',
+        displayName:data.display_name||profile?.display_name||'',
+        companyId:data.company_id,
+        companyName:data.company_name||'',
+        role:'WORKER',
+        area:null,
+        employeeId:String(data.employee_id),
+        legacyRole:null
+      });
+    }catch(error){
+      return null;
+    }
+  }
+
   async function loadContext(user){
     const supabaseClient=getClient();
     const profileResult=await supabaseClient
@@ -274,6 +294,13 @@
     if(membershipResult.error)throw membershipResult.error;
 
     const memberships=membershipResult.data||[];
+    // Sin membresía puede ser una cuenta del Portal de la trabajadora
+    // (migración 20261222120000). Si la función no existe o no responde,
+    // se mantiene el error de siempre.
+    if(memberships.length===0){
+      const worker=await loadWorkerContext(user,profileResult.data);
+      if(worker)return worker;
+    }
     if(memberships.length!==1){
       throw accessError(
         'Tu cuenta no tiene una empresa activa asignada.',

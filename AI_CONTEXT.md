@@ -48,6 +48,8 @@ Saldo de vacaciones (`src/modules/vacations/`, pestaña de Solicitudes, saldo in
 
 Cierre de mes guiado (vista `monthClose`, `src/modules/month-close/`), análisis de faltantes (Finanzas → Faltantes → «Análisis», `src/modules/shortages/shortages-analysis*.js`), Ficha 360 (vista oculta `profile`, `EmployeeProfile.open(id)`, también para jefas sin montos) y calendario de pagos (vista `payments`, `src/modules/payments/`) no necesitan migración. Colecciones nuevas solo del administrador: `state.payments` y `state.monthCloseSteps`. Ver `docs/cierre-faltantes-ficha-pagos.md`.
 
+Pedido sugerido (Inventarios → pestaña `ped`, `src/modules/inventory/inventory-order*.js`) y Resultado del mes (vista `monthResult`, `src/modules/month-result/`) no guardan datos ni necesitan migración. El Portal de la trabajadora (`src/modules/worker-portal/`) usa el rol `WORKER`, que NO está en `company_memberships`: vive en `worker_accounts` y solo lee con funciones `worker_portal_*` (migración `20261222120000`, pendiente de aplicar, y Edge Function `invite-worker`, pendiente de publicar). Una sesión `WORKER` no carga el estado ni el panel (`openWorkerPortalIfWorker()` en `index.html`, `resolveContext()` devuelve null). No agregar trabajadoras a `company_memberships`. Ver `docs/pedido-resultado-portal.md`.
+
 ## Orden de carga relevante
 
 Antes del bloque monolítico se cargan:

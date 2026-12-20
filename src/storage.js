@@ -346,6 +346,8 @@
 
   async function resolveContext() {
     let context = window.AuthContext?.get?.() || null;
+    // Las cuentas del Portal de la trabajadora no leen ni escriben app_state.
+    if (context?.role === 'WORKER') return null;
     if (context) return context;
 
     if (window.ShiftControlAuth?.isInvitationPending?.()) {
@@ -357,7 +359,7 @@
       context = window.AuthContext?.get?.() || null;
     }
 
-    return context;
+    return context?.role === 'WORKER' ? null : context;
   }
 
   function isMissingFunction(error) {
