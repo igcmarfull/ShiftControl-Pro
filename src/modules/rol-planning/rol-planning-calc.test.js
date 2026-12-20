@@ -181,6 +181,33 @@ prueba('part-time de fin de semana: el recomendador dice cuántas y qué turnos 
   assert.ok(Object.keys(r.rol).filter(k=>k.startsWith('PT')).every(k=>!dias.has(k.split('|')[1])),'las part-time no trabajan de lunes a viernes hábiles');
   console.log(`   12 + ${f.cantidad} part-time${f.minimos?.irrenunciable?' (irrenunciables '+JSON.stringify(f.minimos.irrenunciable)+')':''} · PT1: ${f.turnos[0].combos.map(c=>(c.sab||'-')+'/'+(c.dom||'-')+'×'+c.veces).join(' ')}`);
 });
+prueba('art. 38 bis con 3 sábados: 3 domingos más por persona, fines de semana libres y menos turnos sin cubrir',()=>{
+  const fer={...C.feriadosLegales(2027),...C.feriadosLegales(2028)};
+  const dias=new Set();for(let n=dayNum('2027-01-01');n<=dayNum('2028-01-01');n++)if(C._interno.weekday(n)<5&&!fer[isoOf(n)])dias.add(isoOf(n));
+  const doce=[...Array(12)].map((_,i)=>({id:`F${i+1}`,inicio:'2020-01-01',horas:42}));
+  const pt=[{id:'PT1',inicio:'2020-01-01',horas:20},{id:'PT2',inicio:'2020-01-01',horas:20}];
+  const inp={anio:2027,desde:'2027-01-01',trabajadores:[...doce,...pt],minimos:{habil:{M:3,T:4,N:2},festivo:{M:3,T:4,N:2}},pacto:true,
+    ausencias:{PT1:dias,PT2:dias}};
+  const sin=C.generar(inp,{intentos:4}),con=C.generar({...inp,sabados:3},{intentos:4});
+  assert.strictEqual(con.cotas.trabajables,sin.cotas.trabajables+3,'3 domingos trabajables más por persona');
+  assert.ok(con.legal,'con sábados el rol es legal');
+  assert.strictEqual(inc(con.hallazgos).filter(h=>h.regla!=='Dotación mínima por turno').length,0,'sin incumplimientos legales');
+  const fines=con.hallazgos.filter(h=>h.regla==='Sábados en reemplazo de domingos, junto a un domingo libre');
+  assert.strictEqual(fines.length,12,'se revisa cada persona de jornada completa');
+  assert.ok(fines.every(h=>h.estado==='OK'),'cada una tiene al menos 3 fines de semana libres');
+  assert.ok(con.hallazgos.some(h=>h.regla==='Acuerdo escrito: domingos adicionales cambiados por sábados'),'avisa que requiere el acuerdo escrito');
+  assert.ok(con.faltan<sin.faltan,`con sábados faltan ${con.faltan}, sin sábados ${sin.faltan}`);
+  console.log(`   12 + 2 part-time, 3-4-2 todos los días, con pacto: faltan ${sin.faltan} sin sábados y ${con.faltan} con 3 sábados`);
+});
+prueba('revisión con 3 sábados detecta un año sin fines de semana libres',()=>{
+  const uno=[{id:'X',inicio:null,horas:42}];
+  const rol={};
+  for(let n=dayNum('2027-01-01');n<=dayNum('2027-12-31');n++)if(C._interno.weekday(n)===5)rol[`X|${isoOf(n)}`]='M';   // todos los sábados
+  const cero={habil:{M:0,T:0,N:0},festivo:{M:0,T:0,N:0}};
+  const r=reglas(C.revisar({anio:2027,desde:'2027-01-01',trabajadores:uno,minimos:cero,sabados:3},rol));
+  assert.ok(r.includes('Sábados en reemplazo de domingos, junto a un domingo libre'),r.join(' | '));
+  assert.ok(!reglas(C.revisar({anio:2027,desde:'2027-01-01',trabajadores:uno,minimos:cero},rol)).includes('Sábados en reemplazo de domingos, junto a un domingo libre'),'sin acuerdo no se exige');
+});
 
 console.log(fallas?`\n${fallas} prueba(s) fallaron`:'\nTodas las pruebas pasaron');
 process.exit(fallas?1:0);

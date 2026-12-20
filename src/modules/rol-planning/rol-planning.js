@@ -19,7 +19,7 @@ const pad=n=>String(n).padStart(2,'0');
 const diasMes=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
 const hoy=new Date();
 
-const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,cantidad:null,puestos:null,horas:{},pacto:false,
+const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,cantidad:null,puestos:null,horas:{},pacto:false,sabados:0,
   busy:false,progreso:0,resultado:null,entrada:null,mes:1,error:'',guardado:null,rec:null};
 
 function loadPrefs(){
@@ -30,10 +30,11 @@ function loadPrefs(){
     if(Number(p.cantidad)>=2)S.cantidad=Math.min(40,Math.round(Number(p.cantidad)));
     if(p.horas&&typeof p.horas==='object')S.horas=p.horas;
     S.pacto=p.pacto===true;
+    S.sabados=[1,2,3].includes(p.sabados)?p.sabados:0;
   }catch(_){}
   if(!S.minimos)S.minimos=JSON.parse(JSON.stringify(Calc().DEFAULTS.minimos));
 }
-function savePrefs(){try{localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto}))}catch(_){}}
+function savePrefs(){try{localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto,sabados:S.sabados}))}catch(_){}}
 
 /* ------------------------------------------------------------ datos de la app */
 const appState=()=>window.ShiftControlState?.get?.()||window.state||{};
@@ -89,7 +90,7 @@ function armarEntrada(){
     }
     ausencias[p.id]=dias;
   });
-  return {anio:S.anio,desde,minimos:S.minimos,pacto:S.pacto,feriadosExtra,historia,conocidos,ausencias,previo,
+  return {anio:S.anio,desde,minimos:S.minimos,pacto:S.pacto,sabados:S.sabados,feriadosExtra,historia,conocidos,ausencias,previo,
     trabajadores:ps.map(p=>({id:p.id,nombre:p.nombre,inicio:/^\d{4}-\d{2}-\d{2}$/.test(p.start||'')?p.start:null,horas:horasDe(p.id),vacante:!!p.vacante}))};
 }
 
@@ -217,7 +218,10 @@ function vistaConfig(){
     <p class="rolp-mini">Elige cuántas personas tiene el rol y quién ocupa cada puesto. La jornada viene en 42 h (el máximo legal). Con turnos de 8 h, que son 7,5 h efectivas por la colación, caben 5 turnos por semana (37,5 h): un sexto daría 45 h y pasa las 42${S.pacto?', salvo con el pacto de abajo':''}. Un puesto por contratar de 20 h o menos se planifica como part-time de sábado, domingo y festivos.</p>
     <label class="rolp-pacto"><input type="checkbox" data-cfg="pacto" ${S.pacto?'checked':''}>
       <span><b>Tenemos pacto de jornada promedio (art. 22 bis)</b>
-      <small>Permite semanas de 6 turnos (45 h), nunca más de 2 seguidas, si en cada ciclo de 4 semanas el promedio no pasa de 42 h. Solo vale si está firmado por escrito con el calendario de turnos (sin sindicato, con cada trabajador). No cambia los domingos: cada persona de jornada completa sigue teniendo como máximo los domingos que permite la ley.</small></span></label>
+      <small>Permite semanas de 6 turnos (45 h), nunca más de 2 seguidas, si en cada ciclo de 4 semanas el promedio no pasa de 42 h. Solo vale si está firmado por escrito con el calendario de turnos (con cada trabajador; si está sindicalizado, además con su sindicato). No cambia los domingos: cada persona de jornada completa sigue teniendo como máximo los domingos que permite la ley.</small></span></label>
+    <label class="rolp-pacto"><input type="checkbox" data-cfg="sabados" ${S.sabados?'checked':''}>
+      <span><b>Tenemos acuerdo para dar 3 de los 7 domingos adicionales en sábado (art. 38 bis)</b>
+      <small>Cada persona de jornada completa puede trabajar 3 domingos más al año (24 en vez de 21). A cambio, en cada año de contrato tiene al menos 3 fines de semana completos libres: el sábado se da junto a un domingo también libre. Solo vale con acuerdo escrito con los trabajadores o con el sindicato.</small></span></label>
     <div class="rolp-emps">${filas}</div>
     ${(()=>{const c=MESES.map((m,i)=>i+1>=S.desdeMes&&cerrado(`${S.anio}-${pad(i+1)}`)?m:'').filter(Boolean);
       return c.length?`<p class="rolp-warn">${c.join(', ')} ${S.anio} ${c.length>1?'están cerrados':'está cerrado'}: no se guardará ahí. Conviene planificar desde el primer mes abierto para que el rol empalme con lo registrado.</p>`:''})()}
@@ -237,6 +241,8 @@ function vistaTurnosPT(o){
   const combo=c=>c.sab&&c.dom?(c.sab===c.dom?`sáb y dom ${HORA_TURNO[c.sab]}`:`sáb ${HORA_TURNO[c.sab]} + dom ${HORA_TURNO[c.dom]}`):c.sab?`solo sáb ${HORA_TURNO[c.sab]}`:`solo dom ${HORA_TURNO[c.dom]}`;
   return `<table class="rolp-pt"><tr><th>Part-time</th><th>Turnos que haría (fines de semana del año)</th></tr>${o.turnos.map((t,i)=>`<tr><td>Part-time ${i+1}</td><td>${t.combos.map(c=>`${combo(c)} <em>${c.veces}</em>`).join(' · ')}${t.fines?` <small>de ${t.fines} fines de semana</small>`:''}</td></tr>`).join('')}</table>`;
 }
+// por qué cada persona tiene ese máximo de domingos trabajables
+const libresTxt=c=>c.sabados?`2 libres al mes + ${7-c.sabados} adicionales; los otros ${c.sabados} se dan en sábado`:'2 libres al mes + 7 adicionales';
 function vistaFalta(r,e){
   const C=Calc(),c=r.cotas,n=e.trabajadores.length;
   const fer=C.feriadosLegales(S.anio);Object.assign(fer,e.feriadosExtra||{});
@@ -267,7 +273,7 @@ function vistaFalta(r,e){
   return `<div class="rolp-card rolp-falta">
     <h3>Qué te falta</h3>
     <p>Con ${n} trabajadores no alcanza para la dotación mínima: quedan <b>${r.faltan} turnos sin cubrir</b> en el año (${partes.join(', ')}). El turno más corto es la ${NOMBRE_TURNO[peor[0]]}.</p>
-    ${c.faltaDomingos>0?`<p class="rolp-mini">Por qué: cada domingo necesita ${c.toqueDomingo} personas distintas (mañana + tarde + noche) y, por ley, cada persona de jornada completa puede trabajar como máximo ${c.trabajables} domingos al año (2 libres al mes + 7 adicionales). Eso da ${c.toqueTotal} domingos-persona necesarios y tus ${n} trabajadores alcanzan para ${c.capacidadDomingos}.</p>`:''}
+    ${c.faltaDomingos>0?`<p class="rolp-mini">Por qué: cada domingo necesita ${c.toqueDomingo} personas distintas (mañana + tarde + noche) y, por ley, cada persona de jornada completa puede trabajar como máximo ${c.trabajables} domingos al año (${libresTxt(c)}). Eso da ${c.toqueTotal} domingos-persona necesarios y tus ${n} trabajadores alcanzan para ${c.capacidadDomingos}.</p>`:''}
     ${e.pacto&&c.faltaDomingos>0?`<p class="rolp-mini">El pacto de jornada promedio está considerado: permite semanas de 6 turnos, pero no da más domingos. Lo que falta son domingos, y eso solo se resuelve con más gente o con menos dotación el domingo.</p>`:''}
     ${!e.pacto&&c.faltaSemana>0?`<p class="rolp-mini">De lunes a domingo se piden ${c.turnosSemana} turnos por semana y tus ${n} trabajadores alcanzan para ${Math.floor(c.capacidadSemana)} sin pasar las 42 h. Un pacto de jornada promedio (art. 22 bis) permitiría semanas de 6 turnos; márcalo arriba solo si está firmado.</p>`:''}
     ${opciones}
@@ -283,7 +289,7 @@ function vistaResultado(){
     return `<div class="rolp-card rolp-bad"><h3>No cabe un rol legal con estos datos</h3>
       <p>${esc(r.motivo)}. No se entrega un rol que incumpla la ley.</p>
       ${r.bloqueos?.length?`<p>Lo que más lo impide: <b>${r.bloqueos.map(esc).join(', ')}</b>.</p>`:''}
-      <p>Cada persona puede trabajar como máximo ${c.trabajables} domingos al año (2 libres al mes + 7 adicionales). Con esta dotación mínima se necesitan al menos <b>${c.minimo}</b> trabajadores y hay ${e.trabajadores.length}${c.minimo<=e.trabajadores.length?' (alcanza en número, pero las ausencias, feriados o el empalme con lo anterior lo traban)':''}.</p>
+      <p>Cada persona puede trabajar como máximo ${c.trabajables} domingos al año (${libresTxt(c)}). Con esta dotación mínima se necesitan al menos <b>${c.minimo}</b> trabajadores y hay ${e.trabajadores.length}${c.minimo<=e.trabajadores.length?' (alcanza en número, pero las ausencias, feriados o el empalme con lo anterior lo traban)':''}.</p>
       <p>Opciones: sumar trabajadores, bajar la dotación mínima o revisar ausencias.</p></div>`;
   }
   const inc=r.hallazgos.filter(h=>h.estado==='INCUMPLE'&&h.momento==='plan'&&h.regla!=='Dotación mínima por turno');
@@ -422,6 +428,7 @@ function onChange(ev){
       savePrefs();render();
     }else{S.minimos[tipo][s]=Math.min(6,Math.max(0,Math.round(Number(t.value)||0)));savePrefs();if(tipo==='festivo'&&!S.minimos.irrenunciable)render()}
   }else if(t.dataset.cfg==='pacto'){S.pacto=!!t.checked;S.resultado=null;savePrefs();render()}
+  else if(t.dataset.cfg==='sabados'){S.sabados=t.checked?3:0;S.resultado=null;savePrefs();render()}
   else if(t.dataset.cfg==='anio'){S.anio=Number(t.value);S.resultado=null;render()}
   else if(t.dataset.cfg==='desde'){S.desdeMes=Number(t.value);S.resultado=null;render()}
   else if(t.dataset.cfg==='mes'){S.mes=Number(t.value);render()}

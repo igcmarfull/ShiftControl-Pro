@@ -15,6 +15,8 @@
      ORD 487/36). Un feriado irrenunciable no domingo no cuenta como día de descanso (art. 38 ter).
    - 2 domingos completos libres por mes (art. 38 inc. 4) y 7 domingos adicionales por año de contrato
      (art. 38 bis, Ley 20.823). La salida de una noche el domingo a las 07:00 NO deja ese domingo libre.
+     Con acuerdo escrito (input.sabados, 0 a 3), hasta 3 de esos 7 se dan en sábado, cada uno junto a un
+     domingo libre: el año de contrato debe tener al menos ese número de fines de semana completos libres.
    - Feriados irrenunciables (Ley 19.973): libres al menos una vez cada dos años.
    - Ausencias registradas (licencias, vacaciones, permisos): sin turno.
    Preferencias (solo ordenan las soluciones válidas): 12 h entre jornadas, reparto parejo de noches,
@@ -158,6 +160,8 @@ function efectivoPorDia(n,s,offset){
 }
 
 /* ------------------------------------------------------------------ contexto común */
+// domingos adicionales del art. 38 bis que se dan en sábado (acuerdo escrito): 0 a 3
+function sabadosDe(input){return Math.max(0,Math.min(3,Math.round(Number(input&&input.sabados)||0)))}
 function tipoDia(n,feriados){return weekday(n)===6||feriados[isoOf(n)]?'festivo':'habil'}
 function requerido(n,s,minimos,feriados){
   const ref=s==='N'?n+1:n;                    // la noche se clasifica por el día en que termina (7 de sus 8 horas)
@@ -190,6 +194,8 @@ function rng(seed){let a=seed>>>0||1;return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Mat
      conocidos:{[id]:Set(iso)}                 días con registro en la planificación (para saber si un feriado fue libre),
      ausencias:{[id]:Set(iso)}                 días sin turno posible,
      minimos:{habil:{M,T,N},festivo:{M,T,N}},
+     pacto:bool                                pacto de jornada promedio (art. 22 bis),
+     sabados:0..3                              domingos adicionales del art. 38 bis cambiados por sábados,
      feriadosExtra:{[iso]:nombre}              feriados registrados en la aplicación
    } */
 function preparar(input){
@@ -203,6 +209,7 @@ function preparar(input){
   for(let y=anio-2;y<=anio+1;y++)Object.assign(feriados,feriadosLegales(y));
   Object.assign(feriados,input.feriadosExtra||{});
   const minimos=input.minimos||DEFAULTS.minimos;
+  const sabados=sabadosDe(input);
   const W=input.trabajadores.map((t,w)=>{
     const horas=Number(t.horas)||DEFAULTS.horas;
     const inicio=t.inicio&&/^\d{4}-\d{2}-\d{2}$/.test(t.inicio)?t.inicio:`${anio}-01-01`;
@@ -237,7 +244,8 @@ function preparar(input){
       for(let n=a0;n<a1;n++)if(weekday(n)===6)doms.push(n);
       const porMes={};doms.forEach(n=>{porMes[ym(n)]=(porMes[ym(n)]||0)+1});
       const base=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0);
-      return {a0,a1,doms,base,cupo:Math.max(0,doms.length-base-7)};
+      const sabs=[];for(let n=a0;n+1<a1;n++)if(weekday(n)===5)sabs.push(n);   // fines de semana del año de contrato
+      return {a0,a1,doms,base,sabs,cupo:Math.max(0,doms.length-base-(7-sabados))};
     });
   });
   const meses=[...new Set(days.map(d=>d.ym))];
@@ -246,7 +254,7 @@ function preparar(input){
   const ciclos=new Map();
   semanas.forEach((ks,lunes)=>{const c=cicloDe(lunes);if(!ciclos.has(c))ciclos.set(c,[]);ciclos.get(c).push(lunes)});
   return {anio,desde,fin,H0,H1,D,days,J,feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
-    kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto,ciclos};
+    kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto,sabados,ciclos};
 }
 
 /* Estado mutable de un intento: arreglos planos (trabajador*D + día) para poder copiarlo barato y volver
@@ -381,6 +389,8 @@ function motor(ctx){
           if(st.domAnio[w*NA+a]+1>ritmo)return 'domingos del art. 38 bis';
         }
       }
+      if(!t.exento&&ctx.sabados&&(d.wd===5||(d.wd===6&&kk>0&&!st.P[o+kk-1]&&!dias.includes(kk-1)))&&!finesOk(w,d.wd===5?kk:kk-1))
+        return 'sábados del art. 38 bis';
       if(d.irr&&kk>=kDesde){
         if(irrHist[o+kk]===1)return 'irrenunciable ya trabajado el año anterior';
         if(irrHist[o+kk]===0&&st.irrSinHist[kk]+1>Math.floor(nSinHist[kk]/2))return 'alternancia de irrenunciables';
@@ -388,7 +398,22 @@ function motor(ctx){
     }
     return '';
   }
-  // ¿quedan manos para el resto de la semana si w toma ahora un turno extra?
+  // art. 38 bis con sábados: si el fin de semana que empieza el sábado kSat deja de estar libre, ¿quedan
+  // fines de semana para dar los `ctx.sabados` del año de contrato? (los ya pasados se miran; los que vienen,
+  // dentro o fuera del período, todavía se pueden dar)
+  function finesOk(w,kSat){
+    const a=anioIdx[w*D+kSat];
+    if(a<0)return true;
+    const o=w*D;let ok=0;
+    for(const n of W[w].anios[a].sabs){
+      const k=n-H0;
+      if(k===kSat||k<0)continue;
+      if(k>kSat||k+1>=D)ok++;
+      else if(!st.P[o+k]&&!st.P[o+k+1])ok++;
+      if(ok>=ctx.sabados)return true;
+    }
+    return false;
+  }
   // ¿quedan manos para el resto de la semana si w toma ahora un turno extra?
   function puedeDomingo(x,kDom){
     if(AUS[x*D+kDom])return false;
@@ -607,7 +632,7 @@ function cotas(ctx){
   const toque=doms.map(d=>requerido(d.n,'M',minimos,feriados)+requerido(d.n,'T',minimos,feriados)
     +Math.max(requerido(d.n-1,'N',minimos,feriados),requerido(d.n,'N',minimos,feriados)));
   const porMes={};doms.forEach(d=>{porMes[d.ym]=(porMes[d.ym]||0)+1});
-  const libresMin=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0)+7;
+  const libresMin=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0)+7-(ctx.sabados||0);
   const trabajables=Math.max(1,doms.length-libresMin);
   const cotaDomingos=Math.ceil(toque.reduce((s,v)=>s+v,0)/trabajables);
   const sem=['habil','habil','habil','habil','habil','habil','festivo'];
@@ -617,7 +642,7 @@ function cotas(ctx){
   const completos=W.filter(t=>!t.exento).length,exentos=W.length-completos;
   const capacidadDomingos=completos*trabajables+exentos*doms.length;
   const capacidadSemana=W.reduce((s,t)=>s+(ctx.pacto?Math.min(t.pactadaMin,42*60)/450:Math.floor(Math.min(t.pactadaMin,42*60)/450)),0);
-  return {domingosAnio:doms.length,libresMinimos:libresMin,trabajables,cotaDomingos,turnosSemana,cotaHoras,
+  return {domingosAnio:doms.length,libresMinimos:libresMin,sabados:ctx.sabados||0,trabajables,cotaDomingos,turnosSemana,cotaHoras,
     minimo:Math.max(cotaDomingos,cotaHoras),toqueTotal,toqueDomingo:Math.max(...toque),capacidadDomingos,capacidadSemana,
     faltaDomingos:Math.max(0,toqueTotal-capacidadDomingos),faltaSemana:Math.max(0,turnosSemana-capacidadSemana)};
 }
@@ -637,6 +662,8 @@ function revisar(input,rol){
     momento:String(fecha).slice(0,10)<isoOf(desde)?'ocurrido':'plan'});
   const pacto=!!input.pacto;
   if(pacto)h('Art. 22 bis (Ley 21.561)','Pacto de jornada promedio firmado','-','-','ALERTA','El rol usa semanas de hasta 45 h promediadas en ciclos de 4 semanas: solo es legal con el pacto escrito con cada trabajador y el calendario del ciclo');
+  const sabados=sabadosDe(input);
+  if(sabados)h('Art. 38 bis (Ley 20.823)','Acuerdo escrito: domingos adicionales cambiados por sábados','-','-','ALERTA',`El rol da ${sabados} de los 7 domingos adicionales en sábado: solo es legal con acuerdo escrito con los trabajadores o con el sindicato, y cada sábado debe darse junto a un domingo libre`);
   // feriados: cálculo legal vs tabla manual
   const fer={};
   for(let y=anio-2;y<=anio+1;y++)Object.assign(fer,feriadosLegales(y));
@@ -752,16 +779,22 @@ function revisar(input,rol){
         const libres=conocidos.filter(n=>!trabaja(id,n)).length;
         const porMes={};doms.forEach(n=>{porMes[ym(n)]=(porMes[ym(n)]||0)+1});
         const base=Object.values(porMes).reduce((s,v)=>s+Math.min(2,v),0);
-        const cupo=doms.length-base-7;
+        const extra=7-sabados;
+        const cupo=doms.length-base-extra;
         const trabajados=conocidos.length-libres;
         const etiqueta=`${isoOf(a0)}..${isoOf(a1-1)}`;
+        const adic=sabados?`los ${extra} domingos adicionales (más ${sabados} en sábado)`:'los 7 adicionales';
+        // fines de semana completos libres (sábado + domingo), para los sábados que reemplazan domingos
+        const sabs=[];for(let n=a0;n+1<a1;n++)if(weekday(n)===5)sabs.push(n);
+        const finesLibres=sabs.filter(n=>n>=H0&&n+1<=fin&&!trabaja(id,n)&&!trabaja(id,n+1)).length;
         if(a1-1<=fin&&a0>=H0){
           if(a1-1<desde)return;
-          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,libres-base>=7?'OK':'INCUMPLE',`${libres} domingos libres; ${libres-base} sobre el mínimo mensual`);
+          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,libres-base>=extra?'OK':'INCUMPLE',`${libres} domingos libres; ${libres-base} sobre el mínimo mensual${sabados?` (se exigen ${extra}; los otros ${sabados} van en sábado)`:''}`);
+          if(sabados)h('Art. 38 bis (Ley 20.823)','Sábados en reemplazo de domingos, junto a un domingo libre',id,etiqueta,finesLibres>=sabados?'OK':'INCUMPLE',`${finesLibres} fin(es) de semana completo(s) libre(s); se requieren ${sabados}`);
         }else if(trabajados>cupo){
-          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,'INCUMPLE',`${trabajados} domingos trabajados: ya no alcanza para dar los 7 adicionales (máximo ${cupo})`);
+          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,'INCUMPLE',`${trabajados} domingos trabajados: ya no alcanza para dar ${adic} (máximo ${cupo})`);
         }else{
-          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,'INFO',`Año de contrato en curso: ${trabajados} de ${cupo} domingos trabajables usados`);
+          h('Art. 38 bis (Ley 20.823)','7 domingos adicionales por año de contrato',id,etiqueta,'INFO',`Año de contrato en curso: ${trabajados} de ${cupo} domingos trabajables usados${sabados?`; ${finesLibres} de ${sabados} fines de semana libres dados`:''}`);
         }
       });
     }
