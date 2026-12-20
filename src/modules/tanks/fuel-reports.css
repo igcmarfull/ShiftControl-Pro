@@ -1,0 +1,142 @@
+/* Estanques › informe diario del controlador (fuel-reports.js). Usa la base .sx de ui-estacion.css.
+   Un color por estanque (93 azul, 97 naranja, diésel verde, kerosene ámbar), con tonos propios en
+   claro y oscuro. */
+.sx{--fr-s1:#338ced;--fr-s2:#e76624;--fr-s3:#00a888;--fr-s4:#d28e05;--fr-tr:rgba(255,255,255,.06);--fr-grid:rgba(255,255,255,.07)}
+body.light .sx{--fr-s1:#257de0;--fr-s2:#f47230;--fr-s3:#00b894;--fr-s4:#f2a600;--fr-tr:rgba(15,27,51,.06);--fr-grid:rgba(15,27,51,.08)}
+.tk-views{max-width:100%;overflow-x:auto;flex-wrap:nowrap;justify-self:start;scrollbar-width:none}
+.tk-views::-webkit-scrollbar{display:none}
+.tk-views button{white-space:nowrap}
+.fr{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.fr-g2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
+.fr-note{margin:12px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+.fr-note .sx-link svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;margin-right:5px}
+.sx-table td.fr-bad,.fr-bad{color:var(--sx-bad);font-weight:650}
+.fr-warn{color:var(--sx-warn)}
+.fr-bar{display:flex;justify-content:flex-end}
+.fr-al{margin-top:12px}
+.fr-days{flex-wrap:nowrap;overflow-x:auto;max-width:100%}
+
+/* Estanques en una fila */
+.fr-tanks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.fr-tank{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;align-items:center;padding:14px 16px}
+.fr-tank small{display:block;color:var(--muted);font-size:12px;font-weight:650}
+.fr-tank b{display:block;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:2px}
+.fr-tank span{display:block;color:var(--muted);font-size:11.5px;margin-top:1px}
+.fr-tank span.fr-w{color:var(--sx-warn);font-weight:650}
+.fr-lv{position:relative;height:64px;border-radius:9px;border:1px solid var(--line);background:var(--fr-tr);overflow:hidden}
+.fr-lv i{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 8px 8px;background:var(--fr-s1)}
+.fr-lv i.s2{background:var(--fr-s2)}.fr-lv i.s3{background:var(--fr-s3)}.fr-lv i.s4{background:var(--fr-s4)}
+.fr-lv u{position:absolute;left:0;right:0;bottom:0;height:5px;background:repeating-linear-gradient(135deg,var(--sx-warn) 0 2px,transparent 2px 4px)}
+
+/* Gráfico de diferencias (usa .tk-chart) */
+.fr-chart .b.dis{background:var(--sx-warn)}
+.fr-chart .b{left:max(16%,calc(50% - 18px));right:max(16%,calc(50% - 18px))}
+.fr .sx-table td:first-child b{white-space:nowrap}
+.tk-legend i.fr-dis{background:var(--sx-warn)}
+.sx-seg+.fr-chart{margin-top:14px}
+
+/* Agua: líneas */
+.fr-svg{width:100%;height:auto;display:block;margin-top:8px;overflow:visible}
+.fr-svg text{fill:var(--muted);font-size:11px;font-family:inherit}
+.fr-svg .g{stroke:var(--fr-grid);stroke-width:1}
+.fr-svg .thr{stroke:var(--sx-warn);stroke-width:1.5;stroke-dasharray:5 4}
+.fr-svg .thr-t{fill:var(--sx-warn);font-weight:700}
+.fr-svg .ln{fill:none;stroke-width:2;stroke:var(--fr-s1)}
+.fr-svg .pt{stroke:var(--panel);stroke-width:2;fill:var(--fr-s1)}
+.fr-svg .s2.ln{stroke:var(--fr-s2)}.fr-svg .s3.ln{stroke:var(--fr-s3)}.fr-svg .s4.ln{stroke:var(--fr-s4)}
+.fr-svg .s2.pt{fill:var(--fr-s2)}.fr-svg .s3.pt{fill:var(--fr-s3)}.fr-svg .s4.pt{fill:var(--fr-s4)}
+.tk-legend i.fr-sw{background:var(--fr-s1)}.tk-legend i.fr-sw.s2{background:var(--fr-s2)}.tk-legend i.fr-sw.s3{background:var(--fr-s3)}.tk-legend i.fr-sw.s4{background:var(--fr-s4)}
+
+/* Cuándo pedir */
+.fr-au{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) 130px 120px;gap:16px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line);font-size:13px}
+.fr-au:last-child{border-bottom:0}
+.fr-au small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.fr-au .r{text-align:right}
+.fr-au .r .sx-chip{margin-top:5px}
+.fr-au b.big{white-space:nowrap;font-size:20px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.fr-tr{position:relative;height:14px;border-radius:4px;background:var(--fr-tr)}
+.fr-tr i{display:block;height:100%;border-radius:4px;background:var(--fr-s1)}
+.fr-tr i.bad{background:var(--sx-bad)}.fr-tr i.warn{background:var(--sx-warn)}.fr-tr i.ok{background:var(--fr-s3)}
+.fr-tr s{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text);border-radius:1px;opacity:.7}
+
+/* Surtidores: grilla de calor (un tono, de claro a oscuro) */
+.fr-pg{display:grid;gap:4px;font-size:12.5px}
+.fr-pg .h{text-align:center;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 0 4px}
+.fr-pg .s{display:flex;align-items:center;color:var(--muted);font-weight:650;white-space:nowrap;padding-right:6px}
+.fr-pg .c{border-radius:8px;padding:10px 4px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.fr-pg .c.l1{background:color-mix(in srgb,var(--fr-s1) 14%,transparent)}
+.fr-pg .c.l2{background:color-mix(in srgb,var(--fr-s1) 34%,transparent)}
+.fr-pg .c.l3{background:color-mix(in srgb,var(--fr-s1) 62%,transparent);color:#fff}
+.fr-pg .c.l4{background:color-mix(in srgb,var(--fr-s1) 78%,#000);color:#fff}
+body.light .fr-pg .c.l3{color:#0b2547}
+.fr-pg .c.zero{background:color-mix(in srgb,var(--sx-bad) 20%,transparent);color:var(--sx-bad)}
+.fr-pg .c.na{color:var(--muted);font-weight:500}
+.fr-heat-l{margin-top:12px}
+.fr-heat-l i.l1{background:color-mix(in srgb,var(--fr-s1) 14%,transparent)}.fr-heat-l i.l2{background:color-mix(in srgb,var(--fr-s1) 34%,transparent)}
+.fr-heat-l i.l3{background:color-mix(in srgb,var(--fr-s1) 62%,transparent)}.fr-heat-l i.l4{background:color-mix(in srgb,var(--fr-s1) 78%,#000)}
+.fr-heat-l i.zero{background:color-mix(in srgb,var(--sx-bad) 35%,transparent)}
+.fr-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 12px;margin-top:9px;border:1px solid var(--line);border-radius:12px;background:var(--sx-soft);font-size:13px}
+.fr-f:first-child{margin-top:0}
+.fr-f small{display:block;color:var(--muted);font-size:11.8px;margin-top:2px;line-height:1.4}
+
+/* Descargas */
+.fr-cmp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.fr-cmp>div{padding:12px;border-radius:12px;background:var(--sx-soft);border:1px solid var(--line);min-width:0}
+.fr-cmp small{display:block;color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.fr-cmp b{display:block;font-size:20px;margin-top:4px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.fr-cmp span{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.fr-up{display:flex;gap:14px;align-items:center}
+.fr-up>div{flex:1;min-width:0}
+.fr-up small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+
+/* Ventana «Lo que leí» */
+.fr-files{display:grid;gap:8px;max-height:56vh;overflow:auto}
+.fr-file{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--sx-soft);font-size:13px}
+.fr-file small{display:block;color:var(--muted);font-size:12px;margin-top:2px;line-height:1.4}
+.fr-file .sx-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fr-gl{display:grid;gap:2px;margin-top:8px}
+.fr-gl>div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.fr-gl>div:last-child{border-bottom:0}
+.fr-gl span small{display:inline;margin-left:6px}
+.fr-gl b{font-variant-numeric:tabular-nums}
+
+/* Comisiones: informe del controlador contra el POS (dentro de #fuel, sin .sx) */
+.fr-cm{--fr-s1:#338ced;--fr-s2:#e76624;--fr-tr:rgba(255,255,255,.06)}
+body.light .fr-cm{--fr-s1:#257de0;--fr-s2:#f47230;--fr-tr:rgba(15,27,51,.06)}
+.fr-cm-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.fr-test{flex:none;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(245,185,90,.16);color:#d99a2b}
+body.light .fr-test{color:#a45f00}
+.fr-cm-g{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;margin-top:12px;align-items:start}
+.fr-cm .sx-table{width:100%;min-width:0;border-collapse:collapse;font-size:12.8px}
+.fr-cm .sx-table th{text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:8px 9px;border-bottom:1px solid var(--line);white-space:nowrap}
+.fr-cm .sx-table td{padding:8px 9px;border-bottom:1px solid var(--line)}
+.fr-cm .sx-table tr:last-child td{border-bottom:0}
+.fr-cm .sx-table .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fr-cm .sx-table td small{display:block;color:var(--muted);font-size:11px}
+.fr-cm .fr-tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px}
+.fr-cm .fu-btn.fr-use{padding:4px 10px;min-height:0;font-size:12px}
+.fr-pay{display:grid;grid-template-columns:minmax(0,130px) minmax(0,1fr) 100px;gap:10px;align-items:center;padding:6px 0;font-size:12.5px}
+.fr-pay small{display:block;color:var(--muted);font-size:11px}
+.fr-pay span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fr-pay b{text-align:right;font-variant-numeric:tabular-nums}
+.fr-pay .fr-tr i.s2{background:var(--fr-s2)}
+.fr-verdict{margin-top:12px}
+@media (max-width:1100px){.fr-g2,.fr-cm-g{grid-template-columns:1fr}}
+@media (max-width:767px){
+  .fr{gap:12px}
+  .fr-tanks{grid-template-columns:1fr 1fr}
+  .fr-tank{grid-template-columns:24px minmax(0,1fr);padding:12px;gap:10px}
+  .fr-tank b{font-size:18px}
+  .fr-lv{height:52px}
+  .fr-au{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+  .fr-au>div:nth-child(2){grid-column:1/-1;order:3}
+  .fr-au>div:nth-child(4){grid-column:1/-1;order:4;display:flex;gap:8px;align-items:center;justify-content:flex-end}
+  .fr-au>div:nth-child(4) small{margin:0}
+  .fr-au .r .sx-chip{margin-top:0}
+  .fr-cmp{grid-template-columns:1fr}
+  .fr-up{flex-wrap:wrap}
+  .fr-up .btn{width:100%;min-height:46px}
+  .fr-pg{font-size:11.5px}
+  .fr-pg .s{font-size:0}
+  .fr-pg .s::after{content:attr(data-n);font-size:11.5px}
+}

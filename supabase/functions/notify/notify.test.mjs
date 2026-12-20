@@ -123,4 +123,22 @@ await ok('recordatorio de documento: activas sin firma', async () => {
   assert.deepStrictEqual(N.signReminderTargets({}, []), []);
 });
 
+await ok('combustible: agua y cuándo pedir con el informe más nuevo', async () => {
+  const tank = (n, product, end, byPump, waterL) => ({ n, product, end, byPump, waterL });
+  const r1 = { id: 'inf-1', kind: 'informe', date: '2026-12-17', from: '2026-12-16T23:00', to: '2026-12-17T23:00', tanks: [tank(1, '93', 18000, 6400, 0), tank(3, 'DIESEL', 14700, 7700, 33)] };
+  const r2 = { id: 'inf-2', kind: 'informe', date: '2026-12-18', from: '2026-12-17T23:00', to: '2026-12-18T23:00', tanks: [tank(1, '93', 30000, 6500, 0), tank(3, 'DIESEL', 14000, 7500, 39)] };
+  const state = { settings: {}, tankReadings: [r2, { id: 'v', kind: 'varillaje' }, r1] };
+  const a = N.fuelAlerts(state, 'inf-2');
+  assert.deepStrictEqual(a.water, ['Diésel: el agua subió 6,0 L (39,0 L)']);
+  assert.deepStrictEqual(a.order, ['Diésel alcanza para 1,8 días (14.000 L)']);
+  assert.strictEqual(a.title, 'Combustible: agua y pedido');
+  assert.strictEqual(N.fuelAlerts(state, 'inf-1'), null, 'un informe atrasado no avisa');
+  const calm = { settings: { fuelWaterLimit: 100, fuelOrderDays: 1 }, tankReadings: [r1, r2] };
+  assert.strictEqual(N.fuelAlerts(calm, 'inf-2').order.length, 0);
+  calm.settings.fuelWaterLimit = 30;
+  assert.deepStrictEqual(N.fuelAlerts(calm, 'inf-2').water, ['Diésel: 39,0 L de agua, sobre el aviso de 30 L']);
+  assert.strictEqual(N.fuelAlerts({ settings: {}, tankReadings: [] }, 'x'), null);
+  assert.strictEqual(N.pushPrefs({ push: { events: { fuel: false } } }).events.fuel, false);
+});
+
 console.log(`notify: ${n} pruebas OK`);

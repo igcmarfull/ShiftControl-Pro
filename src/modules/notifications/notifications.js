@@ -29,7 +29,8 @@ const EVENTS=[
   ['shifts','Te cambiaron un turno','Cuando se mueve su rol de los próximos 21 días','La trabajadora'],
   ['swaps','Cambio entre compañeras','Ofrecimiento, respuesta y aviso a la jefatura para aprobar','Las dos y la jefatura'],
   ['reminders','Recordatorio del turno','Una vez al día: «Mañana a las 07:00: turno B»','La trabajadora'],
-  ['expiries','Documento por vencer','Contratos y documentos con fecha de vencimiento: a 30, 7, 1 y 0 días','Administración']
+  ['expiries','Documento por vencer','Contratos y documentos con fecha de vencimiento: a 30, 7, 1 y 0 días','Administración'],
+  ['fuel','Combustible','Al subir el informe del controlador: agua en un estanque o un combustible que alcanza para pocos días','Administración y jefa de isla']
 ];
 const S={device:null,busy:false,devices:null,devicesError:'',missing:false,test:null};
 

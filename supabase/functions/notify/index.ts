@@ -3,6 +3,8 @@
 // La app la invoca con supabaseClient.functions.invoke('notify', { body: { event, ... } })
 // Turnos disponibles: open_shift_published, open_shift_taken y open_shift_assigned (body.shiftId).
 // Documentos para firmar: sign_doc_reminder (body.documentId) → quien no lo ha aceptado.
+// Combustible: fuel_report (body.reportId) → administración y jefa de isla si el informe del controlador
+// recién subido trae agua sobre el límite o un combustible que alcanza para pocos días.
 // después de guardar algo que le interesa a otra persona. La función NO confía
 // en el texto que manda la app: lee el estado de la empresa (app_state) con
 // service_role, comprueba que quien llama tiene derecho a avisar de eso y arma
@@ -157,7 +159,7 @@ export function pushPrefs(settings: Record<string, unknown>): Prefs {
   const ev = (raw.events || {}) as Record<string, unknown>;
   const on = (k: string) => ev[k] !== false;
   return {
-    events: { requests: on("requests"), answers: on("answers"), shifts: on("shifts"), swaps: on("swaps"), reminders: on("reminders"), expiries: on("expiries") },
+    events: { requests: on("requests"), answers: on("answers"), shifts: on("shifts"), swaps: on("swaps"), reminders: on("reminders"), expiries: on("expiries"), fuel: on("fuel") },
     quietFrom: typeof raw.quietFrom === "string" ? raw.quietFrom : "22:00",
     quietTo: typeof raw.quietTo === "string" ? raw.quietTo : "07:00",
   };
@@ -227,6 +229,49 @@ export function openShiftNotices(state: Record<string, unknown>, shiftId: string
 
 // Próximo turno que empieza entre 2 y 26 horas desde ahora (el cron corre una vez al día).
 // Trabajadoras activas que todavía no aceptan el documento (signed = employee_id con firma).
+// Informe del controlador (state.tankReadings, kind 'informe', lo guarda fuel-reports.js): agua sobre
+// el límite o que subió de golpe, y combustibles que alcanzan para menos de fuelOrderDays días. Solo el
+// informe más nuevo avisa (subir uno atrasado no manda nada).
+type Tank = { n: number; product: string; end: number; byPump: number; waterL: number | null };
+type Report = { id: string; kind: string; date: string; from: string; to: string; tanks: Tank[]; createdAt?: string };
+const FUEL_NAME: Record<string, string> = { DIESEL: "Diésel", "93": "93", "95": "95", "97": "97", KERO: "Kerosene" };
+const fuelName = (k: string) => FUEL_NAME[k] || k;
+const fmtL = (v: number, d = 0) => v.toLocaleString("es-CL", { minimumFractionDigits: d, maximumFractionDigits: d });
+const stampMin = (s: string) => { const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 60000 : NaN; };
+export function fuelAlerts(state: Record<string, unknown>, reportId: string): { report: Report; title: string; body: string; water: string[]; order: string[] } | null {
+  const settings = (state.settings || {}) as Record<string, unknown>;
+  const limit = Number(settings.fuelWaterLimit) > 0 ? Number(settings.fuelWaterLimit) : 40;
+  const days = Number(settings.fuelOrderDays) > 0 ? Number(settings.fuelOrderDays) : 2.5;
+  const list = ((Array.isArray(state.tankReadings) ? state.tankReadings : []) as Report[])
+    .filter((r) => r && r.kind === "informe" && typeof r.to === "string" && Array.isArray(r.tanks))
+    .sort((a, b) => a.to.localeCompare(b.to));
+  const report = list[list.length - 1];
+  if (!report || report.id !== reportId) return null;
+  const prev = list[list.length - 2];
+  const water: string[] = [], order: string[] = [];
+  for (const t of report.tanks) {
+    const w = Number(t.waterL);
+    if (Number.isFinite(w) && w > 0) {
+      const p = prev?.tanks?.find((x) => x.n === t.n);
+      const delta = p && Number.isFinite(Number(p.waterL)) ? w - Number(p.waterL) : null;
+      if (w > limit) water.push(`${fuelName(t.product)}: ${fmtL(w, 1)} L de agua, sobre el aviso de ${fmtL(limit)} L`);
+      else if (delta !== null && delta >= 5) water.push(`${fuelName(t.product)}: el agua subió ${fmtL(delta, 1)} L (${fmtL(w, 1)} L)`);
+    }
+    // Venta por día con los últimos 3 informes (horas reales de cada período).
+    let liters = 0, hours = 0;
+    for (const r of list.slice(-3)) {
+      const x = r.tanks.find((y) => y.n === t.n);
+      const h = (stampMin(r.to) - stampMin(r.from)) / 60;
+      if (x && Number.isFinite(h) && h > 0) { liters += Number(x.byPump) || 0; hours += h; }
+    }
+    const perDay = hours >= 12 ? liters / hours * 24 : 0;
+    if (perDay > 50 && Number(t.end) / perDay < days) order.push(`${fuelName(t.product)} alcanza para ${fmtL(Number(t.end) / perDay, 1)} días (${fmtL(Number(t.end))} L)`);
+  }
+  if (!water.length && !order.length) return null;
+  const title = water.length && order.length ? "Combustible: agua y pedido" : water.length ? "Agua en los estanques" : "Hay que pedir combustible";
+  return { report, title, body: [...water, ...order].join(" · ") + ".", water, order };
+}
+
 export function signReminderTargets(state: Record<string, unknown>, signed: string[]): string[] {
   const done = new Set(signed.map(String));
   const employees = (Array.isArray(state.employees) ? state.employees : []) as Record<string, unknown>[];
@@ -520,6 +565,18 @@ async function handle(req: Request): Promise<Response> {
     const to = [...(await workerUsers(db, caller.companyId, ids)).values()];
     return jsonResponse(await deliver(db, vapid, caller.companyId, to, {
       title: "Documento para leer y firmar", body: `${String(doc.title).slice(0, 120)}: ábrelo en tu portal y toca «Leí y acepto».`, url: "./", tag: `firma-${doc.id}`, silent,
+    }));
+  }
+
+  if (event === "fuel_report") {
+    if (!prefs.events.fuel) return skip("apagado");
+    if (!(caller.role === "ADMIN" || (caller.role === "CHIEF" && caller.area === "ISLA"))) return jsonResponse({ error: "No autorizado." }, 403);
+    const alert = fuelAlerts(state, String(body.reportId || ""));
+    if (!alert) return skip("sin avisos");
+    if (!recent(alert.report.createdAt)) return skip("informe antiguo");
+    const to = (await staffUsers(db, caller.companyId, "ISLA")).filter((id) => id !== caller.userId);
+    return jsonResponse(await deliver(db, vapid, caller.companyId, to, {
+      title: alert.title, body: alert.body.slice(0, 300), url: "./?view=tanks", tag: `combustible-${alert.report.date}`, silent,
     }));
   }
 

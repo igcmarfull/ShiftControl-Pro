@@ -167,6 +167,10 @@ function daysCard(){
   const more=rows.length>6?`<button type="button" class="fu-more" data-fu="more">${S.showAll?'Ver menos':`Ver todo el mes (${rows.length} días)`}</button>`:'';
   return `<div class="fu-card"><h3>Días cargados</h3><div class="fu-sub2">Toca un día para corregirlo</div><div class="fu-g">${rows.length?head+body:'<div class="fu-empty">Todavía no hay días cargados.</div>'}</div>${more}</div>`;
 }
+// Informe del controlador (Estanques) contra los litros cargados del POS: lo arma fuel-reports.js.
+function reportPanel(){
+  try{return window.FuelReportsUI?.commissionHtml?.(S.year,S.month,S.rows)||''}catch(error){console.warn('[Comisiones]',error);return ''}
+}
 function render(){
   const root=$('fuelRoot');
   if(!root)return;
@@ -185,10 +189,10 @@ function render(){
   if(S.contract==null)warn.push('No hay un contrato guardado: se usan los valores del addendum C-3602-04. Revísalos en «Contrato».');
   if(s.missing.length)warn.push(`Faltan ${s.missing.length} día${s.missing.length===1?'':'s'} por cargar (${s.missing.slice(0,8).map(d=>pad(d)).join(', ')}${s.missing.length>8?'…':''}). La proyección los toma como un día promedio.`);
   const empty=!s.loaded?`<div class="fu-card"><div class="fu-note">Todavía no hay litros cargados en ${MONTHS[S.month-1].toLowerCase()} de ${S.year}. Usa «+ Cargar litros».</div></div>`:'';
-  root.innerHTML=`${head}${warn.map(w=>`<div class="fu-warn">${esc(w)}</div>`).join('')}${kpis(s)}${empty}`+
+  root.innerHTML=`${head}${warn.map(w=>`<div class="fu-warn">${esc(w)}</div>`).join('')}${kpis(s)}${empty}${s.loaded?'':reportPanel()}`+
     (s.loaded?`<div class="fu-main"><div class="fu-card"><h3>Avance hacia los ${s.pivot?fmt(s.pivot/1000):'450'} m³</h3><div class="fu-sub2">Litros retail acumulados del mes contra el pivote del contrato</div>${chartCumulative(s)}`+
       `<div class="fu-leg"><span><i style="background:var(--blue,#0f4c9c)"></i>Acumulado real</span>${s.ended?'':'<span><i style="background:var(--blue,#0f4c9c);opacity:.45"></i>Proyección al ritmo actual</span>'}${s.pivot?'<span><i style="background:#d9822b"></i>Pivote</span>':''}</div></div>${howWeAre(s)}</div>`+
-      `<div class="fu-main two"><div class="fu-card"><h3>Litros por día</h3><div class="fu-sub2">Retail, flota y kerosene</div>${chartDaily(s)}<div class="fu-leg"><span><i style="background:var(--blue,#0f4c9c)"></i>Retail</span><span><i style="background:var(--green,#2f9e44)"></i>Flota</span><span><i style="background:#d9822b"></i>Kerosene</span><span><i style="background:#8a94a6;height:2px"></i>Promedio retail</span></div></div>${daysCard()}</div>`:'');
+      `${reportPanel()}<div class="fu-main two"><div class="fu-card"><h3>Litros por día</h3><div class="fu-sub2">Retail, flota y kerosene</div>${chartDaily(s)}<div class="fu-leg"><span><i style="background:var(--blue,#0f4c9c)"></i>Retail</span><span><i style="background:var(--green,#2f9e44)"></i>Flota</span><span><i style="background:#d9822b"></i>Kerosene</span><span><i style="background:#8a94a6;height:2px"></i>Promedio retail</span></div></div>${daysCard()}</div>`:'');
 }
 
 /* ------------------------------------------------------------- formularios */
@@ -204,9 +208,10 @@ function layerShell(inner){
   return layer;
 }
 function closeLayer(){S.layer='';S.imp=null;$('fuLayer')?.remove()}
-function openLoad(date){
+// prefill: litros que vienen del informe del controlador (Estanques), para revisarlos antes de guardar.
+function openLoad(date,prefill){
   const day=date||today();
-  const row=S.rows.find(r=>r.sold_on===day);
+  const row=prefill||S.rows.find(r=>r.sold_on===day);
   const layer=layerShell(`<div class="fu-mod" role="dialog" aria-label="Cargar litros"><h3>Cargar litros</h3><p>Anota los litros de un día. Si ya hay datos de esa fecha, se reemplazan.</p>
     <label class="fu-f">Día<input type="date" id="fuDate" value="${esc(day)}" max="${today()}"></label>
     <label class="fu-f">Litros retail (gasolinas y diésel)<input id="fuRetail" inputmode="numeric" placeholder="0" value="${numberText(row?.retail_l)}" class="big"></label>
@@ -407,6 +412,11 @@ function onClick(event){
   if(action==='save')return saveLoad();
   if(action==='contract-ok')return saveContract();
   if(action==='more'){S.showAll=!S.showAll;return render()}
+  if(action==='rep-load'){
+    const item=window.FuelReportsUI?.commissionDay?.(target.dataset.date);
+    if(item)return openLoad(item.date,{retail_l:Math.round(item.retail),flota_l:Math.round(item.flota),kerosene_l:Math.round(item.kerosene)});
+    return;
+  }
   if(action==='reload')return load();
 }
 function onChange(event){

@@ -115,7 +115,14 @@ const CHIP={none:['','Sin datos'],low:['bad','Pedir carga'],out:['warn','Revisar
 const ROW_STATUS={ok:['ok','Cuadra'],out:['bad','Fuera'],check:['warn','Revisar'],no_sales:['','Sin venta'],first:['','Inicial']};
 
 /* ------------------------------------------------------------ estado */
-const S={tank:null,layer:null,draft:null,cfg:null,error:'',busy:false};
+const S={tank:null,layer:null,draft:null,cfg:null,error:'',busy:false,view:null};
+// Pestañas: «Varillaje» es la pantalla de siempre; las otras las dibuja fuel-reports.js con el informe
+// diario del controlador. Sin ese archivo queda solo la pantalla de siempre.
+const Fuel=()=>window.FuelReportsUI||null;
+function tabsHtml(){
+  const F=Fuel();if(!F)return '';
+  return `<div class="sx-seg tk-views" role="tablist" aria-label="Vistas de Estanques">${[['varillaje','Varillaje'],...F.views].map(([k,label])=>`<button type="button" role="tab" aria-selected="${S.view===k}" class="${S.view===k?'on':''}" data-tk-view="${k}">${label}</button>`).join('')}</div>`;
+}
 
 function root(){
   const section=$('tanks');if(!section)return null;
@@ -167,10 +174,17 @@ function render(){
   el.className='sx';
   const tanks=TankModule.tanks();
   const record=canRecord();
+  const F=Fuel();
+  if(!S.view)S.view=F&&F.has()?'informe':'varillaje';
+  if(!F)S.view='varillaje';
+  if(S.view!=='varillaje'){
+    el.innerHTML=`<div class="sx-head"><div><h1>Estanques</h1><p>Informe diario del controlador: cuadratura de cada estanque, agua, cuándo pedir, surtidores y descargas contra la guía.</p></div><div class="sx-acts">${F.uploadButtons()}</div></div>${tabsHtml()}${F.html(S.view)}`;
+    renderLayer();return;
+  }
   const acts=[record&&tanks.length?`<button type="button" class="btn" data-tk-reception>${svg(ICON.truck)}Registrar recepción</button>`:'',
     record&&tanks.length?`<button type="button" class="btn primary" data-tk-reading>${svg(ICON.ruler)}Registrar varillaje</button>`:'',
     isAdmin()?`<button type="button" class="btn" data-tk-config title="Configurar estanques">${svg(ICON.gear)}${tanks.length?'<span class="sx-hide-m">Configurar</span>':'Configurar estanques'}</button>`:''].join('');
-  const head=`<div class="sx-head"><div><h1>Estanques</h1><p>Nivel de cada estanque, cuadratura del varillaje contra lo vendido y recepciones de combustible.</p></div><div class="sx-acts">${acts}</div></div>`;
+  const head=`<div class="sx-head"><div><h1>Estanques</h1><p>Nivel de cada estanque, cuadratura del varillaje contra lo vendido y recepciones de combustible.</p></div><div class="sx-acts">${acts}</div></div>${tabsHtml()}`;
   if(!tanks.length){
     el.innerHTML=`${head}<div class="sx-card"><div class="sx-empty"><span class="sx-ico info">${svg(ICON.tank)}</span><b>Todavía no hay estanques configurados</b>${isAdmin()?'Agrega cada estanque con su capacidad y, si la tienes, la tabla de aforo (centímetros → litros) del fabricante.':'Pídele al administrador que configure los estanques para empezar a registrar varillajes.'}${isAdmin()?`<button type="button" class="btn primary" data-tk-config style="margin-top:14px">${svg(ICON.gear)}Configurar estanques</button>`:''}</div></div>`;
     renderLayer();return;
@@ -453,6 +467,7 @@ function onClick(event){
     if(event.target.classList?.contains('tk-ov'))closeLayer();
     return;
   }
+  if(t.dataset.tkView){S.view=t.dataset.tkView;render();return}
   if(t.hasAttribute('data-tk-reading'))return openReading();
   if(t.hasAttribute('data-tk-reception'))return openReception();
   if(t.hasAttribute('data-tk-config'))return openConfig();

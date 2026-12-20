@@ -401,6 +401,11 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   producción el 19-12-2026), que además abre la carpeta `maintenance` del bucket
   de evidencia solo al administrador. Ver
   `docs/solicitudes-mantenciones-estanques.md`.
+- El informe diario del controlador y las guías de despacho también van en
+  `tankReadings` (`kind:'informe'` y `kind:'guia'`, área ISLA), así la jefa
+  de isla los sube sin migración. Los límites de aviso
+  (`settings.fuelWaterLimit`, `settings.fuelOrderDays`) solo los cambia el
+  administrador. Ver `docs/combustible-informes.md`.
 - `settings.fuelProductLiters` (litros por producto y día que guarda
   Comisiones al importar el informe del POS) y `settings.monthlyReportNotes`
   (observaciones del informe mensual) van en `settings` para no tocar el

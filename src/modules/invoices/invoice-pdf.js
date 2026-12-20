@@ -41,13 +41,14 @@ async function loadLib(){
 }
 
 /* --------------------------------------------------- texto por líneas */
-async function extractText(file){
+// maxPages: cuántas páginas leer (4 alcanza para una factura; el informe de combustible trae 5 o más).
+async function extractText(file,maxPages=4){
   const lib=await loadLib();
   const data=new Uint8Array(await file.arrayBuffer());
   const doc=await lib.getDocument({data}).promise;
   const pages=[];
   try{
-    for(let number=1;number<=Math.min(doc.numPages,4);number++){
+    for(let number=1;number<=Math.min(doc.numPages,Math.max(1,Number(maxPages)||4));number++){
       const page=await doc.getPage(number);
       const content=await page.getTextContent();
       const rows=[];
