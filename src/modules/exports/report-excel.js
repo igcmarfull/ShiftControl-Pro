@@ -227,5 +227,7 @@ async function download(kind){
   }
 }
 
-window.ReportExcel=Object.freeze({download,formatRut});
+// Piezas para otros libros con el mismo formato (resumen para contabilidad del cierre de mes).
+const kit=Object.freeze({loadLib,loadLogo,setupSheet,fillTable,note,fill,colName,FONT,CLP,BLUE,BLUE_SOFT,GREY,INK,LINE,ZEBRA});
+window.ReportExcel=Object.freeze({download,formatRut,kit});
 })();

@@ -71,14 +71,15 @@ function render(){
   const docs=[
     {doc:'payroll',title:'Liquidación mensual',detail:st.payroll?`Generada ${stamp(st.payroll)}`:'Remuneraciones del mes para imprimir o guardar en PDF',tone:st.payroll?'done':'todo'},
     {doc:'report',title:'Informe mensual',detail:st.report?`Generado ${stamp(st.report)}`:'PDF de 2 páginas para el dueño o la empresa',tone:st.report?'done':'todo'},
+    {doc:'summary',title:'Resumen para contabilidad',detail:st.summary?`Descargado ${stamp(st.summary)}`:'Excel por persona: turnos, horas, domingos, festivos, extras, ausencias y faltantes',tone:st.summary?'done':'todo'},
     {doc:'backup',title:'Respaldo de la app',detail:st.backup?`Descargado ${stamp(st.backup)}`:'Archivo con todos los datos, por si se necesita volver atrás',tone:st.backup?'done':'todo'}
-  ];
+  ].filter(d=>d.doc!=='summary'||window.MonthSummaryExcel);
   const total=r.items.length+docs.length,ready=r.ok+docs.filter(d=>d.tone==='done').length;
   const name=monthName(month);
   const loadingFuel=S.fuel[month]===undefined;
   const head=`<div class="sx-head"><div><h1>Cierre de ${name} ${month.slice(0,4)}</h1><p>Revisa que no falte nada, genera los documentos y cierra el mes. La lista se revisa sola con lo que hay en la app.</p></div>
     <div class="sx-acts"><label class="mc-month"><span class="sx-hide-m">Mes</span><select id="mcMonth">${monthOptions().map(m=>`<option value="${m}"${m===month?' selected':''}>${monthName(m).replace(/^./,c=>c.toUpperCase())} ${m.slice(0,4)}${closed(m)?' · cerrado':''}</option>`).join('')}</select></label></div></div>`;
-  const stepsBar=`<div class="mc-steps"><div class="${isClosed?'done':'on'}"><i>1</i><span>Revisar datos<small>${r.ok} de ${r.items.length} listos</small></span></div><em></em><div class="${isClosed?'done':''}"><i>2</i><span>Documentos<small>${docs.filter(d=>d.tone==='done').length} de 3</small></span></div><em></em><div class="${isClosed?'done':''}"><i>${svg(ICON.lock)}</i><span>Cerrar mes<small>${isClosed?'Cerrado':'Bloquea cambios'}</small></span></div></div>`;
+  const stepsBar=`<div class="mc-steps"><div class="${isClosed?'done':'on'}"><i>1</i><span>Revisar datos<small>${r.ok} de ${r.items.length} listos</small></span></div><em></em><div class="${isClosed?'done':''}"><i>2</i><span>Documentos<small>${docs.filter(d=>d.tone==='done').length} de ${docs.length}</small></span></div><em></em><div class="${isClosed?'done':''}"><i>${svg(ICON.lock)}</i><span>Cerrar mes<small>${isClosed?'Cerrado':'Bloquea cambios'}</small></span></div></div>`;
   const alertClosed=isClosed?`<div class="sx-alert info"><span class="sx-ico info">${svg(ICON.lock)}</span><div><b>${name.replace(/^./,c=>c.toUpperCase())} está cerrado</b>No se pueden cambiar turnos, ausencias ni jornadas de este mes. Si necesitas corregir algo, reábrelo.</div><button class="btn" data-mc-reopen>${svg(ICON.unlock)}Reabrir</button></div>`:'';
   const inProgress=r.inProgress&&!isClosed?`<div class="sx-alert warn"><span class="sx-ico warn">${svg(ICON.warn)}</span><div><b>El mes todavía no termina</b>La lista revisa hasta hoy. Lo normal es cerrar ${name} en los primeros días del mes siguiente.</div></div>`:'';
   const list1=`<div class="sx-card mc-list"><div class="sx-ph"><div><h3>1 · Revisar datos</h3><p class="sx-sub">Rojo bloquea el cierre · amarillo es un aviso${loadingFuel?' · revisando Comisiones…':''}</p></div>${r.bad?`<span class="sx-chip bad">${r.bad} por resolver</span>`:'<span class="sx-chip ok">Sin bloqueos</span>'}</div>${r.items.map(row).join('')}</div>`;
@@ -91,7 +92,29 @@ function render(){
   const side=`<div class="sx-card mc-side"><div class="mc-prog">${ring(isClosed?total:ready,total)}<div><b>${isClosed?'Cerrado':`${ready} de ${total}`}</b><span>${isClosed?`${name} ${month.slice(0,4)}`:'listos para cerrar'}</span></div></div>
     ${closeBtn}<p class="mc-note">${note}</p>
     <div class="mc-what"><b>Al cerrar</b><ul><li>No se pueden cambiar turnos, ausencias ni jornadas de ${name}.</li><li>Las jefas ven el mes como solo lectura.</li><li>Solo el administrador puede reabrirlo, y queda en el Historial.</li></ul></div></div>`;
-  el.innerHTML=`${head}${stepsBar}${alertClosed}${inProgress}<div class="mc-grid"><div class="mc-main">${list1}${list2}</div>${side}</div>`;
+  el.innerHTML=`${head}${stepsBar}${alertClosed}${inProgress}<div class="mc-grid"><div class="mc-main">${list1}${list2}</div>${side}</div>${summaryCard(month)}`;
+}
+
+// Resumen para contabilidad: una fila por persona (MonthSummaryCalc). El Excel trae además el detalle día a día.
+const fmtH=v=>String(Math.round(v*10)/10).replace('.',',');
+const money=v=>'$'+Math.round(Number(v)||0).toLocaleString('es-CL');
+const z=v=>v?v:'<span class="sx-muted">0</span>';
+function summaryCard(month){
+  const C=window.MonthSummaryCalc;
+  if(!C)return '';
+  const data=C.rows(state()||{},month,today());
+  if(!data.rows.length)return '';
+  const t=data.totals;
+  const tr=data.rows.map(r=>`<tr><td><b>${esc(r.name)}</b><small>${esc([r.area,r.active?'':'inactiva'].filter(Boolean).join(' · '))}</small></td>
+    <td class="n">${z(r.shifts)}</td><td class="n">${r.hours?fmtH(r.hours):z(0)}</td><td class="n">${z(r.sundays)}</td><td class="n">${z(r.holidays)}</td>
+    <td class="n">${z(r.extras)}</td><td class="n">${z(r.replacements)}</td><td class="n">${z(r.vacations)}</td><td class="n">${z(r.medical)}</td><td class="n">${z(r.permits)}</td>
+    <td class="n">${r.shortageAmount?money(r.shortageAmount):z(0)}</td>
+    <td>${r.review.length?`<span class="sx-chip warn" title="${esc(r.review.join(' · '))}">Revisar</span>`:'<span class="sx-chip ok">Listo</span>'}</td></tr>`).join('');
+  return `<div class="sx-card ms-card"><div class="sx-ph"><div><h3>Resumen para contabilidad</h3><p class="sx-sub">${data.rows.length} personas · sin sueldos: eso lo calcula contabilidad${data.review?` · ${data.review} para revisar`:''}</p></div>
+    <button class="btn primary" data-mc-doc="summary">${svg(ICON.doc)}Descargar Excel</button></div>
+    <div class="sx-tw"><table class="sx-table ms-table"><thead><tr><th>Trabajador</th><th class="n">Turnos</th><th class="n">Horas</th><th class="n">Dom.</th><th class="n">Fest.</th><th class="n">Extras</th><th class="n">Reempl.</th><th class="n">Vac.</th><th class="n">Lic.</th><th class="n">Perm.</th><th class="n">Faltantes</th><th></th></tr></thead>
+    <tbody>${tr}</tbody><tfoot><tr><td><b>Total</b></td><td class="n">${t.shifts}</td><td class="n">${fmtH(t.hours)}</td><td class="n">${t.sundays}</td><td class="n">${t.holidays}</td><td class="n">${t.extras}</td><td class="n">${t.replacements}</td><td class="n">${t.vacations}</td><td class="n">${t.medical}</td><td class="n">${t.permits}</td><td class="n">${money(t.shortageAmount)}</td><td></td></tr></tfoot></table></div>
+    <p class="ms-foot">El Excel trae una hoja por persona con el detalle de cada día, más las hojas Faltantes y Adicionales. «Revisar» marca turnos sin registrar o faltantes sin resolver.</p></div>`;
 }
 
 function markStep(key){
@@ -108,6 +131,11 @@ function runDoc(key){
   if(key==='report'){
     if(!window.MonthlyReport?.open)return notify('No se pudo abrir el informe mensual.');
     window.MonthlyReport.open(month);markStep('report');render();return;
+  }
+  if(key==='summary'){
+    if(!window.MonthSummaryExcel)return notify('No se pudo generar el resumen.');
+    window.MonthSummaryExcel.download(month).then(done=>{if(done){markStep('summary');render()}});
+    return;
   }
   if(key==='backup'){
     if(typeof window.exportBackup!=='function')return notify('No se pudo descargar el respaldo.');

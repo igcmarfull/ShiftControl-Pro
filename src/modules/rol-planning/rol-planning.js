@@ -393,7 +393,9 @@ function sim(){
   if(!S.sim){
     S.sim={...SIM_DEF,minimos:JSON.parse(JSON.stringify(S.minimos)),pacto:S.pacto,sabados:!!S.sabados,filas:[],busy:false,avance:0};
     const ps=puestos();S.sim.ft=ps.filter(p=>horasDe(p.id)>20).length||12;S.sim.pt=ps.filter(p=>horasDe(p.id)<=20).length;
-    try{const g=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}').sim;if(g){['sueldoJornada','sueldoFinde','vacaciones'].forEach(k=>{if(Number(g[k])>=0)S.sim[k]=Number(g[k])})}}catch(_){}
+    try{const g=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}').sim;if(g){['sueldoJornada','sueldoFinde','vacaciones'].forEach(k=>{if(Number(g[k])>=0)S.sim[k]=Number(g[k])});
+      // Alternativas ya probadas del mismo año (las usa también «Costo de turnos extra»).
+      if(Array.isArray(g.filas))S.sim.filas=g.filas.filter(f=>f&&f.cfg&&f.cfg.minimos&&typeof f.clave==='string'&&f.anio===S.anio).slice(0,6)}}catch(_){}
   }
   return S.sim;
 }
@@ -403,7 +405,7 @@ const simEntrada=c=>Calc().armarSimulacion({anio:S.anio,ft:c.ft,pt:c.pt,vacacion
 const pesos=n=>'$ '+Math.round(Number(n)||0).toLocaleString('es-CL');
 const simDesc=c=>`<b>${c.ft} jornada completa${c.pt?` + ${c.pt} part-time`:''}</b><small>${[c.pacto?'pacto':'',c.sabados?'3 sábados':'',c.art2?'N° 2':'',`L-S ${c.minimos.habil.M}-${c.minimos.habil.T}-${c.minimos.habil.N}`,`D ${c.minimos.festivo.M}-${c.minimos.festivo.T}-${c.minimos.festivo.N}`,c.vacaciones?`${c.vacaciones} días de vacaciones`:''].filter(Boolean).join(' · ')}</small>`;
 function simGuardarPrefs(){
-  try{const p=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}');const s=sim();p.sim={sueldoJornada:s.sueldoJornada,sueldoFinde:s.sueldoFinde,vacaciones:s.vacaciones};localStorage.setItem(PREFS_KEY,JSON.stringify(p))}catch(_){}
+  try{const p=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}');const s=sim();p.sim={sueldoJornada:s.sueldoJornada,sueldoFinde:s.sueldoFinde,vacaciones:s.vacaciones,filas:(s.filas||[]).map(f=>({clave:f.clave,cfg:f.cfg,faltan:f.faltan,domingos:f.domingos,legal:f.legal,anio:S.anio,motivo:f.motivo||''}))};localStorage.setItem(PREFS_KEY,JSON.stringify(p))}catch(_){}
 }
 function simProbar(){
   const s=sim();if(s.busy)return;
@@ -424,7 +426,7 @@ function simProbar(){
     s.filas=s.filas.filter(f=>f.clave!==clave);
     s.filas.unshift({clave,cfg,faltan:r.rol?r.faltan:null,domingos:dom,legal:!!r.legal,cotas:r.cotas,motivo:r.rol?'':r.motivo});
     s.filas.length=Math.min(s.filas.length,6);
-    s.busy=false;render();
+    s.busy=false;simGuardarPrefs();render();
   };
   setTimeout(tick,30);
 }
@@ -518,7 +520,7 @@ function onClick(ev){
   else if(a==='vista'){S.vista=b.dataset.v==='sim'?'sim':'rol';render()}
   else if(a==='sim-probar')simProbar();
   else if(a==='sim-usar')simUsar(Number(b.dataset.i));
-  else if(a==='sim-quitar'){sim().filas.splice(Number(b.dataset.i),1);render()}
+  else if(a==='sim-quitar'){sim().filas.splice(Number(b.dataset.i),1);simGuardarPrefs();render()}
   else if(a==='sim-menos'||a==='sim-mas'){const s=sim(),k=b.dataset.k,lim={ft:[0,40],pt:[0,20],vacaciones:[0,60]}[k];if(lim){s[k]=Math.min(lim[1],Math.max(lim[0],(Number(s[k])||0)+(a==='sim-mas'?1:-1)));if(k==='vacaciones')simGuardarPrefs();render()}}
 }
 function onChange(ev){

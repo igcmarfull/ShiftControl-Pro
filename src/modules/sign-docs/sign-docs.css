@@ -1,0 +1,42 @@
+/* Documentos para leer y firmar (vista signDocs). */
+.sd-doc{display:grid;gap:14px}
+.sd-doc.arch{opacity:.8}
+.sd-top{display:flex;gap:14px;align-items:flex-start}
+.sd-tt{flex:1;min-width:0}
+.sd-desc{margin:6px 0 0;font-size:13px;color:var(--text);max-width:720px}
+.sd-pct{text-align:right;white-space:nowrap}
+.sd-pct b{display:block;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.sd-pct span{color:var(--muted);font-size:12px}
+.sd-bar{height:8px;border-radius:4px;background:var(--sx-soft2);overflow:hidden}
+.sd-bar i{display:block;height:100%;border-radius:4px;background:var(--sx-ok)}
+.sd-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.sd-cols h4{margin:0 0 6px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.sd-cols h4 small{text-transform:none;letter-spacing:0;font-weight:500}
+.sd-list{list-style:none;margin:0;padding:0;display:grid;gap:2px;max-height:260px;overflow:auto}
+.sd-list li{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:9px;font-size:13px}
+.sd-list li:nth-child(odd){background:var(--sx-soft)}
+.sd-list li b{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-list li small{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sd-list li em{font-style:normal}
+.sd-list .sd-none{color:var(--muted);background:none}
+.sd-av{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;border:1.5px dashed color-mix(in srgb,var(--muted) 60%,transparent)}
+.sd-av.ok{border:0;background:color-mix(in srgb,var(--sx-ok) 20%,transparent);color:var(--sx-ok)}
+.sd-av svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.sd-acts{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.sd .btn.sd-arch{margin-left:auto}
+.sd-more{justify-self:start}
+.sd-foot{margin:0 2px;color:var(--muted);font-size:12.5px;max-width:820px}
+.sd-chk{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:13px;color:var(--text)}
+.sd-chk input{width:18px;height:18px}
+/* Hoja impresa */
+.sd-a4 .sd-a4-p{margin:18px 0 14px;font-size:12px;line-height:1.55}
+.sd-a4 .sd-a4-t td{text-align:left;padding:9px 8px;vertical-align:top}
+.sd-a4 .sd-a4-t th{text-align:left}
+.sd-a4 .sd-a4-t td small{color:#667085;font-size:10px}
+.sd-a4 .sd-a4-t td:last-child{width:28%}
+@media (max-width:767px){
+  .sd-cols{grid-template-columns:1fr}
+  .sd-top{flex-wrap:wrap}
+  .sd-pct{text-align:left}
+  .sd .btn.sd-arch{margin-left:0}
+}

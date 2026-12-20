@@ -4,7 +4,7 @@ Tres cambios:
 
 1. **Turnos disponibles.** La administración publica un turno sin cubrir y las
    trabajadoras del área se ofrecen desde su portal. Usa una migración nueva,
-   `20261229120000_turnos_disponibles.sql`, **pendiente de aplicar**.
+   `20261229120000_turnos_disponibles.sql`, aplicada en producción (falta volver a publicar `notify`).
 2. **Reacomodo del generador del rol.** No necesita migración.
 3. **Simulador «¿Cuánta gente necesito?»** en Planificación rol. No necesita
    migración.

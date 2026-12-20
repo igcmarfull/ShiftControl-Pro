@@ -162,6 +162,22 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('portal: documento para firmar: leer, marcar y aceptar',async()=>{
+    const q=await portal({antes:`window.__WP_SIGN=[{id:'d1',title:'Protocolo Ley Karin',description:'Cómo denunciar y a quién acudir.',file_path:'c1/d1.pdf',file_name:'karin.pdf',created_at:'2026-12-18T12:00:00Z',active:true,signed_at:null}]`});
+    await q.waitForTimeout(300);
+    assert.ok(/Para leer y firmar/.test(await q.locator('.wp-sign').innerText()));
+    await q.click('[data-wp-sign=d1]');await q.waitForTimeout(200);
+    assert.ok(await q.locator('[data-wp-sign-ok=d1]').isDisabled(),'acepta sin marcar que leyó');
+    await q.click('[data-wp-read]');
+    await q.click('[data-wp-sign-ok=d1]');await q.waitForTimeout(300);
+    assert.deepStrictEqual(await q.evaluate(()=>window.__signArgs),{p_id:'d1'});
+    assert.strictEqual(await q.locator('.wp-sign').count(),0,'la tarjeta sigue después de aceptar');
+    await q.click('[data-wp-tab=mine]');await q.waitForTimeout(300);
+    assert.ok(/Protocolo Ley Karin/.test(await q.locator('.wp-sign-done').innerText()));
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('portal: los 6 temas con otra trabajadora sin errores',async()=>{
     for(const tema of 'abcdef'){
       const q=await portal({antes:`localStorage.setItem("shiftcontrol.portal.prefs",JSON.stringify({theme:"${tema}"}));window.__WORKER_EMP="e7"`});

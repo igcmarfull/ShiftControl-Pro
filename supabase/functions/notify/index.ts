@@ -2,6 +2,7 @@
 //
 // La app la invoca con supabaseClient.functions.invoke('notify', { body: { event, ... } })
 // Turnos disponibles: open_shift_published, open_shift_taken y open_shift_assigned (body.shiftId).
+// Documentos para firmar: sign_doc_reminder (body.documentId) → quien no lo ha aceptado.
 // después de guardar algo que le interesa a otra persona. La función NO confía
 // en el texto que manda la app: lee el estado de la empresa (app_state) con
 // service_role, comprueba que quien llama tiene derecho a avisar de eso y arma
@@ -225,6 +226,13 @@ export function openShiftNotices(state: Record<string, unknown>, shiftId: string
 }
 
 // Próximo turno que empieza entre 2 y 26 horas desde ahora (el cron corre una vez al día).
+// Trabajadoras activas que todavía no aceptan el documento (signed = employee_id con firma).
+export function signReminderTargets(state: Record<string, unknown>, signed: string[]): string[] {
+  const done = new Set(signed.map(String));
+  const employees = (Array.isArray(state.employees) ? state.employees : []) as Record<string, unknown>[];
+  return employees.filter((e) => e && e.active !== false && String(e.active) !== "false" && !done.has(String(e.id))).map((e) => String(e.id));
+}
+
 export function nextShift(state: Record<string, unknown>, employeeId: string, now: { date: string; minutes: number }) {
   const settings = (state?.settings || {}) as Record<string, unknown>;
   const plans = Array.isArray(state?.plans) ? state.plans as Record<string, unknown>[] : [];
@@ -500,6 +508,19 @@ async function handle(req: Request): Promise<Response> {
       sent += res.sent; failed += res.failed;
     }
     return jsonResponse({ sent, failed });
+  }
+
+  if (event === "sign_doc_reminder") {
+    if (!prefs.events.reminders) return skip("apagado");
+    if (caller.role !== "ADMIN") return jsonResponse({ error: "No autorizado." }, 403);
+    const { data: doc } = await db.from("sign_documents").select("id, title, active").eq("company_id", caller.companyId).eq("id", String(body.documentId || "")).maybeSingle();
+    if (!doc || !doc.active) return skip("sin documento vigente");
+    const { data: rows } = await db.from("sign_records").select("employee_id").eq("document_id", doc.id);
+    const ids = signReminderTargets(state, (rows || []).map((r: { employee_id: string }) => r.employee_id));
+    const to = [...(await workerUsers(db, caller.companyId, ids)).values()];
+    return jsonResponse(await deliver(db, vapid, caller.companyId, to, {
+      title: "Documento para leer y firmar", body: `${String(doc.title).slice(0, 120)}: ábrelo en tu portal y toca «Leí y acepto».`, url: "./", tag: `firma-${doc.id}`, silent,
+    }));
   }
 
   return jsonResponse({ error: "Evento desconocido." }, 400);

@@ -11,6 +11,7 @@
     else if(table==='company_memberships')data=[{company_id:'c1',user_id:USER.id,role:window.__ROLE||'ADMIN',area:window.__AREA||null,active:true}];
     else if(table==='companies')data={id:'c1',name:'Estación Demo',active:true};
     else if(table==='app_state'&&window.__APPSTATE)data=[window.__APPSTATE];
+    else if(window.__TABLES&&window.__TABLES[table])data=window.__TABLES[table];
     else if(table.startsWith('rpc:'))data=null;else data=one?null:[];
     if(one&&Array.isArray(data))data=data[0]||null;
     return {data,error:null,count:Array.isArray(data)?data.length:0,status:200};

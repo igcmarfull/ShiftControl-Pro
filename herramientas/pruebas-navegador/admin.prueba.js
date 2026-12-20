@@ -185,6 +185,88 @@ module.exports=async function({abrir,prueba}){
     await p.context().close();
   });
 
+  await prueba('cierre de mes: resumen para contabilidad por persona',async()=>{
+    const q=await abrir();
+    await q.evaluate(()=>window.MonthCloseUI.open('2026-12'));await q.waitForTimeout(400);
+    assert.ok(await q.locator('.ms-table tbody tr').count()>=10,'faltan personas');
+    assert.ok(/Resumen para contabilidad/.test(await q.locator('#monthClose .mc-list').nth(1).innerText()));
+    const total=await q.locator('.ms-table tfoot td').nth(1).innerText();
+    const esperado=await q.evaluate(()=>String(window.MonthSummaryCalc.rows(window.ShiftControlState.get(),'2026-12','2026-12-20').totals.shifts));
+    assert.strictEqual(total,esperado);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('costo de turnos extra: gráfico por motivo, comparación y PDF',async()=>{
+    const q=await abrir({antes:`localStorage.setItem('shiftcontrol.rolPlanning.prefs',JSON.stringify({sim:{sueldoJornada:620000,sueldoFinde:300000,filas:[{clave:'x',cfg:{ft:12,pt:1,minimos:{habil:{M:3,T:4,N:2},festivo:{M:3,T:4,N:2}}},faltan:25,domingos:9,legal:true,anio:2027}]}}))`});
+    await q.evaluate(()=>{const s=window.ShiftControlState.get();s.additional.push({id:'xx1',employeeId:'e1',date:'2026-11-08',source:'sunday',amount:30000},{id:'xx2',employeeId:'e1',date:'2026-11-09',source:'manual',reason:'Faltó gente',amount:38000})});
+    await ir(q,'extraCost');
+    assert.strictEqual(await q.locator('.xc-col').count(),12);
+    await q.click('[data-xc-area=""]');await q.waitForTimeout(1200);
+    assert.strictEqual(await q.evaluate(()=>window.ExtraCostUI.state.cost.total),68000);
+    assert.ok(/\$ 68\.000/.test(await q.locator('.xc .sx-kpi').first().innerText()));
+    assert.ok(/12 jornada completa \+ 1 part-time/.test(await q.locator('.xc-side').innerText()));
+    await q.evaluate(()=>{window.print=()=>{}});
+    await q.click('[data-xc-pdf]');
+    assert.ok(/Costo de turnos extra · Todo/.test(await q.locator('#monthlyPrintSheet').innerText()));
+    await q.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('documentos para firmar: quién aceptó, quién falta y sin migración',async()=>{
+    const q=await abrir({antes:`window.__TABLES={sign_documents:[{id:'d1',title:'Reglamento interno',description:'',file_path:'c1/d1.pdf',file_name:'reglamento.pdf',file_sha256:'${'a'.repeat(64)}',active:true,created_at:'2026-12-15T12:00:00Z'}],sign_records:[{document_id:'d1',employee_id:'e1',employee_name:'X',signed_at:'2026-12-16T14:30:00Z'}],worker_accounts:[{employee_id:'e1',active:true},{employee_id:'e2',active:true}]}`});
+    await ir(q,'signDocs');await q.waitForTimeout(300);
+    const txt=await q.locator('.sd-doc').innerText();
+    const activas=await q.evaluate(()=>window.ShiftControlState.get().employees.filter(e=>e.active!==false).length);
+    assert.ok(txt.includes(`1 de ${activas}`),txt.slice(0,200));
+    assert.ok(/aceptaron · 1/i.test(txt)&&/sin portal/i.test(txt),txt);
+    await q.click('[data-sd-new]');
+    assert.strictEqual(await q.locator('#sdTitle').count(),1);
+    await q.click('[data-sd-save]');
+    assert.ok(/Ponle un título/.test(await q.locator('#sdErr').innerText()));
+    await q.click('[data-sd-cancel]');
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+    const r=await abrir({antes:`window.__TABLES={sign_documents:{}}`});
+    await r.evaluate(()=>{const c=window.ShiftControlAuth.getClient();const f=c.from.bind(c);c.from=t=>t==='sign_documents'?{select:()=>({eq:()=>({order:async()=>({data:null,error:{code:'PGRST205',message:'Could not find the table public.sign_documents'}})})})}:f(t)});
+    await ir(r,'signDocs');await r.waitForTimeout(300);
+    assert.ok(/Falta activarlo en Supabase/.test(await r.locator('#signDocs').innerText()));
+    assert.deepStrictEqual(r.errores,[]);
+    await r.context().close();
+  });
+
+  await prueba('admin: ventas por hora (se guarda el conteo y se ve el mapa)',async()=>{
+    // XLSX falso: devuelve filas del «Reporte de Transacciones Realizadas» sin descargar nada.
+    const filas=[['18/12/2026 08:10:00','SI'],['18/12/2026 08:40:00','NO'],['18/12/2026 09:05:00','NO'],['19/12/2026 18:30:00','NO'],['20/12/2026 10:00:00','NO']];
+    const xlsx=`window.XLSX={read:()=>({SheetNames:['s'],Sheets:{s:{}}}),utils:{sheet_to_json:()=>window.__ROWS}};
+      window.__ROWS=[['Reporte'],[null,'Tienda','Periodo','Turno','Fecha Transacción','Nro de Comprobante','Nro Trx','Nro Trx Original','Tipo Trx','Terminal','Cliente','Nro de cliente externo','Tipo/s de cliente','Operador','Operador original','Grupo','$Total ticket','$Neto Ventas','$Desc Manuales','$Desc PROMO','$Desc lista promocional','$Devoluciones','$Ventas Brutas (+)','$Ventas Brutas (-)','$IVA','$IIBB','Cancelada']]
+        .concat(${JSON.stringify(filas)}.map(([w,c],i)=>{const r=new Array(27).fill(null);r[4]=w;r[5]='FC-'+i;r[8]='Sale';r[10]='111 - CLIENTE';r[13]='Ana Prueba';r[16]=10000;r[26]=c;return r}));`;
+    const q=await abrir({antes:xlsx});
+    await ir(q,'salesAnalysis');
+    assert.ok(/Todavía no hay ventas por hora/.test(await q.locator('#salesHourly').innerText()));
+    await q.setInputFiles('#svaFile',{name:'reporte.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('x')});
+    await q.waitForTimeout(400);
+    const guardado=(await estado(q)).salesHourly;
+    // Sin la anulada ni el día de hoy (20-12), que puede estar a medias. Sin clientes ni montos.
+    assert.deepStrictEqual(Object.keys(guardado).sort(),['2026-12-18','2026-12-19']);
+    assert.strictEqual(guardado['2026-12-18'].split(',').map(Number)[8],1);
+    assert.strictEqual(guardado['2026-12-18'].split(',').map(Number)[9],1);
+    assert.ok(!/CLIENTE|10000/.test(JSON.stringify(guardado)));
+    const txt=await q.locator('#salesHourly').innerText();
+    assert.ok(/Se sumaron 2 días/.test(txt)&&/Turno más exigido/i.test(txt),txt.slice(0,300));
+    // Volver a subir el mismo archivo no duplica.
+    await q.click('[data-sva="again"]');
+    await q.setInputFiles('#svaFile',{name:'reporte.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('x')});
+    await q.waitForTimeout(400);
+    assert.deepStrictEqual((await estado(q)).salesHourly,guardado);
+    await q.click('[data-sh-weeks="0"]');
+    assert.strictEqual(await q.locator('[data-sh-weeks="0"].on').count(),1);
+    assert.strictEqual(await q.locator('#salesHourly .sh-grid .sh-c').count(),7*24);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('jefa de isla: sus vistas abren sin errores',async()=>{
     const q=await abrir({antes:"window.__ROLE='CHIEF';window.__AREA='ISLA'"});
     const vistas=await q.evaluate(()=>[...new Set([...document.querySelectorAll('.nav-btn[data-view]')].map(b=>b.dataset.view))].filter(v=>window.ShiftControlPermissions.canOpenView(v)));

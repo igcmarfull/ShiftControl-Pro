@@ -4,7 +4,7 @@ Pantalla «Análisis de ventas» (grupo Administración, solo administrador). Se
 
 ## Comportamiento activo
 - **Lectura:** el `.xlsx` se lee en el navegador con SheetJS (`xlsx@0.18.5` desde jsDelivr, como «Importar ventas»). Se busca la fila de títulos (Fecha Transacción, Operador, Cliente, $Total ticket…); solo se consideran las filas «Sale». Hasta 8 MB.
-- **No guarda nada en el servidor:** ni las transacciones ni las alertas. No toca ventas, inventario ni el estado principal. Esto se eligió porque el reporte trae RUT de personas.
+- **No guarda las transacciones ni las alertas:** no toca ventas ni inventario. Esto se eligió porque el reporte trae RUT de personas. Lo único que se guarda en el estado principal es cuántas ventas hubo en cada hora de cada día (`state.salesHourly`, sin clientes, RUT ni montos), para el mapa «¿Cuándo hay más pega?» (ver `docs/resumen-costo-firma-ventas-hora.md`).
 - **Lo que sí se recuerda, en el navegador** (`localStorage`, clave `shiftcontrol.salesAnalysis.prefs`): la sensibilidad de las alertas, qué trabajador de la app es cada nombre del POS y los «clientes de confianza». No se comparte entre navegadores.
 - **Alertas** (cada una se abre y muestra las ventas que la componen):
   - *Cliente repetido* (Media/Alta/Para mirar): una operadora vende N veces (por omisión 3) al mismo cliente, o ese cliente es el X % (por omisión 40 %) de lo que vendió ella, con al menos 5 ventas. Es Alta si cumple ambas y pasa del 60 %.

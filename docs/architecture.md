@@ -412,13 +412,21 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   las entregan ni las aceptan, y como una colección ausente no se modifica,
   no necesitan migración. Ver `docs/cierre-faltantes-ficha-pagos.md`.
 - Turnos disponibles (`state.openShifts`, solo administrador; migración
-  `20261229120000`, **pendiente de aplicar**): las trabajadoras leen los de su
+  `20261229120000`, aplicada): las trabajadoras leen los de su
   área con `worker_portal_open_shifts` y se ofrecen con
   `worker_portal_take_shift`, que revisa en el servidor jornada semanal,
   descanso de 12 h, 6 días seguidos y domingos libres
   (`sc_open_shift_check`; mismas reglas en `open-shifts-calc.js`). La app
   combina `takers` con la fusión de 3 vías. Ver
   `docs/turnos-disponibles-generador-simulador.md`.
+- `state.salesHourly` (número de ventas por hora de cada día, que guarda
+  Análisis de ventas al leer el reporte del POS; sin clientes, RUT ni montos)
+  es solo del administrador, como `state.monthCloseSteps`: no necesita
+  migración. Documentos para leer y firmar (migración `20261230120000`,
+  **pendiente de aplicar**): no van en `app_state` sino en
+  `public.sign_documents` y `public.sign_records` y el bucket privado
+  `sign-documents`; la trabajadora solo acepta con `worker_portal_sign_doc`.
+  Ver `docs/resumen-costo-firma-ventas-hora.md`.
 - Portal de la trabajadora (migraciones `20261222120000` y `20261223120000`,
   aplicadas; la segunda agrega `worker_portal_cancel_request` y el mes
   completo en `worker_portal_data`; `20261228120000`, **pendiente de

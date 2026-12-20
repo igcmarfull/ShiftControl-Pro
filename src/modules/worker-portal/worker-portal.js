@@ -10,6 +10,10 @@
    leen con worker_portal_open_shifts y la trabajadora se ofrece con
    worker_portal_take_shift (migración 20261229120000). Sin esa migración la
    tarjeta no aparece.
+   «Para leer y firmar» (reglamento interno, protocolo Ley Karin…) se lee
+   con worker_portal_sign_docs y se acepta con worker_portal_sign_doc
+   (migración 20261230120000); el PDF se abre con un enlace firmado del
+   bucket sign-documents. Sin esa migración la tarjeta no aparece.
    Cálculos en worker-portal-calc.js; estilos y los 6 temas en
    worker-portal.css. El tema se guarda en este equipo
    (shiftcontrol.portal.prefs, se conserva al cerrar sesión). */
@@ -22,7 +26,8 @@ const THEMES=[['a','Oscuro'],['b','Prosercom'],['c','Pase'],['d','Suave'],['e','
 const S={data:null,error:'',loading:false,tab:'home',sheet:null,form:null,sending:false,formError:'',loadedAt:0,booted:false,
   cal:null,day:null,shiftView:'cal',cancelling:'',answering:'',installHelp:false,push:null,pushBusy:false,prefs:readPrefs(),
   mine:null,mineState:'',mineError:'',mineAll:false,mineAt:0,
-  open:[],openState:'',taking:'',takeId:''};
+  open:[],openState:'',taking:'',takeId:'',
+  signDocs:[],signState:'',signId:'',signRead:false,signing:''};
 let root=null;
 let installEvent=null;
 const darkQuery=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
@@ -49,6 +54,7 @@ const ICON={
   phone:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   text:'<path d="M4 7V5h16v2M12 5v14M9 19h6"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   star:'<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
 };
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]||''}</svg>`;
@@ -97,7 +103,21 @@ async function load(){
   }
   S.loading=false;
   render();
-  if(S.data)loadOpen();
+  if(S.data){loadOpen();loadSign()}
+}
+
+// Documentos para leer y firmar. Sin la función en el servidor, la tarjeta no aparece.
+async function loadSign(){
+  if(S.signState==='loading'||S.signState==='missing')return;
+  S.signState='loading';
+  try{
+    const {data,error}=await client().rpc('worker_portal_sign_docs');
+    if(error)throw error;
+    S.signDocs=Array.isArray(data?.docs)?data.docs:[];S.signState='ok';
+  }catch(error){
+    S.signState=missingFunction(error)?'missing':'error';
+  }
+  render();
 }
 
 // Turnos disponibles de mi área. Sin la función en el servidor, la tarjeta no aparece.
@@ -319,6 +339,64 @@ async function takeShift(id,take){
     render();
     toast(missingFunction(error)?'Esta opción todavía no está activa en el servidor. Avísale a tu jefatura.':friendly(error));
     loadOpen();
+  }
+}
+
+// Documentos para leer y firmar (migración 20261230120000).
+function signCard(){
+  if(S.signState!=='ok')return '';
+  const pending=S.signDocs.filter(d=>d&&d.id&&!d.signed_at&&d.active!==false);
+  if(!pending.length)return '';
+  return `<section class="wp-card wp-offers wp-sign"><div class="wp-h"><b>Para leer y firmar</b><span>${pending.length===1?'1 documento':`${pending.length} documentos`}</span></div>${pending.map(d=>`
+    <div class="wp-offer"><div class="wp-offer-t"><span class="wp-sign-i">${svg('doc')}</span><div><b>${esc(d.title)}</b><small>Publicado el ${esc(dmy(d.created_at))}. Léelo y confirma con «Leí y acepto».</small></div></div>
+    <button type="button" class="wp-primary" data-wp-sign="${esc(d.id)}">${svg('doc')}Leer</button></div>`).join('')}</section>`;
+}
+function signedCard(){
+  if(S.signState!=='ok')return '';
+  const done=S.signDocs.filter(d=>d&&d.signed_at);
+  if(!done.length)return '';
+  return `<section class="wp-card wp-sign-done"><div class="wp-h"><b>Documentos que aceptaste</b><span>${done.length}</span></div>${done.map(d=>`
+    <div class="wp-sign-row"><span>${svg('check')}</span><div><b>${esc(d.title)}</b><small>Aceptado el ${esc(stamp(d.signed_at))}</small></div>${d.file_path?`<button type="button" class="wp-ghost" data-wp-pdf="${esc(d.id)}">Ver</button>`:''}</div>`).join('')}</section>`;
+}
+const stamp=iso=>{const d=new Date(iso);return `${String(d.getDate()).padStart(2,'0')}-${String(d.getMonth()+1).padStart(2,'0')}-${d.getFullYear()} a las ${hhmm(d.getHours()*60+d.getMinutes())}`};
+function signHtml(){
+  const d=S.signDocs.find(x=>x.id===S.signId);
+  if(!d)return '<p class="wp-sub">Ese documento ya no está disponible.</p>';
+  if(d.signed_at)return `<p class="wp-offer-ok ok">Ya lo aceptaste el ${esc(stamp(d.signed_at))}.</p>`;
+  const busy=S.signing===d.id;
+  return `<div class="wp-sign-doc"><b>${esc(d.title)}</b>${d.description?`<p>${esc(d.description)}</p>`:''}
+    <button type="button" class="wp-ghost wp-sign-open" data-wp-pdf="${esc(d.id)}">${svg('doc')}Abrir el documento (PDF)</button></div>
+    <button type="button" class="wp-sign-chk${S.signRead?' on':''}" role="checkbox" aria-checked="${S.signRead}" data-wp-read><i>${svg('check')}</i><span>Leí el documento completo y entendí lo que dice.</span></button>
+    <p class="wp-hint">Al aceptar queda registrado tu nombre, la fecha y la hora. Si tienes dudas, pregúntale a tu jefatura antes de aceptar.</p>
+    <div class="wp-offer-b"><button type="button" class="wp-ghost" data-wp-close>Después</button><button type="button" class="wp-primary" data-wp-sign-ok="${esc(d.id)}"${!S.signRead||busy?' disabled':''}>${svg('check')}${busy?'Guardando…':'Leí y acepto'}</button></div>`;
+}
+async function openSignPdf(id){
+  const d=S.signDocs.find(x=>x.id===id);
+  if(!d?.file_path)return;
+  const win=window.open('','_blank');
+  try{
+    const {data,error}=await client().storage.from('sign-documents').createSignedUrl(d.file_path,600);
+    if(error||!data?.signedUrl)throw error||new Error('sin enlace');
+    if(win)win.location.href=data.signedUrl;else window.location.href=data.signedUrl;
+  }catch(error){
+    if(win)win.close();
+    toast('No se pudo abrir el documento. Inténtalo de nuevo.');
+  }
+}
+async function signDoc(id){
+  if(!id||S.signing||!S.signRead)return;
+  S.signing=id;render();
+  try{
+    const {data,error}=await client().rpc('worker_portal_sign_doc',{p_id:id});
+    if(error)throw error;
+    S.signDocs=S.signDocs.map(d=>d.id===id?{...d,signed_at:data?.signed_at||new Date().toISOString()}:d);
+    S.signing='';S.sheet=null;S.signId='';S.signRead=false;
+    render();
+    toast('Listo. Quedó registrado que lo leíste y aceptaste.');
+  }catch(error){
+    S.signing='';render();
+    toast(missingFunction(error)?'Esta opción todavía no está activa en el servidor. Avísale a tu jefatura.':friendly(error));
+    S.signState='';loadSign();
   }
 }
 
@@ -743,7 +821,7 @@ function vacHtml(m){
 }
 
 function sheetHtml(m){
-  const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)],take:['¿Tomas este turno?',()=>takeHtml(m)]};
+  const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)],take:['¿Tomas este turno?',()=>takeHtml(m)],sign:['Para leer y firmar',()=>signHtml()]};
   const [title,body]=map[S.sheet]||[];
   if(!body)return '';
   return `<div class="wp-sheet-bg" data-wp-close></div><div class="wp-sheet sh-${S.sheet}" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1" data-wp-sheet="${esc(S.sheet)}">
@@ -796,7 +874,7 @@ function render(){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
     m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m):offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m)+signedCard():signCard()+offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
   }
   const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';
@@ -820,7 +898,7 @@ function render(){
 
 function closeSheet(){
   if(S.sending)return;
-  S.sheet=null;S.form=null;S.installHelp=false;render();
+  S.sheet=null;S.form=null;S.installHelp=false;S.signId='';S.signRead=false;render();
 }
 
 function tick(){
@@ -877,6 +955,10 @@ function onClick(event){
   if(ds.wpSwap){answerSwap(ds.wpSwap,ds.wpAns==='si');return}
   if(ds.wpTake){S.takeId=ds.wpTake;S.sheet='take';render();root.querySelector('[data-wp-sheet]')?.focus({preventScroll:true});return}
   if(ds.wpTakeOk){takeShift(ds.wpTakeOk,true);return}
+  if(ds.wpSign){S.signId=ds.wpSign;S.signRead=false;S.sheet='sign';render();root.querySelector('[data-wp-sheet]')?.focus({preventScroll:true});return}
+  if(ds.wpRead!==undefined){S.signRead=!S.signRead;render();return}
+  if(ds.wpSignOk){signDoc(ds.wpSignOk);return}
+  if(ds.wpPdf){openSignPdf(ds.wpPdf);return}
   if(ds.wpDrop){takeShift(ds.wpDrop,false);return}
   if(ds.wpPush!==undefined){togglePush();return}
   if(ds.wpInstall!==undefined){install();return}
@@ -914,7 +996,7 @@ function boot(){
     root.addEventListener('input',onInput);
     root.addEventListener('change',onInput);
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.sheet)closeSheet()});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();else if(!document.hidden&&S.booted&&S.openState==='ok')loadOpen();if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();else if(!document.hidden&&S.booted&&S.openState==='ok'){loadOpen();if(S.signState==='ok')loadSign()}if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
     darkQuery?.addEventListener?.('change',()=>{if(S.prefs.follow)render()});
     setInterval(tick,30000);
   }

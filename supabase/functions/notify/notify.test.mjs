@@ -117,4 +117,10 @@ await ok('turnos disponibles: a quién se avisa', async () => {
   assert.strictEqual(N.openShiftNotices(state, 'os2', 'open_shift_published'), null, 'ya asignado');
 });
 
+await ok('recordatorio de documento: activas sin firma', async () => {
+  const state = { employees: [{ id: 'e1', active: true }, { id: 'e2' }, { id: 'e3', active: false }, { id: 'e4', active: 'false' }] };
+  assert.deepStrictEqual(N.signReminderTargets(state, ['e1']), ['e2']);
+  assert.deepStrictEqual(N.signReminderTargets({}, []), []);
+});
+
 console.log(`notify: ${n} pruebas OK`);

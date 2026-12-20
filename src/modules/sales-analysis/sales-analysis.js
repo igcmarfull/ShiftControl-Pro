@@ -3,7 +3,8 @@
 
 // Pantalla «Análisis de ventas» (solo administrador): se sube el «Reporte de Transacciones Realizadas» del POS (Excel) y se
 // buscan patrones: una operadora que le vende mucho a un mismo cliente, montos redondos, ventas anuladas y ventas fuera del
-// turno planificado. El archivo se lee en el navegador y no se guarda: sin base de datos, sin tocar ventas ni inventario.
+// turno planificado. El archivo se lee en el navegador y no se sube: no toca ventas ni inventario. De cada día se guarda en el
+// estado de la app solo el número de ventas por hora (state.salesHourly, ver sales-hourly.js), sin clientes, montos ni RUT.
 // Lo que sí se recuerda en este navegador (localStorage) es la sensibilidad de las alertas y qué trabajador es cada nombre del POS.
 // El cálculo está en sales-analysis-calc.js.
 
@@ -96,7 +97,7 @@ function dropHtml(){
   return `<label class="sva-drop${S.over?' over':''}" id="svaDrop"><input type="file" id="svaFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     <b>${S.busy?'Leyendo el archivo…':'Subir reporte de transacciones (Excel)'}</b>
     <small>Arrastra el archivo aquí o toca para elegirlo · «Reporte de Transacciones Realizadas» del POS, hasta 8 MB</small></label>
-    <p class="sva-note">El archivo se lee en tu navegador y no se guarda en ningún servidor. Las alertas son indicios para revisar, no pruebas: un cliente de flota que compra seguido o un monto redondo pueden ser normales. Para saber si de verdad cargó combustible hace falta cruzarlo con litros o patente, que este reporte no trae.</p>`;
+    <p class="sva-note">El archivo se lee en tu navegador y no se sube a ningún servidor; de cada día se guarda solo cuántas ventas hubo en cada hora, para el mapa «¿Cuándo hay más pega?». Las alertas son indicios para revisar, no pruebas: un cliente de flota que compra seguido o un monto redondo pueden ser normales. Para saber si de verdad cargó combustible hace falta cruzarlo con litros o patente, que este reporte no trae.</p>`;
 }
 function kpisHtml(summary){
   const cells=[['Ventas',fmt(summary.n),`${dmy(summary.from)}${summary.to!==summary.from?` al ${dmy(summary.to)}`:''}`],
@@ -161,14 +162,18 @@ function render(){
   if(!root)return;
   const head=`<div class="sva-head"><h1>Análisis de ventas</h1><p>Sube el reporte de transacciones del POS para ver quién le vende a quién, y qué ventas conviene revisar.</p></div>`;
   if(!S.parsed||!S.result){
-    root.innerHTML=head+(S.error?`<div class="sva-err">${esc(S.error)}</div>`:'')+dropHtml();
+    root.innerHTML=head+(S.error?`<div class="sva-err">${esc(S.error)}</div>`:'')+dropHtml()+heatHtml();
     return;
   }
   const info=S.parsed.nonSale?`<div class="sva-warn">Se ignoraron ${S.parsed.nonSale} movimientos que no son ventas (por ejemplo devoluciones).</div>`:'';
   root.innerHTML=`${head}${S.error?`<div class="sva-err">${esc(S.error)}</div>`:''}${info}
     <div class="sva-bar"><div class="sva-who"><b>${esc(S.fileName)}</b><small>${fmt(S.parsed.transactions.length)} transacciones leídas</small></div>
       <div class="sva-acts"><button type="button" class="sva-btn" data-sva="export"${S.busy?' disabled':''}>Descargar alertas (Excel)</button><button type="button" class="sva-btn pri" data-sva="again">Subir otro archivo</button></div></div>
-    ${kpisHtml(S.result.summary)}${optionsHtml()}${alertsHtml(S.result)}${operatorsHtml(S.result)}${clientsHtml(S.result)}`;
+    ${kpisHtml(S.result.summary)}${optionsHtml()}${alertsHtml(S.result)}${operatorsHtml(S.result)}${clientsHtml(S.result)}${heatHtml()}`;
+}
+// Mapa de calor de ventas por hora (sales-hourly.js). Si algo falla ahí, el resto de la pantalla sigue igual.
+function heatHtml(){
+  try{return window.SalesHourlyUI?.html?.()||''}catch(error){console.error(error);return ''}
 }
 
 /* ------------------------------------------------------------ acciones */
@@ -184,6 +189,7 @@ async function handleFile(file){
     const parsed=Calc().parse(rows);
     if(!parsed.ok)throw new Error(parsed.error);
     S.parsed=parsed;S.fileName=file.name;S.level='';S.operator='';
+    try{window.SalesHourlyUI?.store?.(parsed.transactions)}catch(error){console.error(error)}
     recompute();
   }catch(error){
     S.parsed=null;S.result=null;S.error=error?.message||'No pude leer el archivo.';
