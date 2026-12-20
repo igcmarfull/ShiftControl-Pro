@@ -423,10 +423,18 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   Análisis de ventas al leer el reporte del POS; sin clientes, RUT ni montos)
   es solo del administrador, como `state.monthCloseSteps`: no necesita
   migración. Documentos para leer y firmar (migración `20261230120000`,
-  **pendiente de aplicar**): no van en `app_state` sino en
+  aplicada): no van en `app_state` sino en
   `public.sign_documents` y `public.sign_records` y el bucket privado
   `sign-documents`; la trabajadora solo acepta con `worker_portal_sign_doc`.
   Ver `docs/resumen-costo-firma-ventas-hora.md`.
+- `state.productCosts` (costo por unidad de cada producto de Inventarios, con el
+  costo anterior y su fecha) y `state.productCostLinks` (código del proveedor →
+  producto) son solo del administrador y no necesitan migración. El conteo
+  rápido de tienda (migración `20261231120000`, **pendiente de aplicar**) no va
+  en `app_state` porque también lo envían las trabajadoras del portal: vive en
+  `public.inv_quick_count_config` y `public.inv_quick_counts` y se escribe solo
+  con funciones (`inv_quick_count_submit`, `worker_portal_quick_count_submit`).
+  Ver `docs/numeros-tienda.md`.
 - Portal de la trabajadora (migraciones `20261222120000` y `20261223120000`,
   aplicadas; la segunda agrega `worker_portal_cancel_request` y el mes
   completo en `worker_portal_data`; `20261228120000`, **pendiente de

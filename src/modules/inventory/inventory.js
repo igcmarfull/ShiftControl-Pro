@@ -61,6 +61,7 @@ function unitPlural(name){
 /* ------------------------------------------------- íconos y gráficos */
 
 const ICONS={
+  num:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
   ped:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h3"/>',
   tienda:'<path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/>',
   cigarrillos:'<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 9h12"/><path d="M10 13h4"/>',
@@ -277,7 +278,7 @@ async function load(){
     await refreshOverview();
     S.status='ready';
     S.online=true;
-    if(!['home','mov','apr','aud','ped'].includes(S.view)&&!S.view.startsWith('inv:')&&!S.view.startsWith('count:'))S.view='home';
+    if(!['home','mov','apr','aud','ped','num'].includes(S.view)&&!S.view.startsWith('inv:')&&!S.view.startsWith('count:'))S.view='home';
     await loadView(true);
   }catch(error){
     const info=Api.classify(error);
@@ -326,6 +327,9 @@ async function loadView(initial){
   }else if(view==='ped'&&window.InventoryOrder){
     await Promise.all(invList().filter(item=>item.active).map(item=>ensureProducts(item.id,true)));
     await window.InventoryOrder.load();
+  }else if(view==='num'&&window.StoreInsights){
+    await Promise.all(invList().filter(item=>item.active).map(item=>ensureProducts(item.id,true)));
+    await window.StoreInsights.load();
   }else if(view==='mov'){
     S.movs=await Api.movements(S.companyId,{
       inventoryId:S.movFilter.inv==='todos'?null:S.movFilter.inv,kind:S.movFilter.kind||null,limit:150
@@ -414,6 +418,7 @@ function tabs(){
   const items=[['home','Panel','home']];
   invList().filter(item=>item.active).forEach(item=>items.push([`inv:${item.code}`,item.name,item.code]));
   if(window.InventoryOrder)items.push(['ped','Pedido sugerido','ped']);
+  if(window.StoreInsights?.canSee?.())items.push(['num','Números de tienda','num']);
   items.push(['mov','Movimientos','mov'],['apr','Aprobaciones','apr']);
   if(isAdmin())items.push(['aud','Auditoría','aud']);
   const pending=S.overview?.pending_total||0;
@@ -1686,6 +1691,7 @@ function render(){
   else if(S.view.startsWith('inv:'))html=viewInventory();
   else if(S.view.startsWith('count:'))html=viewCount();
   else if(S.view==='ped'&&window.InventoryOrder)html=window.InventoryOrder.view();
+  else if(S.view==='num'&&window.StoreInsights)html=window.StoreInsights.view();
   else if(S.view==='mov')html=viewMovements();
   else if(S.view==='apr')html=viewApprovals();
   else if(S.view==='aud'&&isAdmin())html=viewAudit();

@@ -1,6 +1,6 @@
 # Costo de facturas
 
-Pantalla «Costo de facturas» (grupo Tienda, solo administrador). Se sube una factura electrónica de proveedor en PDF y se calcula cuánto cuesta cada producto, **sin IVA**. Es una calculadora: **no guarda nada** en la base ni en el estado principal, y no toca Inventarios.
+Pantalla «Costo de facturas» (grupo Tienda, solo administrador). Se sube una factura electrónica de proveedor en PDF y se calcula cuánto cuesta cada producto, **sin IVA**. No guarda la factura ni cambia el stock. Con «Guardar costos en Inventarios» se elige a qué producto de Inventarios corresponde cada línea y se copia el costo por unidad con ILA, sin IVA, con la fecha de la factura, a `state.productCosts` (lo usa Inventarios › Números de tienda; ver `docs/numeros-tienda.md`). La elección queda en `state.productCostLinks` para la próxima factura.
 
 ## Comportamiento activo
 - **Lectura:** `InvoicePdf.extractText` (el mismo lector de PDF de «Facturas y compras») entrega el texto y `invoice-cost-calc.js` lo interpreta. Solo PDFs con texto, hasta 8 MB.
@@ -24,6 +24,6 @@ Pantalla «Costo de facturas» (grupo Tienda, solo administrador). Se sube una f
 - Sin migraciones ni tablas.
 
 ## No incluido
-- No guarda facturas ni costos y no alimenta Inventarios.
+- No guarda facturas ni cambia el stock de Inventarios; solo copia costos cuando se pide.
 - No lee fotos ni escaneos.
 - Solo se probó con facturas de Andina, CCU y BAT (columnas Precio / Descto. / Recargo / Monto); otros proveedores pueden requerir ajustes del lector.

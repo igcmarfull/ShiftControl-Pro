@@ -565,3 +565,22 @@ body.worker-mode>*:not(#workerPortal):not(.wp-toast):not(script):not(style):not(
 #workerPortal .wp-sign-row small{display:block;color:var(--muted);font-size:12px}
 #workerPortal .wp-sign-row .wp-ghost{margin:0;padding:8px 12px;font-size:13px!important}
 
+
+/* Conteo rápido de tienda */
+#workerPortal .wp-qc .wp-offer-t{grid-template-columns:auto 1fr}
+#workerPortal .wp-qc .wp-offer>.wp-primary{margin:0;min-height:42px;width:100%}
+#workerPortal .wp-qc-done{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center}
+#workerPortal .wp-qc-done>span{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,#16a34a 16%,transparent);color:#16a34a}
+#workerPortal .wp-qc-done>span svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
+#workerPortal .wp-qc-done b{display:block;font-size:15px}
+#workerPortal .wp-qc-done small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+#workerPortal .wp-qc-list{display:grid;margin:4px 0 12px}
+#workerPortal .wp-qc-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+#workerPortal .wp-qc-row:first-child{border-top:0}
+#workerPortal .wp-qc-row b{display:block;font-size:15px;line-height:1.25}
+#workerPortal .wp-qc-row small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+#workerPortal .wp-qc-step{display:grid;grid-template-columns:40px 64px 40px;align-items:center;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+#workerPortal .wp-qc-step button{height:44px;border:0;background:transparent;color:inherit;font-size:22px;font-weight:600;cursor:pointer}
+#workerPortal .wp-qc-step button:active{background:color-mix(in srgb,currentColor 10%,transparent)}
+#workerPortal .wp-qc-step input{height:44px;width:100%;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);border-radius:0;background:transparent;color:inherit;text-align:center;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;-moz-appearance:textfield;appearance:textfield}
+#workerPortal .wp-qc-step input::-webkit-outer-spin-button,#workerPortal .wp-qc-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}

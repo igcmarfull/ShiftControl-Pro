@@ -147,7 +147,7 @@ function view(){
     <li>Venta por día: lo vendido en la caja los últimos 28 días${r.salesDays?` (${r.salesDays} día${r.salesDays===1?'':'s'} con ventas importadas)`:''}.</li>
     <li>Se pide lo que se vende hasta la entrega siguiente, más el stock mínimo, menos lo que hay.</li>
     <li>Se redondea a la caja o cartón con que llega el producto.</li>
-    <li>El proveedor y cada cuánto llega salen de las recepciones. El monto es a precio de venta (la app no guarda costos).</li></ul></div>`;
+    <li>El proveedor y cada cuánto llega salen de las recepciones. El monto es a precio de venta; los costos de cada producto están en Números de tienda › Costos.</li></ul></div>`;
   const body=groups.length?groups.map(groupCard).join(''):`<div class="sx-card"><div class="sx-empty"><span class="sx-ico ok">${svg('<path d="m5 12 5 5 9-10"/>')}</span><b>No hay nada que pedir</b>Todo tiene stock para más de una entrega.</div></div>`;
   return `${head}${X.nav()}<div class="sx po"><div class="po-bar">${seg}<button type="button" class="btn" data-po-retry>Actualizar</button></div>${kpis}${notes.join('')}<div class="po-grid"><div class="po-main">${body}</div>${how}</div></div>`;
 }

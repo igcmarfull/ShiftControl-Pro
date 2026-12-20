@@ -2,8 +2,10 @@
 'use strict';
 
 // Pantalla «Costo de facturas» (solo administrador): se sube la factura de un proveedor en PDF y se calcula cuánto
-// cuesta cada producto, sin IVA. Es una calculadora: no guarda nada en la base ni toca Inventarios. El texto del PDF
+// cuesta cada producto, sin IVA. No guarda la factura ni toca el stock de Inventarios. El texto del PDF
 // lo entrega InvoicePdf.extractText y el cálculo está en invoice-cost-calc.js.
+// «Guardar costos en Inventarios» copia el costo por unidad (con ILA) a state.productCosts, que usa
+// Inventarios › Números de tienda; la relación código del proveedor → producto queda en state.productCostLinks.
 
 const EXCELJS_URL='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
 // Huella del archivo: el navegador no lo ejecuta si el CDN entrega otro.
@@ -21,7 +23,11 @@ const Calc=()=>window.InvoiceCostCalc;
 const isAdmin=()=>window.ShiftControlPermissions?.getRole?.()==='ADMIN';
 const toast=text=>{if(typeof window.showToast==='function')window.showToast(text)};
 
-const S={parsed:null,fileName:'',flags:[],packs:[],busy:false,message:'',over:false};
+const S={parsed:null,fileName:'',flags:[],packs:[],busy:false,message:'',over:false,
+  link:null}; // link: {status:'loading'|'ready'|'error',error,products,pick:{index:productId}}
+const Insights=()=>window.StoreInsightsCalc;
+const pad2=n=>String(n).padStart(2,'0');
+const todayIso=()=>{const d=new Date();return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`};
 
 function result(){return S.parsed?Calc().compute(S.parsed,{flags:S.flags,packs:S.packs}):null}
 
@@ -67,17 +73,81 @@ function render(){
   const root=$('invCostRoot');
   if(!root)return;
   if(!isAdmin()){root.innerHTML='<div class="ifc-empty"><b>Solo el administrador ve el costo de las facturas.</b></div>';return}
-  const head=`<div class="ifc-head"><div><h1>Costo de facturas</h1><p>Sube la factura de un proveedor en PDF y ve cuánto te cuesta cada producto, sin IVA. Es una calculadora: no guarda la factura ni modifica Inventarios.</p></div></div>`;
+  const head=`<div class="ifc-head"><div><h1>Costo de facturas</h1><p>Sube la factura de un proveedor en PDF y ve cuánto te cuesta cada producto, sin IVA. No guarda la factura ni cambia el stock; si quieres, copia el costo de cada producto a Inventarios para ver el margen.</p></div></div>`;
   const msg=S.message?`<p class="ifc-err">${esc(S.message)}</p>`:'';
   if(!S.parsed){root.innerHTML=`${head}${msg}${dropHtml()}`;return}
   const parsed=S.parsed,c=result();
   const warnings=parsed.warnings.map(text=>`<p class="ifc-warn">${esc(text)}</p>`).join('');
   root.innerHTML=`${head}${msg}
     <div class="ifc-bar"><div class="ifc-who"><b>${esc(parsed.supplierName||'Proveedor')}</b><small>${esc([parsed.rut,parsed.folio?`Factura Nº ${parsed.folio}`:'',parsed.issueDate?`emitida el ${dmy(parsed.issueDate)}`:'',S.fileName].filter(Boolean).join(' · '))}</small></div>
-      <div class="ifc-acts"><button type="button" class="ifc-btn" data-ic="again">Subir otra factura</button><button type="button" class="ifc-btn pri" data-ic="excel"${S.busy?' disabled':''}>${S.busy?'Generando…':'Descargar Excel'}</button></div></div>
-    ${warnings}${kpisHtml(c,parsed)}${tableHtml(c)}
+      <div class="ifc-acts"><button type="button" class="ifc-btn" data-ic="again">Subir otra factura</button>${canLink()?`<button type="button" class="ifc-btn" data-ic="costs"${S.link?' disabled':''}>Guardar costos en Inventarios</button>`:''}<button type="button" class="ifc-btn pri" data-ic="excel"${S.busy?' disabled':''}>${S.busy?'Generando…':'Descargar Excel'}</button></div></div>
+    ${warnings}${linkHtml(c,parsed)}${kpisHtml(c,parsed)}${tableHtml(c)}
     <p class="ifc-note"><b>Cómo leerlo.</b> «Costo unidad sin ILA» es exacto: neto de la línea ÷ unidades (el neto ya trae descuentos y el recargo; si la factura cobra el flete en una línea aparte, se reparte entre los productos según su neto). La factura trae el impuesto adicional solo como total al pie, sin decir a qué producto corresponde, así que el «costo con ILA» lo reparte en proporción al neto entre las líneas marcadas «Lleva ILA»: es una aproximación. Las unidades por pack salen del nombre (por ejemplo «x 6») y se pueden corregir.</p>
     ${reconHtml(c,parsed)}`;
+}
+
+/* -------------------------------------------- costos hacia Inventarios */
+const canLink=()=>!!(window.InventoryApi&&Insights()&&window.ShiftControlState?.get);
+async function openLink(){
+  if(!canLink()||S.link)return;
+  S.link={status:'loading',products:[],pick:{}};render();
+  try{
+    const Api=window.InventoryApi;
+    const companyId=Api.context()?.companyId;
+    if(!companyId)throw new Error('No hay una sesión activa.');
+    const overview=await Api.overview(companyId);
+    const invs=(overview?.inventories||[]).filter(i=>i.active);
+    const lists=await Promise.all(invs.map(i=>Api.products(i.id).then(list=>(list||[]).filter(p=>p.active!==false).map(p=>({...p,inventoryName:i.name})))));
+    const products=lists.flat();
+    if(!products.length)throw new Error('Inventarios no tiene productos todavía.');
+    const links=window.ShiftControlState.get()?.productCostLinks||{};
+    const pick={},how={};
+    (result()?.lines||[]).forEach(line=>{const m=Insights().matchLine(line,products,links);pick[line.index]=m?m.id:'';how[line.index]=m?m.how:''});
+    S.link={status:'ready',products,pick,how};
+  }catch(error){
+    const info=window.InventoryApi?.classify?.(error);
+    S.link={status:'error',error:info?.unavailable?'Inventarios no está activo en el servidor.':(info?.message||error?.message||'No se pudieron leer los productos.'),products:[],pick:{}};
+  }
+  render();
+}
+function linkHtml(c){
+  const L=S.link;
+  if(!L)return '';
+  const close='<button type="button" class="ifc-btn" data-ic="link-close">Cerrar</button>';
+  if(L.status==='loading')return '<div class="ifc-link"><p>Buscando los productos de Inventarios…</p></div>';
+  if(L.status==='error')return `<div class="ifc-link"><p class="ifc-err">${esc(L.error)}</p><div class="ifc-acts">${close}</div></div>`;
+  const costs=window.ShiftControlState.get()?.productCosts||{};
+  const options=L.products.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));
+  const rows=c.lines.map(line=>{
+    const id=L.pick[line.index]||'';
+    const old=id?Insights().decodeCost(costs[id]):null;
+    const tag=!id?'<em class="no">sin enlazar</em>':L.how[line.index]==='name'?'<em class="maybe">revisar</em>':'';
+    return `<div class="ifc-lr"><div class="ifc-p"><b>${esc(line.name)}</b><small>${esc(line.code)} · ${money1(line.unitReal)} por unidad${old?` · antes ${money1(old.cost)}`:''}</small></div>
+      <select data-ic-link="${line.index}" aria-label="Producto de Inventarios para ${esc(line.name)}"><option value="">— No guardar —</option>${options.map(p=>`<option value="${esc(p.id)}"${p.id===id?' selected':''}>${esc(p.name)} · ${esc(p.inventoryName)}</option>`).join('')}</select>${tag}</div>`;
+  }).join('');
+  const n=c.lines.filter(line=>L.pick[line.index]).length;
+  return `<div class="ifc-link"><h4>Guardar costos en Inventarios</h4><p>Elige a qué producto corresponde cada línea. Se guarda el costo por unidad con ILA, sin IVA, con la fecha de la factura. La app recuerda la elección para la próxima factura del proveedor.</p>
+    ${rows}<div class="ifc-acts">${close}<button type="button" class="ifc-btn pri" data-ic="link-save"${n?'':' disabled'}>Guardar ${n===1?'1 costo':`${n} costos`}</button></div></div>`;
+}
+function saveLinks(){
+  const L=S.link,c=result(),st=window.ShiftControlState?.get?.();
+  if(!L||L.status!=='ready'||!c||!st||!isAdmin())return;
+  const date=S.parsed?.issueDate||todayIso();
+  st.productCosts=st.productCosts&&typeof st.productCosts==='object'?st.productCosts:{};
+  st.productCostLinks=st.productCostLinks&&typeof st.productCostLinks==='object'?st.productCostLinks:{};
+  let saved=0;
+  c.lines.forEach(line=>{
+    const id=L.pick[line.index];
+    const code=String(line.code||'').trim();
+    if(!id)return;
+    if(!(line.unitReal>0))return;
+    st.productCosts[id]=Insights().setCost(st.productCosts[id],line.unitReal,date);
+    if(code&&L.how[line.index]!=='code')st.productCostLinks[code]=id;
+    saved++;
+  });
+  window.ShiftControlState.save?.();
+  S.link=null;render();
+  toast(saved===1?'Se guardó 1 costo en Inventarios.':`Se guardaron ${saved} costos en Inventarios.`);
 }
 
 /* ------------------------------------------------------------ lectura */
@@ -93,7 +163,7 @@ async function handleFile(file){
     const parsed=Calc().parse(text);
     if(!parsed.lines.length){S.parsed=null;S.message=parsed.warnings[0]||'No pude leer esta factura.'}
     else{
-      S.parsed=parsed;S.fileName=file.name;
+      S.parsed=parsed;S.fileName=file.name;S.link=null;
       S.packs=parsed.lines.map(line=>line.packSize);
       S.flags=parsed.lines.map(line=>Calc().defaultHasTax(line.name));
     }
@@ -213,12 +283,19 @@ async function download(){
 function onClick(event){
   const button=event.target.closest('[data-ic]');
   if(!button)return;
-  if(button.dataset.ic==='again'){S.parsed=null;S.message='';render()}
+  if(button.dataset.ic==='again'){S.parsed=null;S.message='';S.link=null;render()}
+  if(button.dataset.ic==='costs')openLink();
+  if(button.dataset.ic==='link-close'){S.link=null;render()}
+  if(button.dataset.ic==='link-save')saveLinks();
   if(button.dataset.ic==='excel')download();
 }
 function onChange(event){
   const target=event.target;
   if(target.id==='icFile'){handleFile(target.files&&target.files[0]);target.value='';return}
+  if(target.dataset.icLink!==undefined&&S.link?.status==='ready'){
+    const i=Number(target.dataset.icLink);
+    S.link.pick[i]=target.value;S.link.how[i]=target.value?'manual':'';render();return;
+  }
   if(target.dataset.icPack!==undefined){
     const value=Math.max(1,Math.round(Number(target.value)||1));
     S.packs[Number(target.dataset.icPack)]=value;render();return;

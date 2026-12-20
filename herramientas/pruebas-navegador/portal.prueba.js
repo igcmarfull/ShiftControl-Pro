@@ -178,6 +178,41 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  const QC=`window.__WP_QC={active:true,slot:'2026-12-20 M',products:[{id:'aaaaaaaa-0000-4000-8000-000000000002',code:'COCA',name:'Bebida cola 1,5 L',unit:'unidad',inventory:'Tienda',fixed:true},{id:'aaaaaaaa-0000-4000-8000-000000000003',code:'GAL',name:'Galletas de vino',unit:'unidad',inventory:'Tienda',fixed:false}]}`;
+  await prueba('portal: conteo rápido de tienda (contar con + y −, enviar una vez)',async()=>{
+    const q=await portal({antes:`${QC};window.__WORKER_EMP="e8"`});
+    await q.waitForTimeout(300);
+    assert.ok(/Conteo rápido/.test(await q.locator('.wp-qc').innerText()));
+    await q.click('[data-wp-open=qc]');await q.waitForTimeout(200);
+    assert.ok(await q.locator('[data-wp-qc-send]').isDisabled(),'se puede enviar sin contar todo');
+    await q.fill('[data-wp-qc="aaaaaaaa-0000-4000-8000-000000000002"]','12');
+    await q.click('[data-wp-qc-step="1"][data-id="aaaaaaaa-0000-4000-8000-000000000002"]');
+    for(let i=0;i<3;i++)await q.click('[data-wp-qc-step="1"][data-id="aaaaaaaa-0000-4000-8000-000000000003"]');
+    await q.click('[data-wp-qc-step="-1"][data-id="aaaaaaaa-0000-4000-8000-000000000003"]');
+    assert.ok(!(await q.locator('[data-wp-qc-send]').isDisabled()));
+    await q.click('[data-wp-qc-send]');await q.waitForTimeout(300);
+    const sent=await q.evaluate(()=>window.__qcSent);
+    assert.strictEqual(sent.length,1);
+    assert.deepStrictEqual(sent[0].p_lines,[{product_id:'aaaaaaaa-0000-4000-8000-000000000002',qty:13},{product_id:'aaaaaaaa-0000-4000-8000-000000000003',qty:2}]);
+    assert.ok(/^[0-9a-f-]{36}$/.test(sent[0].p_request_id));
+    assert.strictEqual(await q.locator('.wp-qc').count(),0,'la tarjeta sigue después de enviar');
+    assert.ok(/Conteo rápido enviado/.test(await q.locator('.wp-qc-done').innerText()));
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('portal: conteo rápido no aparece en isla ni sin la migración',async()=>{
+    const q=await portal({antes:`${QC}`});
+    await q.waitForTimeout(300);
+    assert.strictEqual(await q.locator('.wp-qc').count(),0,'aparece a una trabajadora de isla');
+    await q.context().close();
+    const r=await portal({antes:'window.__WORKER_EMP="e8"'});
+    await r.waitForTimeout(300);
+    assert.strictEqual(await r.locator('.wp-qc,.wp-qc-done').count(),0);
+    assert.deepStrictEqual(r.errores,[]);
+    await r.context().close();
+  });
+
   await prueba('portal: los 6 temas con otra trabajadora sin errores',async()=>{
     for(const tema of 'abcdef'){
       const q=await portal({antes:`localStorage.setItem("shiftcontrol.portal.prefs",JSON.stringify({theme:"${tema}"}));window.__WORKER_EMP="e7"`});

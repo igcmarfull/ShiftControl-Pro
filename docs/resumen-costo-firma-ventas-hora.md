@@ -5,7 +5,7 @@ Cuatro funciones que se agregaron juntas:
 1. **Resumen del mes para contabilidad** (Cierre de mes): Excel con una hoja por persona.
 2. **Costo de turnos extra** (vista `extraCost`): cuánto se paga en extras por motivo y la comparación con contratar.
 3. **Para leer y firmar** (vista `signDocs` y portal): reglamento interno, protocolo Ley Karin u otros; cada
-   trabajadora toca «Leí y acepto» y queda el registro. Migración `20261230120000`, **pendiente de aplicar**.
+   trabajadora toca «Leí y acepto» y queda el registro. Migración `20261230120000`, aplicada.
 4. **¿Cuándo hay más pega?** (dentro de Análisis de ventas): mapa de calor de ventas por día y hora y ventas por
    hora por persona en cada turno.
 
@@ -55,7 +55,7 @@ Solo la 3 necesita Supabase. Las demás viven en el estado de la app o no guarda
    con columna de firma para quienes firman en papel, descargar el **Registro (Excel)** con la huella SHA-256 del
    archivo, y **Archivar** o volver a publicar.
 
-### Supabase (`20261230120000_documentos_firma.sql`, pendiente de aplicar)
+### Supabase (`20261230120000_documentos_firma.sql`, aplicada)
 
 - Bucket privado `sign-documents` (solo PDF, 10 MB). Ruta `<empresa>/<id>.pdf`.
 - `public.sign_documents`: los documentos. Solo el administrador de la empresa los lee, crea y archiva. No se borran

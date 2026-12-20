@@ -27,7 +27,8 @@ const S={data:null,error:'',loading:false,tab:'home',sheet:null,form:null,sendin
   cal:null,day:null,shiftView:'cal',cancelling:'',answering:'',installHelp:false,push:null,pushBusy:false,prefs:readPrefs(),
   mine:null,mineState:'',mineError:'',mineAll:false,mineAt:0,
   open:[],openState:'',taking:'',takeId:'',
-  signDocs:[],signState:'',signId:'',signRead:false,signing:''};
+  signDocs:[],signState:'',signId:'',signRead:false,signing:'',
+  qc:null,qcState:'',qcForm:{},qcReq:'',qcBusy:false};
 let root=null;
 let installEvent=null;
 const darkQuery=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
@@ -54,6 +55,7 @@ const ICON={
   phone:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   text:'<path d="M4 7V5h16v2M12 5v14M9 19h6"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  count:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
   star:'<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
 };
@@ -103,7 +105,7 @@ async function load(){
   }
   S.loading=false;
   render();
-  if(S.data){loadOpen();loadSign()}
+  if(S.data){loadOpen();loadSign();loadQc()}
 }
 
 // Documentos para leer y firmar. Sin la función en el servidor, la tarjeta no aparece.
@@ -118,6 +120,70 @@ async function loadSign(){
     S.signState=missingFunction(error)?'missing':'error';
   }
   render();
+}
+
+// Conteo rápido de tienda (migración 20261231120000). Sin la función en el servidor, la tarjeta no aparece.
+const QC_KEY='shiftcontrol.portal.qc';
+const QC_SHIFT={M:'mañana',T:'tarde',N:'noche'};
+async function loadQc(){
+  if(S.qcState==='loading'||S.qcState==='missing')return;
+  S.qcState='loading';
+  try{
+    const {data,error}=await client().rpc('worker_portal_quick_count');
+    if(error)throw error;
+    if(S.qc?.slot!==data?.slot){S.qcForm={};S.qcReq=''}
+    S.qc=data||null;S.qcState='ok';
+  }catch(error){
+    S.qcState=missingFunction(error)?'missing':'error';
+  }
+  render();
+}
+const qcDone=()=>{try{return localStorage.getItem(QC_KEY)||''}catch(_error){return ''}};
+function qcShow(m){
+  return S.qcState==='ok'&&S.qc?.active&&Array.isArray(S.qc.products)&&S.qc.products.length>0&&String(m?.emp?.area||'').toUpperCase()==='TIENDA';
+}
+function qcCard(m){
+  if(!qcShow(m))return '';
+  const turno=QC_SHIFT[String(S.qc.slot||'').slice(-1)]||'';
+  if(qcDone()===S.qc.slot)return `<section class="wp-card wp-qc-done"><span>${svg('check')}</span><div><b>Conteo rápido enviado</b><small>Ya se contó el turno de ${esc(turno)}. ¡Gracias!</small></div></section>`;
+  const n=S.qc.products.length;
+  return `<section class="wp-card wp-offers wp-qc"><div class="wp-h"><b>Conteo rápido</b><span>Turno de ${esc(turno)}</span></div>
+    <div class="wp-offer"><div class="wp-offer-t"><span class="wp-sign-i">${svg('count')}</span><div><b>${n===1?'1 producto':`${n} productos`} para contar</b><small>Cuenta lo que hay en el estante al recibir el turno. Toma un minuto.</small></div></div>
+    <button type="button" class="wp-primary" data-wp-open="qc">${svg('count')}Contar</button></div></section>`;
+}
+function qcHtml(){
+  const list=S.qc?.products||[];
+  if(!list.length)return '<p class="wp-sub">No hay productos para contar ahora.</p>';
+  const ready=list.every(p=>S.qcForm[p.id]!==undefined&&S.qcForm[p.id]!=='');
+  return `<p class="wp-hint">Cuenta lo que ves, sin mirar el sistema. Si no queda ninguno, pon 0.</p>
+    <div class="wp-qc-list">${list.map(p=>{const v=S.qcForm[p.id]??'';return `<div class="wp-qc-row"><div><b>${esc(p.name)}</b><small>${esc([p.inventory,p.unit].filter(Boolean).join(' · '))}</small></div>
+      <div class="wp-qc-step"><button type="button" data-wp-qc-step="-1" data-id="${esc(p.id)}" aria-label="Uno menos de ${esc(p.name)}">−</button><input type="number" min="0" max="999999" step="1" inputmode="numeric" data-wp-qc="${esc(p.id)}" value="${esc(v)}" placeholder="—" aria-label="Cantidad de ${esc(p.name)}"><button type="button" data-wp-qc-step="1" data-id="${esc(p.id)}" aria-label="Uno más de ${esc(p.name)}">+</button></div></div>`}).join('')}</div>
+    <div class="wp-offer-b"><button type="button" class="wp-ghost" data-wp-close>Después</button><button type="button" class="wp-primary" data-wp-qc-send${!ready||S.qcBusy?' disabled':''}>${svg('check')}${S.qcBusy?'Enviando…':'Enviar conteo'}</button></div>`;
+}
+function qcStep(id,step){
+  const cur=Number(S.qcForm[id]);
+  const next=Math.max(0,Math.min(999999,(Number.isFinite(cur)&&S.qcForm[id]!==''&&S.qcForm[id]!==undefined?cur:0)+step));
+  S.qcForm[id]=String(next);
+  render();
+}
+async function sendQc(){
+  const list=S.qc?.products||[];
+  if(S.qcBusy||!list.length)return;
+  const lines=list.map(p=>({product_id:p.id,qty:Number(S.qcForm[p.id])}));
+  if(lines.some(l=>!Number.isInteger(l.qty)||l.qty<0||l.qty>999999)){toast('Revisa las cantidades: solo números enteros desde 0.');return}
+  if(!S.qcReq)S.qcReq=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+  S.qcBusy=true;render();
+  try{
+    const {data,error}=await client().rpc('worker_portal_quick_count_submit',{p_request_id:S.qcReq,p_lines:lines});
+    if(error)throw error;
+    try{localStorage.setItem(QC_KEY,data?.slot||S.qc.slot)}catch(_error){}
+    S.qcBusy=false;S.qcForm={};S.qcReq='';S.sheet=null;
+    render();
+    toast('Listo. Tu conteo quedó guardado.');
+  }catch(error){
+    S.qcBusy=false;render();
+    toast(missingFunction(error)?'Esta opción todavía no está activa en el servidor. Avísale a tu jefatura.':friendly(error));
+  }
 }
 
 // Turnos disponibles de mi área. Sin la función en el servidor, la tarjeta no aparece.
@@ -821,7 +887,7 @@ function vacHtml(m){
 }
 
 function sheetHtml(m){
-  const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)],take:['¿Tomas este turno?',()=>takeHtml(m)],sign:['Para leer y firmar',()=>signHtml()]};
+  const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)],take:['¿Tomas este turno?',()=>takeHtml(m)],sign:['Para leer y firmar',()=>signHtml()],qc:['Conteo rápido',()=>qcHtml()]};
   const [title,body]=map[S.sheet]||[];
   if(!body)return '';
   return `<div class="wp-sheet-bg" data-wp-close></div><div class="wp-sheet sh-${S.sheet}" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1" data-wp-sheet="${esc(S.sheet)}">
@@ -874,7 +940,7 @@ function render(){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
     m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m)+signedCard():signCard()+offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m)+signedCard():signCard()+qcCard(m)+offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
   }
   const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';
@@ -959,6 +1025,8 @@ function onClick(event){
   if(ds.wpRead!==undefined){S.signRead=!S.signRead;render();return}
   if(ds.wpSignOk){signDoc(ds.wpSignOk);return}
   if(ds.wpPdf){openSignPdf(ds.wpPdf);return}
+  if(ds.wpQcStep){qcStep(ds.id,Number(ds.wpQcStep));return}
+  if(ds.wpQcSend!==undefined){sendQc();return}
   if(ds.wpDrop){takeShift(ds.wpDrop,false);return}
   if(ds.wpPush!==undefined){togglePush();return}
   if(ds.wpInstall!==undefined){install();return}
@@ -970,6 +1038,13 @@ function onClick(event){
 }
 
 function onInput(event){
+  const qcId=event.target.dataset?.wpQc;
+  if(qcId){
+    S.qcForm[qcId]=event.target.value;
+    const btn=root.querySelector('[data-wp-qc-send]');
+    if(btn)btn.disabled=S.qcBusy||!(S.qc?.products||[]).every(p=>S.qcForm[p.id]!==undefined&&S.qcForm[p.id]!=='');
+    return;
+  }
   const field=event.target.dataset?.wpF;
   if(!field||!S.form)return;
   S.form[field]=event.target.value;
@@ -996,7 +1071,7 @@ function boot(){
     root.addEventListener('input',onInput);
     root.addEventListener('change',onInput);
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.sheet)closeSheet()});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();else if(!document.hidden&&S.booted&&S.openState==='ok'){loadOpen();if(S.signState==='ok')loadSign()}if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();else if(!document.hidden&&S.booted&&S.openState==='ok'){loadOpen();if(S.signState==='ok')loadSign();if(S.qcState==='ok')loadQc()}if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
     darkQuery?.addEventListener?.('change',()=>{if(S.prefs.follow)render()});
     setInterval(tick,30000);
   }
