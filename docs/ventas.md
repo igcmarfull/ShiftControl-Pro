@@ -12,7 +12,7 @@ Módulo `src/modules/sales/` (vista `sales`, menú Dinero y reportes → Ventas,
 
 ## Cómo llegan los datos
 
-«Importar ventas» (Inventarios, Máquinas de café o esta pantalla) lee el «Informe de Ventas por Artículos». Además de descontar stock como hasta ahora, envía todas las líneas con unidades y `$ Venta Total Neta` a `sales_history_save`, que guarda las de productos activos de inventarios a los que el usuario tiene acceso. Una fila por empresa, fecha y código del POS; repetir el archivo actualiza la misma fila. El historial se guarda aunque el producto no tenga saldo inicial. El archivo no se almacena: solo se guardan esas filas.
+«Importar ventas» (Inventarios, Máquinas de café o esta pantalla) lee el «Informe de Ventas por Artículos». Además de descontar stock como hasta ahora, envía todas las líneas con unidades y `$ Venta Total Neta` a `sales_history_save`, que guarda las de productos activos de inventarios a los que el usuario tiene acceso. Una fila por empresa, fecha y código del POS; repetir el archivo actualiza la misma fila. Con la migración `20261231140000` es una fila por empresa, fecha, código y **período del controlador**: dos períodos del mismo día se suman, y un informe con menos unidades del mismo período no pisa lo guardado (ver «Ventas por período» en `docs/inventarios.md`). El historial se guarda aunque el producto no tenga saldo inicial. El archivo no se almacena: solo se guardan esas filas.
 
 El historial parte desde la primera vez que se sube cada informe con esta versión: las ventas importadas antes no tienen monto guardado y se completan volviendo a subir el archivo.
 

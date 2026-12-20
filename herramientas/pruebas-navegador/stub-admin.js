@@ -25,12 +25,15 @@
         if(h){try{const r=await h(args||{});return {data:r===undefined?null:r,error:null}}catch(e){return {data:null,error:{message:e.message,code:e.code||'P0001'}}}}
         if(window.__RPC_MISSING)return {data:null,error:{code:'PGRST202',message:'Could not find the function'}};
       }
+      // window.__MISSING_COLUMNS: columnas que la base aún no tiene (migración sin aplicar).
+      if(st.cols&&(window.__MISSING_COLUMNS||[]).some(c=>new RegExp(`\\b${c}\\b`).test(st.cols)))return {data:null,error:{code:'42703',message:'column does not exist'}};
       return result(table,st);
     };
     const b=new Proxy(function(){}, {
       get(_t,prop){
         if(prop==='then')return (res,rej)=>run().then(res,rej);
         if(prop==='single'||prop==='maybeSingle')return ()=>{st.single=true;return b;};
+        if(prop==='select')return cols=>{if(typeof cols==='string')st.cols=cols;return b;};
         return ()=>b;
       }
     });

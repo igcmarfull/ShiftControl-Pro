@@ -116,7 +116,7 @@ Estado: **la migración `20261015164843_inventory_product_photos.sql` está apli
 - **Formato:** el «Informe de Ventas por Artículos» del POS en Excel (columnas Fecha contable, Código, Descripción y Cantidad). Se lee en el navegador con SheetJS (`xlsx@0.18.5`, cargado desde `cdn.jsdelivr.net` solo al usarlo). Un archivo con otro formato se rechaza.
 - **Emparejamiento:** por el código del POS, que debe ser el código del producto en Inventarios. Las líneas sin producto se ignoran y se cuentan; no se crean productos.
 - **Reglas del servidor:**
-  - Una línea ya cargada (misma fecha y código) no se vuelve a descontar. Si el archivo trae otra cantidad para ese día, se informa y no se toca.
+  - Una línea ya cargada (misma fecha y código) no se vuelve a descontar. Si el archivo trae otra cantidad para ese día, se informa y no se toca. Desde la migración `20261231140000` esto es **por período del controlador**: ver «Ventas por período» más abajo.
   - Si el stock no alcanza, se descuenta hasta cero y se informa la diferencia; nunca queda negativo.
   - Se ignoran las ventas hasta el día del saldo inicial de cada producto (ese conteo ya las incluye). Las del propio día del saldo inicial también se ignoran: puede subestimar lo vendido después del conteo hasta el siguiente inventario.
   - El saldo inicial acepta una **fecha del conteo** opcional (`inv_register_opening(..., p_opened_on)`, función nueva de 4 parámetros que convive con la de 3; de hoy a 31 días atrás; migración `20261018150000_opening_date.sql`). El movimiento queda a las 12:00 de ese día (hora de Santiago), así que la importación descuenta desde el día siguiente. Las ventas del propio día del conteo siguen ignorándose: si se contó a media jornada hay que restarlas del conteo antes de cargarlo.
@@ -129,3 +129,17 @@ Estado: **la migración `20261015164843_inventory_product_photos.sql` está apli
 Los códigos del POS que pertenecen a una **máquina de café** no descuentan stock: la importación los registra aparte para cuadrar el numeral. Ver `docs/maquinas-cafe.md` (migración `20261016180000`, no aplicada al escribir esto).
 
 La importación también guarda las unidades y el monto vendidos en `sales_history` para la pantalla «Ventas». Ver `docs/ventas.md`.
+
+## Ventas por período (migración `20261231140000_ventas_por_periodo.sql`, pendiente de aplicar)
+
+El POS saca el «Informe de Ventas por Artículos» por **período del controlador**: normalmente un corte al día cerca de las 23:00, a veces dos o tres. Cada venta trae su fecha contable, así que la última hora de un día queda en el archivo del período siguiente. Antes, ese segundo archivo chocaba con el primero: la línea del mismo día y código decía «otra cantidad, no se toca» y esas unidades no se descontaban.
+
+- **Lectura:** `inventory-sales-calc.js` (`window.InventorySalesCalc`) toma de la cabecera del archivo «Periodo desde : 371 - 1(19/12/26 22:56 >> 20/12/26 17:04) Periodo hasta : …» y arma el período `2026-12-19T22:56/2026-12-20T17:04`. Si el archivo junta varios períodos, va desde el inicio del primero hasta el fin del último. La vista previa muestra el período y avisa si parece seguir abierto (termina hace menos de 45 minutos).
+- **Guardado:** `inv_sales_lines`, `coffee_sales` y `sales_history` tienen la columna `period` (`''` en lo cargado antes). Hay una fila por empresa, fecha, código y período. Las pantallas ya sumaban las filas de cada día, así que no cambian.
+- **Reglas para cada fecha y código** (iguales en el servidor y en la vista previa):
+  - Si el período no se cruza con los ya cargados, se guarda aparte y se suma. Así, dos o tres períodos del mismo día no chocan.
+  - Si es el mismo período, uno con el mismo inicio y un fin posterior (el período estaba abierto al sacar el informe, o el archivo sigue con el período siguiente), o una fila de antes del cambio: con más unidades se descuenta **solo la diferencia** y la fila pasa al período nuevo. Con las mismas, ya estaba. Con menos, se informa y no se toca. En café se reemplazan los vasos, y en Ventas la cantidad y el monto.
+  - Si se cruza de otra forma (un archivo que junta períodos que ya se subieron por separado), no se aplica. Se informa en la vista previa y en el resultado (`overlap`), para no contar dos veces.
+  - Un archivo sin período en la cabecera sigue la regla anterior.
+- **Sin la migración:** la pantalla no encuentra la columna, importa como antes y lo avisa («se guarda sin período»).
+- **Pruebas:** `supabase/tests/ventas_periodo_local.sql` (25 comprobaciones, incluidos tres períodos en un día, el período abierto y el archivo que junta períodos), `src/modules/inventory/inventory-sales-calc.test.js` y la suite de navegador `ventas`. Reversión: `supabase/rollback/20261231140000_ventas_por_periodo.rollback.sql`, que se niega a correr si ya hay ventas guardadas por período.
