@@ -1,9 +1,10 @@
 # Pedido sugerido, Resultado del mes y Portal de la trabajadora
 
 Diciembre 2026. Tres funciones nuevas. Las dos primeras no necesitan
-migración. El portal necesita una migración y una Edge Function (ver abajo).
-Mientras no estén publicadas, el portal no hace nada y el resto de la app
-sigue igual.
+migración. El portal usa dos migraciones y una Edge Function (ver abajo).
+La primera migración y la función ya están en producción. La segunda
+(`20261223120000_worker_portal_v2.sql`) está pendiente de aplicar; sin ella
+el portal funciona igual, solo sin «Anular» ni el mes completo.
 
 ## 1. Pedido sugerido (Inventarios → «Pedido sugerido»)
 
@@ -64,16 +65,44 @@ Cada trabajadora entra con su correo y su contraseña, en la misma dirección de
 la app, y ve solo lo suyo:
 
 - **Inicio**:
-  - Próximo turno con cuenta regresiva.
+  - Próximo turno con la fecha real («Mañana dom 20») y cuenta regresiva con
+    anillo. Si está en turno, cuánto le falta para salir.
   - La semana con sus horas sobre 42.
-  - Saldo de vacaciones (`VacationsCalc`) y las próximas vacaciones.
+  - Saldo de vacaciones (`VacationsCalc`) y las próximas vacaciones. Al tocar
+    el saldo se abre el detalle: por período, lo ganado este año, lo
+    programado y hasta cuándo puede acumular.
   - Avisos de solicitudes aprobadas o rechazadas.
   - Botones para pedir.
-- **Mis turnos**: de esta semana hasta la última planificada (máximo 6
-  semanas).
-- **Solicitudes**: pedir vacaciones, un permiso o un cambio de turno, y ver la
-  respuesta. Llegan a la vista Solicitudes como cualquier otra
-  (`source: 'portal'`).
+- **Mis turnos**: calendario del mes (con flechas entre los meses que llegan),
+  feriados, resumen de turnos, horas, noches y domingos, y el detalle del día
+  tocado con quién más tiene ese turno en su área. Botón «Lista» con las
+  semanas como antes.
+- **Solicitudes**: pedir vacaciones, un permiso o un cambio de turno, con
+  botones rápidos (Hoy, Mañana, Este finde, 1 semana, Otra fecha), y ver la
+  respuesta. Mientras está pendiente la puede anular. Llegan a la vista
+  Solicitudes como cualquier otra (`source: 'portal'`).
+- **Mi cuenta** (al tocar el avatar): sus datos, el tema, «Seguir al celular»
+  (oscuro de noche, Prosercom de día), «Letra más grande», cómo instalarla en
+  el celular y cerrar sesión.
+
+### Seis temas
+
+Cada trabajadora elige cómo se ve su portal en «Mi cuenta → Apariencia». Se
+guarda en el equipo (`shiftcontrol.portal.prefs`, se conserva al cerrar
+sesión). Por defecto, B.
+
+| Tema | Cómo se ve |
+| --- | --- |
+| A · Oscuro | Tarjetas oscuras, el turno en el color de su letra con anillo. |
+| B · Prosercom | Claro con la banda azul de la empresa y barra inferior flotante. |
+| C · Pase | Negro y verde lima; el próximo turno como boleto y dos semanas en grilla. |
+| D · Suave | Crema y pasteles; la semana en círculos y los feriados punteados. |
+| E · Agenda | Blanco tipo calendario del celular; los próximos turnos en línea de tiempo. |
+| F · Cielo | El fondo cambia con el turno (mañana naranja, tarde violeta, noche azul con luna). |
+
+Estilos en `src/modules/worker-portal/worker-portal.css`, todos dentro de
+`#workerPortal`: la ficha del trabajador del panel también usa clases `wp-*`
+y no se deben cruzar.
 
 No hay pestaña de documentos: el módulo Documentos no guarda archivos en el
 servidor.
@@ -91,7 +120,11 @@ aparte, `public.worker_accounts`, y todo lo que leen pasa por funciones
 - `worker_portal_data(p_key)`: entrega solo estos datos:
   - De su ficha: nombre, área, turno, cargo, fecha de ingreso y saldo inicial
     de vacaciones.
-  - Sus turnos desde 2 semanas atrás hasta 6 adelante.
+  - Sus turnos: con la migración v2, desde una semana antes del día 1 del mes
+    actual hasta una semana después del fin del mes siguiente (`range`); sin
+    ella, desde 2 semanas atrás hasta 6 adelante.
+  - Con la v2, `crew`: para cada día que trabaja, los nombres de su misma área
+    con el mismo turno. Solo nombres.
   - Sus solicitudes de los últimos 180 días y sus ausencias.
   - Los feriados y los horarios A/B/C.
   - Nombres e id de su área, solo para elegir con quién cambiar turno.
@@ -105,6 +138,10 @@ aparte, `public.worker_accounts`, y todo lo que leen pasa por funciones
   - Valida el tipo y las fechas, y limita a 10 pendientes.
   - Sube `updated_at`. La app del administrador la incorpora con su fusión de
     3 vías al guardar.
+- `worker_portal_cancel_request(p_key, p_id)` (v2): anula una solicitud suya
+  que sigue pendiente. Igual que cuando la anula la jefa, se borra de
+  `app_state.requests`. Si la función no está, el portal pide avisar a la
+  jefatura.
 - `worker_account_set_active` y `worker_account_remove`: solo el
   administrador de esa empresa.
 - Una cuenta con membresía (administración o jefatura) nunca entra como
@@ -129,7 +166,13 @@ aparte, `public.worker_accounts`, y todo lo que leen pasa por funciones
     `body.worker-mode`.
 - **Administración** (vista `workerAccess`, «Portal de trabajadoras», solo
   administrador, en Personas): `worker-access.js`.
-  - «Dar acceso» invita con la Edge Function `invite-worker`.
+  - «Invitar» (o «Agregar correo» si la ficha no tiene) invita con la Edge
+    Function `invite-worker`.
+  - «Invitar a las N» invita de una vez a todas las que tienen correo en su
+    ficha y aún no tienen acceso, una por una, y avisa cuáles fallaron.
+  - «Descargar cartel»: PDF A4 con el logo, el código QR de la dirección de
+    la app y los pasos para entrar. El QR se genera en el navegador con
+    `src/vendor/qrcode-generator.js` (MIT, sin red).
   - «Reenviar enlace» usa la recuperación de contraseña de Supabase.
   - «Pausar» y «Quitar» usan las funciones del administrador.
   - Sin la migración, la página muestra «Falta activar el portal en Supabase».
@@ -143,8 +186,14 @@ como fecha el día en que **termina**, así que empieza la noche anterior.
 
 1. Aplicar `supabase/migrations/20261222120000_worker_portal.sql` en el SQL
    Editor. Reversión: `supabase/rollback/20261222120000_worker_portal.rollback.sql`.
+   **Aplicada en producción.**
 2. Publicar la Edge Function `supabase/functions/invite-worker/`, igual que
    `assign-chief`. Usa `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY`.
-3. La URL de la app ya está en Redirect URLs de Supabase, así que el correo
+   **Publicada.**
+3. Aplicar `supabase/migrations/20261223120000_worker_portal_v2.sql` en el SQL
+   Editor (anular desde el portal, mes completo y «Contigo en el turno»).
+   Reversión: `supabase/rollback/20261223120000_worker_portal_v2.rollback.sql`.
+   **Pendiente.**
+4. La URL de la app ya está en Redirect URLs de Supabase, así que el correo
    de invitación vuelve a la app y la pantalla «Crea tu contraseña» termina
    el alta.

@@ -1,6 +1,6 @@
 /* Portal de la trabajadora: cálculos sin DOM ni red, para probarlos con node
    (ver worker-portal-calc.test.js). Trabaja con los datos recortados que
-   devuelve worker_portal_data (migración 20261222120000): mis turnos, mis
+   devuelve worker_portal_data (migraciones 20261222120000 y 20261223120000): mis turnos, mis
    solicitudes, mis ausencias, feriados y los horarios A/B/C.
 
    Convención de la planificación (igual que window.ShiftSchedule): A es el
@@ -129,6 +129,78 @@ function shortRange(from,to){
 const hoursText=h=>{const r=Math.round(h*10)/10;return `${String(r).replace('.',',')} h`};
 const daysText=n=>{const r=Math.round(n*10)/10;return `${String(r).replace('.',',')} ${r===1?'día':'días'}`};
 
+// Feriados: acepta ['2026-12-25'] o [{date,name}].
+function holidayMap(holidays){
+  const map=new Map();
+  (holidays||[]).forEach(h=>{const d=typeof h==='string'?h:h?.date;if(isIso(d))map.set(d,(typeof h==='object'&&(h.name||h.label))||'Feriado')});
+  return map;
+}
+
+// Mes completo para el calendario, de lunes a domingo (null = relleno).
+function month({plans,absences,shifts,holidays,year,month:m,today}){
+  const first=`${year}-${pad(m+1)}-01`;
+  const total=new Date(year,m+1,0).getDate();
+  const hol=holidayMap(holidays);
+  const cells=Array((toDate(first).getDay()+6)%7).fill(null);
+  const summary={shifts:0,hours:0,nights:0,sundays:0,holidays:0,byCode:{A:0,B:0,C:0}};
+  for(let i=1;i<=total;i++){
+    const date=`${year}-${pad(m+1)}-${pad(i)}`;
+    const info=dayInfo({plans,absences,shifts,date});
+    const weekday=toDate(date).getDay();
+    const holiday=hol.get(date)||'';
+    cells.push({...info,day:i,weekday,holiday,today:date===today,past:date<today});
+    if(holiday)summary.holidays++;
+    if(!info.works)continue;
+    summary.shifts++;summary.hours+=info.hours;summary.byCode[info.code]++;
+    if(parseShift(shifts,info.code)?.wraps)summary.nights++;
+    if(weekday===0)summary.sundays++;
+  }
+  while(cells.length%7)cells.push(null);
+  return {year,month:m,title:`${MONTHS[m]} ${year}`,cells,summary};
+}
+
+// Botones rápidos de la solicitud: devuelve [desde, hasta].
+function quickRange(key,today){
+  const wd=toDate(today).getDay();
+  if(key==='hoy')return [today,today];
+  if(key==='manana')return [addDays(today,1),addDays(today,1)];
+  if(key==='finde'){
+    if(wd===0)return [today,today];
+    const sat=addDays(today,6-wd);
+    return [sat,addDays(sat,1)];
+  }
+  if(key==='semana'){
+    const monday=addDays(today,((8-wd)%7)||7);
+    return [monday,addDays(monday,6)];
+  }
+  return null;
+}
+
+// Momento del día del turno, para el tema «Cielo».
+function skyOf(shift){
+  if(!shift)return 'rest';
+  const h=Math.floor(shift.start/60);
+  if(shift.wraps||h>=20||h<5)return 'night';
+  return h<12?'morning':'afternoon';
+}
+
+// Anillo: en turno, cuánto lleva; antes, cuánto falta dentro de las 24 h previas.
+function ringFraction(next,now){
+  if(!next)return 0;
+  if(next.now){const total=next.end-next.start;return total>0?Math.min(1,Math.max(0,(now-next.start)/total)):0}
+  return Math.min(1,Math.max(0,1-(next.start-now)/86400000));
+}
+
+// Tiempo corto para el anillo o el número grande: «7 h 47», «35 min», «3 días».
+function clock(ms){
+  const min=Math.max(0,Math.round(ms/60000));
+  if(min<60)return {big:String(min),unit:'min',text:`${min} min`};
+  const h=Math.floor(min/60),m=min%60;
+  if(h<48)return {big:`${h}:${pad(m)}`,unit:'h',text:`${h} h ${pad(m)}`};
+  const days=Math.round(h/24);
+  return {big:String(days),unit:'días',text:`${days} días`};
+}
+
 // Avisos: solicitudes resueltas en los últimos 14 días, la más nueva primero.
 function notices(requests,today){
   const since=addDays(today,-14);
@@ -158,7 +230,7 @@ function validate(req,today){
 const STATUS={pendiente:['Pendiente','warn'],aprobada:['Aprobada','ok'],rechazada:['Rechazada','bad'],anulada:['Anulada','']};
 const statusOf=s=>STATUS[s]||[String(s||'Pendiente'),''];
 
-const api={DEFAULTS,WEEK_HOURS,parseShift,shiftWindow,upcoming,weekOf,week,weeks,dayInfo,countdown,dayLabel,longDate,shortRange,hoursText,daysText,notices,validate,statusOf,addDays,iso};
+const api={DEFAULTS,MONTHS,WEEKDAYS,holidayMap,month,quickRange,skyOf,ringFraction,clock,WEEK_HOURS,parseShift,shiftWindow,upcoming,weekOf,week,weeks,dayInfo,countdown,dayLabel,longDate,shortRange,hoursText,daysText,notices,validate,statusOf,addDays,iso};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.WorkerPortalCalc=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

@@ -61,4 +61,35 @@ ok('fechas en español',()=>{
   assert.strictEqual(C.longDate('2026-12-24'),'jueves 24 de diciembre');
   assert.strictEqual(C.shortRange('2026-12-30','2027-01-03'),'30 dic – 3 ene');
 });
+ok('mes del calendario: empieza en lunes, cuenta turnos, noches, domingos y feriados',()=>{
+  const m=C.month({plans,absences:[],shifts,holidays:[{date:'2026-12-25',name:'Navidad'},'2026-12-08'],year:2026,month:11,today:'2026-12-20'});
+  assert.strictEqual(m.title,'diciembre 2026');
+  assert.strictEqual(m.cells[0],null);
+  assert.strictEqual(m.cells[1].date,'2026-12-01');
+  assert.strictEqual(m.cells.length%7,0);
+  assert.strictEqual(m.summary.shifts,6);
+  assert.strictEqual(m.summary.hours,48);
+  assert.strictEqual(m.summary.nights,1);
+  assert.strictEqual(m.summary.holidays,2);
+  assert.strictEqual(m.cells.find(c=>c&&c.date==='2026-12-25').holiday,'Navidad');
+  assert.strictEqual(m.cells.find(c=>c&&c.date==='2026-12-20').today,true);
+});
+ok('botones rápidos de fechas',()=>{
+  assert.deepStrictEqual(C.quickRange('manana','2026-12-19'),['2026-12-20','2026-12-20']);
+  assert.deepStrictEqual(C.quickRange('finde','2026-12-16'),['2026-12-19','2026-12-20']);
+  assert.deepStrictEqual(C.quickRange('finde','2026-12-20'),['2026-12-20','2026-12-20']);
+  assert.deepStrictEqual(C.quickRange('semana','2026-12-16'),['2026-12-21','2026-12-27']);
+  assert.deepStrictEqual(C.quickRange('semana','2026-12-21'),['2026-12-28','2027-01-03']);
+});
+ok('cielo según el horario y anillo',()=>{
+  assert.strictEqual(C.skyOf(C.parseShift(shifts,'A')),'night');
+  assert.strictEqual(C.skyOf(C.parseShift(shifts,'B')),'morning');
+  assert.strictEqual(C.skyOf(C.parseShift(shifts,'C')),'afternoon');
+  assert.strictEqual(C.skyOf(null),'rest');
+  const now=new Date(2026,11,19,11,0);
+  const [n]=C.upcoming({plans,absences:[],shifts,now});
+  assert.strictEqual(C.ringFraction(n,now),0.5);
+  assert.strictEqual(C.clock((7*60+47)*60000).big,'7:47');
+  assert.strictEqual(C.clock(35*60000).text,'35 min');
+});
 console.log(`${n} pruebas OK`);

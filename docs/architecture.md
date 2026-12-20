@@ -227,7 +227,7 @@ El valor publicable de Supabase está en código cliente. Debe tratarse según e
   la crea ninguna migración: existía antes y las migraciones solo la modifican,
   así que la base no se puede reconstruir desde cero solo con este directorio.
 - `supabase/functions/assign-chief/`: Edge Function desplegada.
-- `supabase/functions/invite-worker/`: Edge Function del Portal de la trabajadora (pendiente de publicar).
+- `supabase/functions/invite-worker/`: Edge Function del Portal de la trabajadora (publicada).
 - `supabase/tests/`: scripts SQL. Los `*_local.sql` (base desechable con datos
   ficticios) se ejecutan en CI con `herramientas/verificar-supabase.sh`, sobre
   la capa mínima `compat_supabase_local.sql`. `fase2_produccion.sql` es de solo
@@ -408,12 +408,15 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   son colecciones nuevas solo del administrador: las funciones de jefatura no
   las entregan ni las aceptan, y como una colección ausente no se modifica,
   no necesitan migración. Ver `docs/cierre-faltantes-ficha-pagos.md`.
-- Portal de la trabajadora (migración `20261222120000`, **pendiente de
-  aplicar**): las trabajadoras no tienen membresía; están en
+- Portal de la trabajadora (migración `20261222120000`, aplicada; y
+  `20261223120000`, **pendiente de aplicar**, que agrega
+  `worker_portal_cancel_request` y el mes completo en `worker_portal_data`):
+  las trabajadoras no tienen membresía; están en
   `public.worker_accounts` y solo acceden con `worker_portal_me`,
   `worker_portal_data` (su ficha recortada, sus turnos, solicitudes y
-  ausencias) y `worker_portal_request` (agrega una solicitud pendiente a
-  `app_state.requests` y sube `updated_at`). El administrador invita con la
+  ausencias), `worker_portal_request` (agrega una solicitud pendiente a
+  `app_state.requests` y sube `updated_at`) y `worker_portal_cancel_request`
+  (borra una pendiente suya). El administrador invita con la
   Edge Function `invite-worker`. En la app, `src/auth.js` crea el contexto
   `WORKER` y `src/storage.js` no carga el estado para ese rol. Ver
   `docs/pedido-resultado-portal.md`.

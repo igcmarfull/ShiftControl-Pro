@@ -1,39 +1,69 @@
 /* Portal de la trabajadora (pantalla completa, pensada para el celular).
    Se abre cuando la sesión es una cuenta del portal (rol WORKER, ver
    src/auth.js) en vez del panel: no carga el estado de la empresa. Lee solo
-   lo suyo con worker_portal_data y envía solicitudes con
-   worker_portal_request (migración 20261222120000_worker_portal.sql).
-   Cálculos en worker-portal-calc.js. */
+   lo suyo con worker_portal_data, envía solicitudes con
+   worker_portal_request y anula las pendientes con
+   worker_portal_cancel_request (migraciones 20261222120000 y 20261223120000).
+   Cálculos en worker-portal-calc.js; estilos y los 6 temas en
+   worker-portal.css. El tema se guarda en este equipo
+   (shiftcontrol.portal.prefs, se conserva al cerrar sesión). */
 (function(){
 'use strict';
 
 const C=window.WorkerPortalCalc;
-const S={data:null,error:'',loading:false,tab:'home',form:null,sending:false,formError:'',loadedAt:0,booted:false};
+const PREFS_KEY='shiftcontrol.portal.prefs';
+const THEMES=[['a','Oscuro'],['b','Prosercom'],['c','Pase'],['d','Suave'],['e','Agenda'],['f','Cielo']];
+const S={data:null,error:'',loading:false,tab:'home',sheet:null,form:null,sending:false,formError:'',loadedAt:0,booted:false,
+  cal:null,day:null,shiftView:'cal',cancelling:'',installHelp:false,prefs:readPrefs()};
 let root=null;
-const COLORS={A:'#5b8def',B:'#e8875a',C:'#9b7bea',D:'#6b7280'};
+let installEvent=null;
+const darkQuery=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+const EMOJI={morning:'☀️',afternoon:'🌇',night:'🌙',rest:'💤'};
+const PART={morning:'de mañana',afternoon:'de tarde',night:'de noche',rest:''};
+const WD3=['dom','lun','mar','mié','jue','vie','sáb'];
 const ICON={
   home:'<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
   cal:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   inbox:'<path d="M4 4h16v12H8l-4 4z"/><path d="m9 10 2 2 4-4"/>',
   clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
   swap:'<path d="m17 3 4 4-4 4"/><path d="M3 7h18"/><path d="m7 21-4-4 4-4"/><path d="M21 17H3"/>',
   check:'<path d="m5 12 5 5 9-10"/>',
   x:'<path d="M6 6l12 12M18 6 6 18"/>',
-  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   out:'<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
-  refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'
+  refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  left:'<path d="m15 5-7 7 7 7"/>',
+  right:'<path d="m9 5 7 7-7 7"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  phone:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  text:'<path d="M4 7V5h16v2M12 5v14M9 19h6"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>'
 };
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]||''}</svg>`;
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const initials=name=>String(name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(p=>p[0]).join('').toUpperCase();
 const firstName=name=>String(name||'').trim().split(/\s+/)[0]||'';
+const cap=text=>String(text||'').charAt(0).toUpperCase()+String(text||'').slice(1);
 const today=()=>C.iso(new Date());
 const dmy=iso=>String(iso||'').slice(0,10).split('-').reverse().join('-');
+const dayNum=iso=>Number(String(iso).slice(8,10));
+const weekday=iso=>new Date(`${iso}T12:00:00`).getDay();
+const hhmm=min=>`${String(Math.floor(min/60)%24).padStart(2,'0')}:${String(min%60).padStart(2,'0')}`;
 const client=()=>window.ShiftControlAuth?.getClient?.();
 const stateKey=()=>window.SHIFTCONTROL_CONFIG?.stateKey||'main';
 const ctx=()=>window.AuthContext?.get?.()||{};
+
+function readPrefs(){
+  try{
+    const p=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}')||{};
+    return {theme:THEMES.some(t=>t[0]===p.theme)?p.theme:'b',follow:p.follow===true,big:p.big===true};
+  }catch(_error){return {theme:'b',follow:false,big:false}}
+}
+function savePrefs(){try{localStorage.setItem(PREFS_KEY,JSON.stringify(S.prefs))}catch(_error){}}
+const theme=()=>S.prefs.follow?(darkQuery?.matches?'a':'b'):S.prefs.theme;
 
 function friendly(error){
   const message=String(error?.message||error||'');
@@ -41,6 +71,7 @@ function friendly(error){
   if(/Failed to fetch|NetworkError|network/i.test(message))return 'No hay conexión. Revisa tu internet e inténtalo de nuevo.';
   return message||'No se pudo cargar tu información.';
 }
+const missingFunction=error=>error?.code==='PGRST202'||/could not find|does not exist/i.test(String(error?.message||''));
 
 /* ------------------------------------------------------------ datos */
 async function load(){
@@ -62,86 +93,280 @@ async function load(){
 function model(){
   const d=S.data||{};
   const t=today();
-  const plans=d.plans||[],absences=d.absences||[],shifts=d.shifts||{};
+  const plans=d.plans||[],absences=d.absences||[],shifts=d.shifts||{},holidays=d.holidays||[];
   const emp=d.employee||{};
   const now=new Date();
-  const next=C.upcoming({plans,absences,shifts,now,limit:1})[0]||null;
-  const vac=window.VacationsCalc&&emp.start?window.VacationsCalc.summary({...emp},{absences,holidays:d.holidays||[],today:t}):null;
-  return {d,t,emp,plans,absences,shifts,now,next,
+  const list=C.upcoming({plans,absences,shifts,now,limit:6});
+  const vac=window.VacationsCalc&&emp.start?window.VacationsCalc.summary({...emp},{absences,holidays,today:t}):null;
+  const dates=plans.map(p=>p.date).filter(Boolean).sort();
+  const range=d.range&&d.range.from?d.range:{from:dates[0]||t,to:dates[dates.length-1]||t};
+  return {d,t,emp,plans,absences,shifts,holidays,now,list,next:list[0]||null,after:list[1]||null,range,crew:d.crew||{},
     week:C.week({plans,absences,shifts,today:t}),
     weeks:C.weeks({plans,absences,shifts,today:t}),
     vac,requests:d.requests||[],notices:C.notices(d.requests,t)};
 }
 
-/* ---------------------------------------------------------- pantalla */
-function codeChip(code,small){
-  const c=String(code||'').toUpperCase();
-  if(!c)return `<i class="wp-code none${small?' sm':''}">·</i>`;
-  return `<i class="wp-code${small?' sm':''}" style="background:${COLORS[c]||'#6b7280'}">${esc(c)}</i>`;
-}
-
-function heroHtml(m){
-  if(!m.next){
-    return `<section class="wp-hero idle"><small>Tu próximo turno</small><b>Sin turnos planificados</b><span>Cuando tu jefatura publique la planificación, aparecerá aquí.</span></section>`;
+/* ------------------------------------------------------- piezas comunes */
+function markOf(m,d){
+  if(d.absence){
+    const vac=/vac/i.test(d.absence);
+    return {k:'V',letter:vac?'V':String(d.absence).charAt(0).toUpperCase(),emoji:vac?'🏖️':'📝'};
   }
-  const n=m.next;
-  const startDay=C.iso(n.start);
-  const when=n.now?'Estás en turno':`${C.dayLabel(startDay,m.t)} · Turno ${n.code}`;
-  const cd=n.now?`Terminas ${C.countdown(n.end-m.now)}`:`Entras ${C.countdown(n.start-m.now)}`;
-  const area=m.emp.area?` · ${esc(m.emp.area)}`:'';
-  return `<section class="wp-hero" style="--wp-hero:${COLORS[n.code]||'#6b4fd8'}"><small>${n.now?'Ahora':'Tu próximo turno'}</small><b>${esc(when)}</b><span>${esc(n.label.replace('–',' a '))}${area}${n.shift?.wraps&&!n.now?` · empieza la noche del ${esc(C.longDate(startDay))}`:''}</span><div class="wp-cd" data-wp-cd>${svg('clock')}${esc(cd)}</div></section>`;
+  const code=d.code||'';
+  if(!code)return {k:'',letter:'',emoji:''};
+  if(code==='D')return {k:'D',letter:'D',emoji:EMOJI.rest};
+  const shift=C.parseShift(m.shifts,code);
+  return {k:code,letter:code,emoji:EMOJI[C.skyOf(shift)]||''};
+}
+function mark(m,d){
+  const k=markOf(m,d);
+  if(!k.letter)return '<i class="mk none"></i>';
+  return `<i class="mk k-${k.k}" data-e="${k.emoji}">${esc(k.letter)}</i>`;
+}
+function chip(code,small){
+  const c=String(code||'').toUpperCase();
+  return `<i class="wp-code k-${esc(c||'none')}${small?' sm':''}">${esc(c||'·')}</i>`;
 }
 
-function weekHtml(m){
+// Datos del próximo turno (o del que está en curso).
+function heroInfo(m){
+  const n=m.next;
+  if(!n)return null;
+  const startDay=C.iso(n.start);
+  const ms=n.now?n.end-m.now:n.start-m.now;
+  const ck=C.clock(ms);
+  const lab=C.dayLabel(startDay,m.t);
+  const sky=C.skyOf(n.shift);
+  const dayText=lab==='Hoy'||lab==='Mañana'?`${lab} ${WD3[weekday(startDay)]} ${dayNum(startDay)}`:cap(lab);
+  return {n,ck,ms,sky,startDay,dayText,lab,
+    frac:C.ringFraction(n,m.now),
+    label:n.label.replace('–',' a '),
+    startTime:hhmm(n.shift.start),endTime:hhmm(n.shift.end),
+    cdText:n.now?`Sales en ${ck.text}`:`Entras en ${ck.text}`,
+    part:PART[sky]||'',
+    nightNote:n.shift.wraps&&!n.now&&startDay!==n.date?`empieza la noche del ${C.longDate(startDay)}`:''};
+}
+
+function ring(frac,inner,cls){
+  const r=34,len=2*Math.PI*r;
+  return `<div class="wp-ring${cls?` ${cls}`:''}"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="${r}" class="tr"/><circle cx="40" cy="40" r="${r}" class="pr" stroke-dasharray="${len.toFixed(1)}" stroke-dashoffset="${(len*(1-frac)).toFixed(1)}"/></svg><div>${inner}</div></div>`;
+}
+
+function weekStrip(m){
   const L=['L','M','M','J','V','S','D'];
+  return `<div class="wp-wk">${m.week.days.map((d,i)=>`<div class="${d.date===m.t?'on':''}${d.date<m.t?' past':''}" title="${esc(d.absence||(d.works?`Turno ${d.code} ${d.label}`:d.code==='D'?'Descanso':'Sin planificar'))}"><small>${L[i]}</small><span>${dayNum(d.date)}</span>${mark(m,d)}</div>`).join('')}</div>`;
+}
+function weekCard(m,title){
   const w=m.week;
   const pct=Math.min(100,Math.round(w.hours/w.limit*100));
-  return `<section class="wp-card"><div class="wp-h"><b>Esta semana</b><span class="${w.over?'bad':''}">${esc(C.hoursText(w.hours).replace(' h',''))} h de ${w.limit}</span></div>
-    <div class="wp-wk">${w.days.map((d,i)=>`<div class="${d.date===m.t?'on':''}${d.date<m.t?' past':''}" title="${esc(d.absence||(d.works?`Turno ${d.code} ${d.label}`:'Descanso'))}"><small>${L[i]}</small><span>${Number(d.date.slice(8))}</span>${d.absence?'<i class="wp-code abs">—</i>':codeChip(d.code||'',true)}</div>`).join('')}</div>
-    <div class="wp-bar"><i style="width:${pct}%"></i></div></section>`;
+  return `<section class="wp-card wp-week"><div class="wp-h"><b>${esc(title||'Esta semana')}</b><span class="${w.over?'bad':''}">${esc(C.hoursText(w.hours).replace(' h',''))} de ${w.limit} h</span></div>${weekStrip(m)}<div class="wp-bar"><i style="width:${pct}%"></i></div></section>`;
 }
 
-function vacationHtml(m){
+function vacUp(m){return m.vac&&m.vac.status!=='no_start'?m.vac.upcoming[0]:null}
+function vacCards(m){
   const v=m.vac;
   if(!v||v.status==='no_start'){
-    return `<div class="wp-card wp-k"><small>Vacaciones</small><b>—</b><span>Falta tu fecha de ingreso en la ficha</span></div>`;
+    return `<div class="wp-card wp-k k-vac"><small>Vacaciones</small><b>—</b><span>Falta tu fecha de ingreso en la ficha</span></div><div class="wp-card wp-k k-up"><small>Próximas</small><b>—</b><span>sin datos</span></div>`;
   }
-  const up=v.upcoming[0];
-  return `<div class="wp-card wp-k"><small>Vacaciones</small><b>${esc(C.daysText(v.balance))}</b><span>disponibles hoy</span></div>
-    <div class="wp-card wp-k"><small>Próximas</small>${up?`<b>${esc(C.shortRange(up.from,up.to))}</b><span class="ok">${esc(C.daysText(up.days))} hábiles</span>`:`<b>Ninguna</b><span>sin vacaciones programadas</span>`}</div>`;
+  const up=vacUp(m);
+  return `<button type="button" class="wp-card wp-k k-vac" data-wp-open="vac"><small>Vacaciones${svg('right')}</small><b>${esc(C.daysText(v.balance))}</b><span>disponibles</span></button>
+    <div class="wp-card wp-k k-up"><small>Próximas</small>${up?`<b>${esc(C.shortRange(up.from,up.to))}</b><span class="ok">${esc(C.daysText(up.days))} hábiles</span>`:'<b>Ninguna</b><span>sin vacaciones programadas</span>'}</div>`;
+}
+function vacWide(m){
+  const v=m.vac;
+  if(!v||v.status==='no_start')return `<div class="wp-card wp-vacw"><b>—</b><div><span>Vacaciones</span><em class="muted">Falta tu fecha de ingreso en la ficha</em></div></div>`;
+  const up=vacUp(m);
+  return `<button type="button" class="wp-card wp-vacw" data-wp-open="vac"><b>${esc(String(Math.round(v.balance*10)/10).replace('.',','))}<small>${Math.abs(v.balance-1)<0.001?'día':'días'}</small></b><div><span>de vacaciones disponibles</span>${up?`<em>${esc(C.shortRange(up.from,up.to))} programadas</em>`:'<em class="muted">Toca para ver el detalle</em>'}</div>${svg('right')}</button>`;
+}
+
+function acts(){
+  return `<div class="wp-acts">
+    <button type="button" data-wp-new="Vacaciones"><i>${svg('sun')}</i><span>Vacaciones</span></button>
+    <button type="button" data-wp-new="Permiso"><i>${svg('clock')}</i><span>Permiso</span></button>
+    <button type="button" data-wp-new="Cambio de turno"><i>${svg('swap')}</i><span>Cambio</span></button>
+  </div>`;
+}
+
+function noticesCard(m){
+  const list=m.notices.slice(0,3);
+  if(!list.length)return '';
+  return `<section class="wp-card wp-notices"><div class="wp-h"><b>Avisos</b><span>${list.length===1?'1 nuevo':`${list.length} nuevos`}</span></div>${list.map(n=>`<div class="wp-rq"><i class="${n.ok?'ok':'bad'}">${svg(n.ok?'check':'x')}</i><div><b>${esc(`${n.type} ${n.type==='Cambio de turno'?dmy(n.from):C.shortRange(n.from,n.to)} ${n.ok?'aprobada':'rechazada'}`)}</b><small>${esc([dmy(n.when),n.note||(n.ok?(n.type==='Cambio de turno'?'Tu planificación ya cambió.':'Ya quedó registrada.'):'')].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</section>`;
 }
 
 function requestRow(r){
-  const [label,tone]=C.statusOf(r.status);
+  const [label,tone]=C.statusOf(r.status||'pendiente');
+  const pending=(r.status||'pendiente')==='pendiente';
   const icon=tone==='ok'?'check':tone==='bad'?'x':'clock';
-  const what=r.type==='Cambio de turno'
-    ?`Cambio de turno ${dmy(r.from)}`
-    :`${r.type} ${C.shortRange(r.from,r.to)}`;
-  const extra=r.type==='Cambio de turno'?(r.swapWith?`con ${r.swapWith}`:r.targetCode?`pasar a turno ${r.targetCode}`:''):'';
-  const detail=r.status==='pendiente'
+  const what=r.type==='Cambio de turno'?`Cambio de turno ${dmy(r.from)}`:`${r.type} ${C.shortRange(r.from,r.to)}`;
+  const extra=r.type==='Cambio de turno'?(r.swapWith?`con ${r.swapWith}`:r.targetCode?`pasar a ${r.targetCode==='D'?'descanso':`turno ${r.targetCode}`}`:''):'';
+  const detail=pending
     ?['Esperando respuesta',extra].filter(Boolean).join(' · ')
     :[label,r.decidedAt?dmy(String(r.decidedAt).slice(0,10)):'',r.decisionNote||extra].filter(Boolean).join(' · ');
-  return `<div class="wp-rq"><i class="${tone||'muted'}">${svg(icon)}</i><div><b>${esc(what)}</b><small>${esc(detail)}</small>${r.note?`<small class="wp-note">«${esc(r.note)}»</small>`:''}</div></div>`;
+  const busy=S.cancelling&&S.cancelling===r.id;
+  return `<div class="wp-rq"><i class="${tone||'muted'}">${svg(icon)}</i><div><b>${esc(what)}</b><small>${esc(detail)}</small>${r.note?`<small class="wp-note">«${esc(r.note)}»</small>`:''}${pending&&r.id?`<button type="button" class="wp-cancel" data-wp-cancel="${esc(r.id)}"${busy?' disabled':''}>${svg('x')}${busy?'Anulando…':'Anular'}</button>`:''}</div>${pending?'<em class="wp-st warn">Pendiente</em>':''}</div>`;
 }
-
-function homeHtml(m){
+function recentCard(m){
   const recent=m.requests.slice(0,3);
-  const notices=m.notices.slice(0,3);
-  return `${heroHtml(m)}${weekHtml(m)}
-    <div class="wp-two">${vacationHtml(m)}</div>
-    <div class="wp-acts">
-      <button type="button" data-wp-new="Vacaciones">${svg('sun')}<span>Pedir<br>vacaciones</span></button>
-      <button type="button" data-wp-new="Permiso">${svg('clock')}<span>Pedir<br>permiso</span></button>
-      <button type="button" data-wp-new="Cambio de turno">${svg('swap')}<span>Cambiar<br>turno</span></button>
-    </div>
-    ${notices.length?`<section class="wp-card"><div class="wp-h"><b>Avisos</b></div>${notices.map(n=>`<div class="wp-rq"><i class="${n.ok?'ok':'bad'}">${svg(n.ok?'check':'x')}</i><div><b>${esc(`${n.type} ${n.type==='Cambio de turno'?dmy(n.from):C.shortRange(n.from,n.to)} ${n.ok?'aprobada':'rechazada'}`)}</b><small>${esc([dmy(n.when),n.note||(n.ok?(n.type==='Cambio de turno'?'Tu planificación ya cambió.':'Ya quedó registrada.'):'')].filter(Boolean).join(' · '))}</small></div></div>`).join('')}</section>`:''}
-    <section class="wp-card"><div class="wp-h"><b>Mis solicitudes</b>${m.requests.length>3?'<button type="button" class="wp-lnk" data-wp-tab="requests">Ver todas</button>':''}</div>
-      ${recent.length?recent.map(requestRow).join(''):'<p class="wp-empty">Todavía no has enviado solicitudes.</p>'}</section>`;
+  const pending=m.requests.filter(r=>(r.status||'pendiente')==='pendiente').length;
+  return `<section class="wp-card"><div class="wp-h"><b>Mis solicitudes</b>${m.requests.length>3?'<button type="button" class="wp-lnk" data-wp-tab="requests">Ver todas</button>':pending?`<span>${pending===1?'1 pendiente':`${pending} pendientes`}</span>`:''}</div>
+    ${recent.length?recent.map(requestRow).join(''):'<p class="wp-empty">Todavía no has enviado solicitudes.</p>'}</section>`;
+}
+function idleHero(){
+  return `<section class="wp-hero idle"><small>Tu próximo turno</small><b>Sin turnos planificados</b><span>Cuando tu jefatura publique la planificación, aparecerá aquí.</span></section>`;
 }
 
-function shiftsHtml(m){
+/* ------------------------------------------------- inicio, por tema */
+function homeA(m){
+  const h=heroInfo(m);
+  const area=m.emp.area?` · ${esc(m.emp.area)}`:'';
+  const hero=h?`<section class="wp-hero k-${h.n.code}">${ring(h.frac,`<small>${h.n.now?'Sales en':'Entras en'}</small><b data-wp-cd>${esc(h.ck.text)}</b>`)}<div class="wp-hero-t"><small>${h.n.now?'En turno ahora':'Tu próximo turno'}</small><b>${esc(h.n.now?`Turno ${h.n.code}`:`${h.dayText} · ${h.n.code}`)}</b><span>${esc(h.label)}${area}</span>${h.nightNote?`<span class="wp-hero-n">${esc(h.nightNote)}</span>`:''}</div></section>`:idleHero();
+  return `${hero}${weekCard(m)}<div class="wp-two">${vacCards(m)}</div>${acts()}${noticesCard(m)}${recentCard(m)}`;
+}
+
+function homeB(m){
+  const h=heroInfo(m);
+  let hero=idleHero();
+  if(h){
+    const nx=h.n.now?m.after:null;
+    const nxInfo=nx?(()=>{const day=C.iso(nx.start);const lab=C.dayLabel(day,m.t);return `${chip(nx.code,true)}<span>Próximo: <b>${esc(lab==='Hoy'||lab==='Mañana'?`${lab.toLowerCase()} ${WD3[weekday(day)]} ${dayNum(day)}`:lab)}</b> · ${esc(hhmm(nx.shift.start))}</span>`})():'';
+    hero=`<section class="wp-card wp-heroB${h.n.now?' now':''}">
+      <div class="wp-heroB-r">${ring(h.frac,`<b data-wp-cd>${esc(h.ck.text)}</b><small>${h.n.now?'para salir':'para entrar'}</small>`)}
+        <div><small class="wp-tag${h.n.now?' live':''}">${h.n.now?'<i></i>En turno ahora':'Tu próximo turno'}</small><b>Turno ${esc(h.n.code)} · ${esc(h.n.label)}</b><span>${esc(h.n.now?cap(C.longDate(h.n.date)):h.dayText+(h.part?` · turno ${h.part}`:''))}</span>${h.nightNote?`<span class="wp-hero-n">${esc(cap(h.nightNote))}</span>`:''}</div></div>
+      ${nxInfo?`<div class="wp-heroB-f">${nxInfo}</div>`:''}</section>`;
+  }
+  return `${hero}${weekCard(m)}${vacWide(m)}${acts()}${noticesCard(m)}${recentCard(m)}`;
+}
+
+function homeC(m){
+  const h=heroInfo(m);
+  let hero=idleHero();
+  if(h){
+    const min=Math.max(0,Math.round(h.ms/60000));
+    const H=Math.floor(min/60),M=min%60;
+    const boxes=H>=48?[[Math.floor(H/24),'días'],[H%24,'horas']]:[[String(H).padStart(2,'0'),'horas'],[String(M).padStart(2,'0'),'min']];
+    hero=`<section class="wp-ticket"><div class="tk-top"><small>${h.n.now?'En turno · sales en':'Próximo turno'}${m.emp.area?` · ${esc(m.emp.area)}`:''}</small><div class="tk-row"><b>${esc(h.n.code)}</b><span>${esc(h.n.now?'Hoy':h.dayText)}<br>${esc(h.startTime)} → ${esc(h.endTime)}</span></div></div>
+      <div class="tk-cut"></div>
+      <div class="tk-boxes" data-wp-cd>${boxes.map(([v,l])=>`<div><b>${esc(v)}</b><small>${l}</small></div>`).join('')}<div><b>${esc(C.hoursText(h.n.hours))}</b><small>duración</small></div></div></section>`;
+  }
+  const mon=monthOf(m,m.t.slice(0,4)*1,m.t.slice(5,7)*1-1);
+  const start=m.week.days[0].date;
+  const days=Array.from({length:14},(_,i)=>C.dayInfo({plans:m.plans,absences:m.absences,shifts:m.shifts,date:C.addDays(start,i)}));
+  const heat=`<section class="wp-card wp-heat"><div class="wp-h"><b>${esc(cap(C.MONTHS[mon.month]))}</b><span>${mon.summary.shifts} turnos · ${esc(C.hoursText(mon.summary.hours))}</span></div>
+    <div class="wp-heat-g">${days.map(d=>{const k=markOf(m,d);return `<i class="${k.k&&k.k!=='D'?`k-${k.k}`:'off'}${d.date===m.t?' on':''}${d.date<m.t?' past':''}" title="${esc(C.longDate(d.date))}">${esc(k.k&&k.k!=='D'?k.letter:String(dayNum(d.date)))}</i>`}).join('')}</div></section>`;
+  const max=Math.max(8,...m.week.days.map(d=>d.hours));
+  const bars=`<div class="wp-card wp-k wp-hbars"><small>Horas<em>semana</em></small><div>${m.week.days.map(d=>`<i class="${d.date===m.t?'on':''}" style="height:${Math.max(10,Math.round(d.hours/max*100))}%"></i>`).join('')}</div></div>`;
+  const v=m.vac;
+  const vacCard=v&&v.status!=='no_start'
+    ?`<button type="button" class="wp-card wp-k k-vac" data-wp-open="vac"><b>${esc(String(Math.round(v.balance*10)/10).replace('.',','))}<small> días</small></b><span>de vacaciones →</span></button>`
+    :'<div class="wp-card wp-k k-vac"><b>—</b><span>vacaciones</span></div>';
+  return `${hero}${heat}<div class="wp-two">${vacCard}${bars}</div>${acts()}${noticesCard(m)}${recentCard(m)}`;
+}
+
+function homeD(m){
+  const h=heroInfo(m);
+  const hero=h?`<section class="wp-heroD k-${h.n.code}"><small>${h.n.now?'Estás en turno':'Tu próximo turno'}</small><b>${esc(h.n.now?`Turno ${h.part||h.n.code}`:h.lab==='Hoy'||h.lab==='Mañana'?`${h.lab} ${C.WEEKDAYS[weekday(h.startDay)]} ${dayNum(h.startDay)}`:cap(h.lab))}</b><span>${esc(h.part?`Turno ${h.part}`:`Turno ${h.n.code}`)} · ${esc(h.label)}</span><em data-wp-cd>${svg('clock')}${esc(h.n.now?`Te quedan ${h.ck.text}`:`Faltan ${h.ck.text}`)}</em></section>`:idleHero();
+  return `${hero}${weekCard(m,'Tu semana')}<div class="wp-two">${vacCards(m)}</div>${acts()}${noticesCard(m)}${recentCard(m)}`;
+}
+
+function homeE(m){
+  const strip=`<div class="wp-wkE">${weekStrip(m)}</div>`;
+  const items=[];
+  m.list.slice(0,5).forEach((n,i)=>{
+    const day=C.iso(n.start);
+    const lab=C.dayLabel(day,m.t);
+    const sky=C.skyOf(n.shift);
+    const crew=(m.crew[n.date]||[]).map(firstName);
+    items.push({sort:day,day:lab==='Hoy'?'Hoy':lab==='Mañana'?`${cap(WD3[weekday(day)])} ${dayNum(day)}`:`${cap(WD3[weekday(day)])} ${dayNum(day)}`,
+      time:hhmm(n.shift.start),k:n.code,now:n.now,
+      title:`Turno ${n.code}${sky==='night'?' · noche':m.emp.area?` · ${m.emp.area}`:''}`,
+      sub:[`${n.label.replace('–',' – ')}`,i===0&&n.now?`termina en ${C.clock(n.end-m.now).text}`:C.hoursText(n.hours),crew.length?`con ${crew.join(' y ')}`:''].filter(Boolean).join(' · ')});
+  });
+  const v=m.vac;
+  (v&&v.status!=='no_start'?v.upcoming:[]).slice(0,2).forEach(u=>{
+    items.push({sort:u.from,day:`${cap(C.MONTHS[Number(u.from.slice(5,7))-1].slice(0,3))} ${dayNum(u.from)}`,time:u.to!==u.from?`–${dayNum(u.to)}`:'',k:'V',title:'Vacaciones',sub:`${C.daysText(u.days)} hábiles · aprobadas`});
+  });
+  items.sort((a,b)=>a.sort.localeCompare(b.sort));
+  const tl=items.length?`<section class="wp-tl">${items.map(it=>`<div class="wp-tl-i"><div class="wp-tl-d"><b>${esc(it.day)}</b><small>${esc(it.time)}</small></div><div class="wp-tl-e k-${it.k}${it.now?' now':''}"><b>${esc(it.title)}</b><span${it.now?' data-wp-cd':''}>${esc(it.sub)}</span>${it.now?'<em>En turno ahora</em>':''}</div></div>`).join('')}</section>`
+    :'<section class="wp-tl"><p class="wp-empty">Sin turnos planificados por ahora.</p></section>';
+  return `${strip}${tl}${acts()}${noticesCard(m)}${recentCard(m)}`;
+}
+
+function homeF(m){
+  const h=heroInfo(m);
+  const area=m.emp.area?` · ${m.emp.area}`:'';
+  const sky=h?`<section class="wp-sky"><small>${esc(h.n.now?`Ahora · turno ${h.part||h.n.code}`:`${h.lab==='Hoy'||h.lab==='Mañana'?`${h.lab} · ${C.WEEKDAYS[weekday(h.startDay)]} ${dayNum(h.startDay)}`:cap(h.lab)}`)}</small><i class="wp-orb ${h.sky}"></i><b data-wp-cd>${esc(h.ck.big)}<small>${esc(h.ck.unit)}</small></b><span>${esc(h.n.now?`para salir · ${h.endTime}`:`para tu turno ${h.part||h.n.code} · ${h.startTime}`)}${esc(area)}</span></section>`
+    :'<section class="wp-sky"><small>Sin turnos planificados</small><i class="wp-orb rest"></i><b>—</b><span>Cuando tu jefatura publique la planificación, aparecerá aquí.</span></section>';
+  return `${sky}${weekCard(m)}<div class="wp-two">${vacCards(m)}</div>${acts()}${noticesCard(m)}${recentCard(m)}`;
+}
+
+const HOME={a:homeA,b:homeB,c:homeC,d:homeD,e:homeE,f:homeF};
+
+/* ------------------------------------------------------- mis turnos */
+function monthOf(m,year,month){
+  return C.month({plans:m.plans,absences:m.absences,shifts:m.shifts,holidays:m.holidays,year,month,today:m.t});
+}
+function calState(m){
+  if(!S.cal)S.cal={y:Number(m.t.slice(0,4)),m:Number(m.t.slice(5,7))-1};
+  return S.cal;
+}
+const ym=(y,mo)=>`${y}-${String(mo+1).padStart(2,'0')}`;
+// Meses que se pueden ver: los que el rango cubre en al menos dos semanas
+// (el servidor manda una semana extra a cada lado para la vista de lista).
+function monthBounds(m){
+  const from=String(m.range.from||m.t),to=String(m.range.to||m.t);
+  let min=C.addDays(from,14).slice(0,7),max=C.addDays(to,-14).slice(0,7);
+  const cur=m.t.slice(0,7);
+  if(min>cur)min=cur;
+  if(max<cur)max=cur;
+  return {min,max};
+}
+
+function calendarHtml(m){
+  const cal=calState(m);
+  const mon=monthOf(m,cal.y,cal.m);
+  const key=ym(cal.y,cal.m);
+  const bounds=monthBounds(m);
+  const prevOk=key>bounds.min;
+  const nextOk=key<bounds.max;
+  const sel=S.day&&S.day.slice(0,7)===key?S.day:(m.t.slice(0,7)===key?m.t:`${key}-01`);
+  const cells=mon.cells.map(c=>{
+    if(!c)return '<span class="cd pad"></span>';
+    const k=markOf(m,c);
+    const cls=['cd',k.k?`k-${k.k}`:'',c.today?'today':'',c.date===sel?'sel':'',c.past?'past':'',c.holiday?'hol':'',c.weekday===0?'sun':''].filter(Boolean).join(' ');
+    return `<button type="button" class="${cls}" data-wp-day="${c.date}" aria-label="${esc(cap(C.longDate(c.date)))}${k.letter?` · ${c.absence?esc(c.absence):c.code==='D'?'descanso':`turno ${c.code}`}`:''}${c.holiday?` · ${esc(c.holiday)}`:''}"><span>${c.day}</span>${k.letter?`<i class="mk k-${k.k}" data-e="${k.emoji}">${esc(k.letter)}</i>`:'<i class="mk none"></i>'}</button>`;
+  }).join('');
+  const s=mon.summary;
+  return `<section class="wp-card wp-cal">
+    <div class="wp-cal-h"><button type="button" class="wp-cal-nav" data-wp-month="-1"${prevOk?'':' disabled'} aria-label="Mes anterior">${svg('left')}</button><b>${esc(cap(mon.title))}</b><button type="button" class="wp-cal-nav" data-wp-month="1"${nextOk?'':' disabled'} aria-label="Mes siguiente">${svg('right')}</button></div>
+    <div class="wp-cal-g wd">${['L','M','M','J','V','S','D'].map(x=>`<small>${x}</small>`).join('')}</div>
+    <div class="wp-cal-g">${cells}</div>
+    <div class="wp-cal-s"><div><small>Turnos</small><b>${s.shifts}</b></div><div><small>Horas</small><b>${esc(C.hoursText(s.hours))}</b></div><div><small>Noches</small><b>${s.nights}</b></div><div><small>Domingos</small><b>${s.sundays}</b></div></div>
+  </section>${dayDetail(m,sel)}`;
+}
+
+function dayDetail(m,date){
+  const d=C.dayInfo({plans:m.plans,absences:m.absences,shifts:m.shifts,date});
+  const hol=C.holidayMap(m.holidays).get(date)||'';
+  const shift=d.works?C.parseShift(m.shifts,d.code):null;
+  const sky=C.skyOf(shift);
+  let rows='';
+  if(d.absence){
+    rows=`<div class="wp-dr"><i class="wp-code k-V">${esc(String(d.absence).charAt(0).toUpperCase())}</i><div><b>${esc(d.absence)}</b><small>No trabajas ese día</small></div></div>`;
+  }else if(d.works){
+    const startDay=shift.wraps?C.addDays(date,-1):date;
+    rows=`<div class="wp-dr">${chip(d.code)}<div><b>${esc(d.label.replace('–',' a '))}</b><small>${esc(shift.wraps?`Entras el ${C.longDate(startDay)} en la noche`:`Turno ${PART[sky]||d.code}`)}</small></div><em>${esc(C.hoursText(d.hours))}</em></div>`;
+    const crew=m.crew[date]||[];
+    if(crew.length)rows+=`<div class="wp-dr"><i class="wp-ic">${svg('users')}</i><div><b>Contigo en el turno</b><small>${esc(crew.join(' · '))}</small></div></div>`;
+  }else{
+    rows=`<div class="wp-dr"><i class="wp-code k-D">${d.code==='D'?'D':'·'}</i><div><b>${d.code==='D'?'Descanso':d.code?`Código ${esc(d.code)}`:'Sin planificar'}</b><small>${d.code==='D'?'Ese día no trabajas':'Tu jefatura todavía no publica este día'}</small></div></div>`;
+  }
+  if(hol)rows+=`<div class="wp-dr"><i class="wp-ic hol">★</i><div><b>Feriado</b><small>${esc(hol)}</small></div></div>`;
+  return `<section class="wp-card wp-dd"><div class="wp-h"><b>${esc(cap(C.longDate(date)))}</b><span>${d.works?`Turno ${esc(d.code)}`:''}</span></div>${rows}</section>`;
+}
+
+function listHtml(m){
   const D=['dom','lun','mar','mié','jue','vie','sáb'];
-  const blocks=m.weeks.map((w,i)=>{
+  return m.weeks.map((w,i)=>{
     const first=w.days[0].date,last=w.days[6].date;
     const rows=w.days.map(d=>{
       const day=new Date(`${d.date}T12:00:00`);
@@ -149,29 +374,42 @@ function shiftsHtml(m){
         :d.works?`<span>${esc(d.label.replace('–',' a '))}</span>`
         :d.code==='D'?'<span class="wp-muted">Descanso</span>'
         :d.code?`<span class="wp-muted">${esc(d.code)}</span>`:'<span class="wp-muted">Sin planificar</span>';
-      return `<div class="wp-day${d.date===m.t?' on':''}${d.date<m.t?' past':''}"><div class="wp-dd"><small>${D[day.getDay()]}</small><b>${day.getDate()}</b></div>${d.absence?'<i class="wp-code abs">—</i>':codeChip(d.code)}<div class="wp-dt">${status}${d.works&&C.parseShift(m.shifts,d.code)?.wraps?`<small>Entras la noche anterior a las ${esc(d.label.split('–')[0])}</small>`:''}</div>${d.works?`<em>${esc(C.hoursText(d.hours))}</em>`:''}</div>`;
+      return `<div class="wp-day${d.date===m.t?' on':''}${d.date<m.t?' past':''}"><div class="wp-dd2"><small>${D[day.getDay()]}</small><b>${day.getDate()}</b></div>${d.absence?'<i class="wp-code k-V">—</i>':chip(d.code)}<div class="wp-dt">${status}${d.works&&C.parseShift(m.shifts,d.code)?.wraps?`<small>Entras la noche anterior a las ${esc(d.label.split('–')[0])}</small>`:''}</div>${d.works?`<em>${esc(C.hoursText(d.hours))}</em>`:''}</div>`;
     }).join('');
-    return `<section class="wp-card"><div class="wp-h"><b>${i===0?'Esta semana':i===1?'Próxima semana':`Semana del ${Number(first.slice(8))}`}</b><span class="${w.over?'bad':''}">${esc(C.shortRange(first,last))} · ${esc(C.hoursText(w.hours))}</span></div>${rows}</section>`;
+    return `<section class="wp-card"><div class="wp-h"><b>${i===0?'Esta semana':i===1?'Próxima semana':`Semana del ${dayNum(first)}`}</b><span class="${w.over?'bad':''}">${esc(C.shortRange(first,last))} · ${esc(C.hoursText(w.hours))}</span></div>${rows}</section>`;
   }).join('');
-  return `<div class="wp-title"><h2>Mis turnos</h2><p>Lo que tu jefatura dejó planificado. Si algo cambia, se actualiza aquí.</p></div>${blocks}
-    <div class="wp-legend">${['A','B','C'].map(c=>{const s=C.parseShift(m.shifts,c);return `<span>${codeChip(c,true)}${esc(s?s.label:'')}</span>`}).join('')}<span>${codeChip('D',true)}Descanso</span></div>`;
+}
+
+function shiftsHtml(m){
+  const legend=`<div class="wp-legend">${['A','B','C'].map(c=>{const s=C.parseShift(m.shifts,c);return `<span>${chip(c,true)}${esc(s?s.label:'')}</span>`}).join('')}<span>${chip('D',true)}Descanso</span><span><i class="wp-hol-dot"></i>Feriado</span></div>`;
+  return `<div class="wp-seg wp-view"><button type="button" class="${S.shiftView==='cal'?'on':''}" data-wp-view="cal">Calendario</button><button type="button" class="${S.shiftView==='list'?'on':''}" data-wp-view="list">Lista</button></div>
+    ${S.shiftView==='list'?listHtml(m):calendarHtml(m)}${legend}`;
 }
 
 function requestsHtml(m){
   const list=m.requests;
-  return `<div class="wp-title"><h2>Solicitudes</h2><p>Llegan a tu jefatura y al administrador. Aquí ves la respuesta.</p></div>
-    <button type="button" class="wp-primary" data-wp-new="Vacaciones">${svg('plus')}Nueva solicitud</button>
+  return `<button type="button" class="wp-primary" data-wp-new="Vacaciones">${svg('plus')}Nueva solicitud</button>
     <section class="wp-card">${list.length?list.map(requestRow).join(''):'<p class="wp-empty">Todavía no has enviado solicitudes.</p>'}</section>
-    <p class="wp-foot">Para anular una solicitud pendiente, avísale a tu jefatura.</p>`;
+    <p class="wp-foot">Mientras está pendiente puedes anularla. Cuando tu jefatura responde, la respuesta aparece aquí.</p>`;
 }
 
-/* ---------------------------------------------------------- formulario */
+/* ------------------------------------------------------- formulario */
+const QUICK={
+  'Vacaciones':[['manana','Mañana'],['finde','Este finde'],['semana','1 semana'],['otra','Otra fecha']],
+  'Permiso':[['hoy','Hoy'],['manana','Mañana'],['finde','Este finde'],['otra','Otra fecha']],
+  'Cambio de turno':[['hoy','Hoy'],['manana','Mañana'],['otra','Otra fecha']]
+};
 function openForm(type){
   const t=today();
-  S.form={type:type||'Vacaciones',from:C.addDays(t,1),to:C.addDays(t,1),note:'',swapWithId:'',targetCode:''};
-  S.formError='';
+  S.form={type:type||'Vacaciones',from:C.addDays(t,1),to:C.addDays(t,1),quick:'manana',note:'',swapWithId:'',targetCode:''};
+  S.formError='';S.sheet='form';
   render();
-  setTimeout(()=>root?.querySelector('[data-wp-sheet] input,[data-wp-sheet] select')?.focus({preventScroll:true}),30);
+}
+function applyQuick(key){
+  const f=S.form;
+  f.quick=key;
+  const r=C.quickRange(key,today());
+  if(r){f.from=r[0];f.to=f.type==='Cambio de turno'?r[0]:r[1]}
 }
 
 function formPreview(m){
@@ -179,36 +417,42 @@ function formPreview(m){
   if(!f.from)return '';
   if(f.type==='Cambio de turno'){
     const code=(m.plans.find(p=>p.date===f.from)||{}).code||'';
-    return code?`Ese día tienes ${code==='D'?'descanso':`turno ${code}`}.`:'Ese día no tienes turno planificado.';
+    return code?`${cap(C.longDate(f.from))}: tienes ${code==='D'?'descanso':`turno ${code}`}.`:`${cap(C.longDate(f.from))}: no tienes turno planificado.`;
   }
   const to=f.to&&f.to>=f.from?f.to:f.from;
-  const days=window.VacationsCalc?window.VacationsCalc.businessDays(f.from,to,m.d.holidays||[]):0;
+  const days=window.VacationsCalc?window.VacationsCalc.businessDays(f.from,to,m.holidays):0;
+  const range=f.from===to?cap(C.longDate(f.from)):`Del ${C.longDate(f.from)} al ${C.longDate(to)}`;
+  if(f.type==='Permiso'){
+    const days=[];
+    for(let d=f.from;d<=to&&days.length<70;d=C.addDays(d,1))days.push(C.dayInfo({plans:m.plans,absences:m.absences,shifts:m.shifts,date:d}));
+    const work=days.filter(d=>d.works);
+    if(f.from===to)return `${range}: ${work.length?`tienes turno ${work[0].code} (${work[0].label}).`:days[0]?.code==='D'?'es tu día de descanso.':'no tienes turno planificado.'}`;
+    return `${range} · ${work.length===1?'1 turno planificado':`${work.length} turnos planificados`}.`;
+  }
   if(f.type==='Vacaciones'&&m.vac&&m.vac.balance!==null){
     const left=m.vac.balance-days;
-    return `${C.daysText(days)} hábiles · tu saldo quedaría en ${C.daysText(left)}${left<0?' (no te alcanza)':''}.`;
+    return `${range} · ${C.daysText(days)} hábiles. Tu saldo quedaría en ${C.daysText(left)}${left<0?' (no te alcanza)':''}.`;
   }
-  return `${C.daysText(days)} hábiles.`;
+  return `${range} · ${C.daysText(days)} hábiles.`;
 }
 
-function sheetHtml(m){
+function formHtml(m){
   const f=S.form;
-  const types=['Vacaciones','Permiso','Cambio de turno'];
+  const types=[['Vacaciones','sun'],['Permiso','clock'],['Cambio de turno','swap']];
   const mates=m.d.teammates||[];
   const swap=f.type==='Cambio de turno';
-  return `<div class="wp-sheet-bg" data-wp-close></div><div class="wp-sheet" role="dialog" aria-modal="true" aria-label="Nueva solicitud" data-wp-sheet>
-    <div class="wp-sheet-h"><b>Nueva solicitud</b><button type="button" class="wp-x" data-wp-close aria-label="Cerrar">${svg('x')}</button></div>
-    <div class="wp-seg">${types.map(t=>`<button type="button" class="${f.type===t?'on':''}" data-wp-type="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-    <div class="wp-fields">
+  return `<div class="wp-seg wp-types">${types.map(([t,ic])=>`<button type="button" class="${f.type===t?'on':''}" data-wp-type="${esc(t)}"><i>${svg(ic)}</i>${esc(t==='Cambio de turno'?'Cambio':t)}</button>`).join('')}</div>
+    <div class="wp-quick">${QUICK[f.type].map(([k,l])=>`<button type="button" class="${f.quick===k?'on':''}" data-wp-quick="${k}">${l}</button>`).join('')}</div>
+    <div class="wp-fields${swap?' one':''}">
       <label>${swap?'Día':'Desde'}<input type="date" data-wp-f="from" value="${esc(f.from)}" min="${esc(m.t)}"></label>
       ${swap?'':`<label>Hasta<input type="date" data-wp-f="to" value="${esc(f.to)}" min="${esc(f.from||m.t)}"></label>`}
     </div>
+    <p class="wp-prev" data-wp-prev>${esc(formPreview(m))}</p>
     ${swap?`<label class="wp-full">Cambiar con<select data-wp-f="swapWithId"><option value="">Nadie: solo cambio mi turno</option>${mates.map(p=>`<option value="${esc(p.id)}"${f.swapWithId===p.id?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
       ${f.swapWithId?'':`<div class="wp-full"><span class="wp-lbl">Pasar a</span><div class="wp-seg sm">${['A','B','C','D'].map(c=>`<button type="button" class="${f.targetCode===c?'on':''}" data-wp-target="${c}">${c==='D'?'Descanso':`Turno ${c}`}</button>`).join('')}</div></div>`}`:''}
     <label class="wp-full">Motivo<textarea data-wp-f="note" maxlength="400" rows="2" placeholder="Opcional: lo verá tu jefatura">${esc(f.note)}</textarea></label>
-    <p class="wp-prev" data-wp-prev>${esc(formPreview(m))}</p>
     ${S.formError?`<p class="wp-err" role="alert">${esc(S.formError)}</p>`:''}
-    <button type="button" class="wp-primary" data-wp-send${S.sending?' disabled':''}>${S.sending?'Enviando…':'Enviar solicitud'}</button>
-  </div>`;
+    <button type="button" class="wp-primary" data-wp-send${S.sending?' disabled':''}>${S.sending?'Enviando…':'Enviar solicitud'}</button>`;
 }
 
 async function send(){
@@ -221,12 +465,79 @@ async function send(){
   try{
     const {error}=await client().rpc('worker_portal_request',{p_key:stateKey(),p_request:req});
     if(error)throw error;
-    S.form=null;S.sending=false;S.tab='requests';
+    S.form=null;S.sheet=null;S.sending=false;S.tab='requests';
     toast('Solicitud enviada. Te avisaremos aquí cuando la revisen.');
     await load();
   }catch(error){
     S.sending=false;S.formError=friendly(error);render();
   }
+}
+
+async function cancelRequest(id){
+  if(!id||S.cancelling)return;
+  if(!confirm('¿Anular esta solicitud? Se borra y tu jefatura ya no la verá.'))return;
+  S.cancelling=id;render();
+  try{
+    const {error}=await client().rpc('worker_portal_cancel_request',{p_key:stateKey(),p_id:id});
+    if(error)throw error;
+    S.cancelling='';
+    toast('Solicitud anulada.');
+    await load();
+  }catch(error){
+    S.cancelling='';render();
+    toast(missingFunction(error)?'Para anularla, avísale a tu jefatura (falta actualizar el servidor).':friendly(error));
+  }
+}
+
+/* ------------------------------------------------- menú y vacaciones */
+function menuHtml(m){
+  const c=ctx();
+  const emp=m.emp;
+  const name=emp.name||c.displayName||'';
+  const th=theme();
+  const standalone=window.matchMedia?.('(display-mode: standalone)').matches||window.navigator.standalone===true;
+  const facts=[['Cargo',emp.position],['Área',emp.area],['Turno base',emp.shift?`Turno ${emp.shift}`:''],['Ingreso',emp.start?dmy(emp.start):'']].filter(x=>x[1]);
+  return `<div class="wp-me"><span class="wp-av big">${esc(initials(name))}</span><div><b>${esc(name)}</b><small>${esc([emp.position,emp.area].filter(Boolean).join(' · '))}</small><small>${esc(c.email||'')}</small></div></div>
+    ${facts.length?`<div class="wp-facts">${facts.map(([k,v])=>`<div><small>${k}</small><b>${esc(v)}</b></div>`).join('')}</div>`:''}
+    <div class="wp-sec">Apariencia</div>
+    <div class="wp-themes">${THEMES.map(([id,label])=>`<button type="button" class="wp-swatch sw-${id}${!S.prefs.follow&&S.prefs.theme===id?' on':''}" data-wp-theme="${id}" aria-pressed="${!S.prefs.follow&&S.prefs.theme===id}"><span><i></i><i></i><i></i><i></i></span>${id.toUpperCase()} · ${label}</button>`).join('')}</div>
+    <div class="wp-rows">
+      <button type="button" class="wp-row" data-wp-pref="follow" role="switch" aria-checked="${S.prefs.follow}"><i class="wp-ic">${svg('moon')}</i><span>Seguir al celular<small>Oscuro de noche, Prosercom de día${S.prefs.follow?` · ahora ${th==='a'?'Oscuro':'Prosercom'}`:''}</small></span><em class="wp-sw-t${S.prefs.follow?' on':''}"></em></button>
+      <button type="button" class="wp-row" data-wp-pref="big" role="switch" aria-checked="${S.prefs.big}"><i class="wp-ic">${svg('text')}</i><span>Letra más grande<small>${S.prefs.big?'Grande':'Normal'}</small></span><em class="wp-sw-t${S.prefs.big?' on':''}"></em></button>
+      <button type="button" class="wp-row" data-wp-install><i class="wp-ic">${svg('phone')}</i><span>Instalar en el celular<small>${standalone?'Ya la abres como app':'Para abrirla como una app, sin el navegador'}</small></span></button>
+      ${S.installHelp?`<div class="wp-help"><b>iPhone (Safari):</b> toca Compartir y luego «Agregar a inicio».<br><b>Android (Chrome):</b> toca el menú ⋮ y luego «Instalar app» o «Agregar a la pantalla principal».</div>`:''}
+      <button type="button" class="wp-row bad" data-wp-logout><i class="wp-ic">${svg('out')}</i><span>Cerrar sesión</span></button>
+    </div>
+    <p class="wp-foot">El tema se guarda en este celular. Lo puedes cambiar cuando quieras.</p>`;
+}
+
+function vacHtml(m){
+  const v=m.vac;
+  if(!v||v.status==='no_start')return '<p class="wp-empty">Falta tu fecha de ingreso en la ficha. Pídele a tu jefatura que la complete.</p>';
+  const num=x=>String(Math.round(x*10)/10).replace('.',',');
+  const old=Math.max(0,v.exigible),now=Math.max(0,v.accrued);
+  const prog=(v.upcoming||[]).reduce((s,u)=>s+u.days,0);
+  const total=Math.max(1,old+now+prog);
+  const bar=`<div class="wp-vbar"><i class="o" style="width:${old/total*100}%"></i><i class="n" style="width:${now/total*100}%"></i><i class="p" style="width:${prog/total*100}%"></i></div>
+    <div class="wp-vleg"><span><i class="o"></i><b>${num(old)}</b> de períodos cumplidos</span><span><i class="n"></i><b>${num(now)}</b> ganados este año</span>${prog?`<span><i class="p"></i><b>${num(prog)}</b> ya programados</span>`:''}</div>`;
+  const periods=(v.periods||[]).filter(p=>p.pending>0||p.taken>0).slice(-3).map(p=>`<div class="wp-pr"><div><b>${esc(p.label)}</b><small>${num(p.days)} días · tomaste ${num(p.taken||0)}</small></div><em class="${p.pending>0?'warn':'muted'}">${p.pending>0?`quedan ${num(p.pending)}`:'tomados'}</em></div>`).join('');
+  const cur=v.current?`<div class="wp-pr"><div><b>${esc(v.current.from.slice(0,4))} – ${esc(v.current.to.slice(0,4))} (en curso)</b><small>ganas ${num(v.current.perYear/12)} por mes</small></div><em class="ok">${num(v.current.accrued)}</em></div>`:'';
+  const ups=(v.upcoming||[]).map(u=>`<div class="wp-pr"><div><b>Programadas</b><small>${esc(C.shortRange(u.from,u.to))}</small></div><em class="bad">−${num(u.days)}</em></div>`).join('');
+  const when=v.status==='tope'&&v.deadline?`Tienes más de un período sin tomar. Para no acumular de más, toma días antes del ${dmy(v.deadline)}, cuando cumples otro año.`
+    :v.status==='first_year'&&v.firstUsable?`Tus primeras vacaciones se pueden tomar desde el ${dmy(v.firstUsable)}.`
+    :'Puedes acumular hasta 2 períodos. Lo que tomas descuenta primero el período más antiguo.';
+  return `<div class="wp-vbig"><b>${num(v.balance)}</b><span>días hábiles disponibles</span></div>${bar}
+    <div class="wp-sec">Por período</div><div class="wp-prs">${periods}${cur}${ups}</div>
+    <div class="wp-sec">¿Cuándo vence?</div><p class="wp-when">${esc(when)}</p>
+    <button type="button" class="wp-primary" data-wp-new="Vacaciones">${svg('sun')}Pedir vacaciones</button>`;
+}
+
+function sheetHtml(m){
+  const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)]};
+  const [title,body]=map[S.sheet]||[];
+  if(!body)return '';
+  return `<div class="wp-sheet-bg" data-wp-close></div><div class="wp-sheet sh-${S.sheet}" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1" data-wp-sheet="${esc(S.sheet)}">
+    <div class="wp-sheet-h"><b>${esc(title)}</b><button type="button" class="wp-x" data-wp-close aria-label="Cerrar">${svg('x')}</button></div>${body()}</div>`;
 }
 
 /* ---------------------------------------------------------- armado */
@@ -238,43 +549,71 @@ function toast(text){
   setTimeout(()=>el.remove(),3700);
 }
 
+function topHtml(m,th){
+  const c=ctx();
+  const name=m?.emp?.name||c.displayName||'';
+  const company=S.data?.company||c.companyName||'';
+  const first=firstName(name);
+  const logo='<span class="wp-logo"><img src="src/assets/prosercom-logo.png" alt="Prosercom"></span>';
+  const av=`<button type="button" class="wp-av" data-wp-open="menu" aria-label="Mi cuenta: ${esc(name)}"><span>${esc(initials(name))}</span><i>${svg('right')}</i></button>`;
+  const longToday=cap(C.longDate(m?.t||today()));
+  let greet='';
+  if(S.tab==='home'){
+    const h=m&&S.data?heroInfo(m):null;
+    if(th==='c'){
+      const line=!h?'Sin turnos por ahora.':h.n.now?'Estás en turno.':h.lab==='Hoy'?'Hoy trabajas.':h.lab==='Mañana'?'Mañana trabajas.':`Vuelves el ${h.lab}.`;
+      greet=`<h1>Hola, ${esc(first)}.<span>${esc(line)}</span></h1>`;
+    }else if(th==='d')greet=`<h1>Hola, ${esc(first)} 👋</h1><p class="wp-sub">${esc(longToday)}${company?` · ${esc(company)}`:''}</p>`;
+    else if(th==='e')greet=`<small class="wp-eye">${esc(longToday)}</small><h1>Hola, ${esc(first)}</h1>`;
+    else if(th==='f')greet='';
+    else greet=`<small class="wp-co2">${esc(company)}${th==='b'&&m?.emp?.area?` · ${esc(m.emp.area)}`:''}</small><h1>Hola, ${esc(first)}</h1>`;
+  }else{
+    const [title,sub,eye]=S.tab==='shifts'?['Mis turnos','Toca un día para ver el detalle.','Turnos y horas']:['Solicitudes','Llegan a tu jefatura y al administrador.','Vacaciones, permisos y cambios'];
+    greet=`<small class="wp-eye">${eye}</small><h1>${title}</h1><p class="wp-sub">${sub}</p>`;
+  }
+  return `<header class="wp-top"><div class="wp-bar1">${logo}<small class="wp-co">${esc(company)}</small>${av}</div>${greet?`<div class="wp-greet">${greet}</div>`:''}</header>`;
+}
+
 function render(){
   if(!root)return;
-  const c=ctx();
-  const name=S.data?.employee?.name||c.displayName||'';
-  const company=S.data?.company||c.companyName||'';
-  let body;
+  const th=theme();
+  let m=null,body;
   if(!S.data&&S.loading){
     body='<div class="wp-skel"><i></i><i></i><i></i></div>';
   }else if(!S.data){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
-    const m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?requestsHtml(m):homeHtml(m);
+    m=model();
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?requestsHtml(m):(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
-    body+=S.form?sheetHtml(m):'';
   }
-  const tabs=[['home','Inicio','home'],['shifts','Mis turnos','cal'],['requests','Solicitudes','inbox']];
-  const pending=(S.data?.requests||[]).filter(r=>r.status==='pendiente').length;
+  const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';
+  root.className=`wp th-${th} tab-${S.tab}${S.prefs.big?' big':''}${sky?` sky-${sky}`:''}`;
+  const tabs=[['home','Inicio','home'],['shifts','Turnos','cal'],['requests','Solicitudes','inbox']];
+  const pending=(S.data?.requests||[]).filter(r=>(r.status||'pendiente')==='pendiente').length;
   const scroll=root.querySelector('.wp-main')?.scrollTop||0;
+  const oldSheet=root.querySelector('[data-wp-sheet]');
+  const sheetScroll=oldSheet&&oldSheet.dataset.wpSheet===S.sheet?oldSheet.scrollTop:0;
+  const sheetOpen=Boolean(S.sheet&&m);
   root.innerHTML=`<div class="wp-app">
-    <header class="wp-top"><div><small>${esc(company)}</small><h1>${S.tab==='home'?`Hola, ${esc(firstName(name)||'')}`:esc(firstName(name))}</h1></div>
-      <button type="button" class="wp-av" data-wp-logout title="Cerrar sesión" aria-label="Cerrar sesión de ${esc(name)}"><span>${esc(initials(name))}</span>${svg('out')}</button></header>
-    <main class="wp-main">${body}<p class="wp-foot">Solo tú ves esta información.</p></main>
-    <nav class="wp-nav" aria-label="Portal">${tabs.map(([id,label,icon])=>`<button type="button" class="${S.tab===id?'on':''}" data-wp-tab="${id}" ${S.tab===id?'aria-current="page"':''}>${svg(icon)}${label}${id==='requests'&&pending?`<em>${pending}</em>`:''}</button>`).join('')}</nav>
+    <main class="wp-main">${topHtml(m,th)}<div class="wp-body">${body}</div><p class="wp-foot">Solo tú ves esta información.</p></main>
+    <nav class="wp-nav" aria-label="Portal">${tabs.map(([id,label,icon])=>`<button type="button" class="${S.tab===id?'on':''}" data-wp-tab="${id}" ${S.tab===id?'aria-current="page"':''}>${svg(icon)}<span>${label}</span>${id==='requests'&&pending?`<em>${pending}</em>`:''}</button>`).join('')}</nav>
+    ${sheetOpen?sheetHtml(m):''}
   </div>`;
   const main=root.querySelector('.wp-main');
-  if(main&&!S.form)main.scrollTop=scroll;
+  if(main)main.scrollTop=scroll;
+  const sheet=root.querySelector('[data-wp-sheet]');
+  if(sheet&&sheetScroll)sheet.scrollTop=sheetScroll;
+}
+
+function closeSheet(){
+  if(S.sending)return;
+  S.sheet=null;S.form=null;S.installHelp=false;render();
 }
 
 function tick(){
-  if(!S.data||S.tab!=='home'||S.form||!root)return;
-  const m=model();
-  const el=root.querySelector('[data-wp-cd]');
-  if(!el||!m.next){render();return}
-  const n=m.next;
-  el.innerHTML=`${svg('clock')}${esc(n.now?`Terminas ${C.countdown(n.end-m.now)}`:`Entras ${C.countdown(n.start-m.now)}`)}`;
-  if((n.now&&n.end<=m.now)||(!n.now&&n.start<=m.now))render();
+  if(!S.data||S.sheet||S.tab!=='home'||!root||document.hidden)return;
+  render();
 }
 
 async function logout(){
@@ -284,28 +623,63 @@ async function logout(){
   location.reload();
 }
 
+async function install(){
+  if(installEvent){
+    const ev=installEvent;installEvent=null;
+    try{await ev.prompt();await ev.userChoice}catch(_error){}
+    return;
+  }
+  if(window.matchMedia?.('(display-mode: standalone)').matches||window.navigator.standalone===true){toast('Ya la tienes instalada.');return}
+  S.installHelp=!S.installHelp;render();
+}
+
+function moveMonth(step){
+  const m=model();
+  const cal=calState(m);
+  const d=new Date(cal.y,cal.m+step,1);
+  const key=ym(d.getFullYear(),d.getMonth());
+  const bounds=monthBounds(m);
+  if(key<bounds.min||key>bounds.max)return;
+  S.cal={y:d.getFullYear(),m:d.getMonth()};
+  S.day=null;
+  render();
+}
+
 function onClick(event){
   const t=event.target.closest('button,[data-wp-close]');
   if(!t||!root.contains(t))return;
-  if(t.dataset.wpTab){S.tab=t.dataset.wpTab;render();root.querySelector('.wp-main')?.scrollTo(0,0);return}
-  if(t.dataset.wpNew!==undefined){openForm(t.dataset.wpNew);return}
-  if(t.dataset.wpClose!==undefined){if(!S.sending){S.form=null;render()}return}
-  if(t.dataset.wpType){S.form.type=t.dataset.wpType;S.formError='';render();return}
-  if(t.dataset.wpTarget){S.form.targetCode=t.dataset.wpTarget;render();return}
-  if(t.dataset.wpSend!==undefined){send();return}
-  if(t.dataset.wpRetry!==undefined){load();return}
-  if(t.dataset.wpLogout!==undefined){logout();return}
+  const ds=t.dataset;
+  if(ds.wpTab){S.tab=ds.wpTab;S.sheet=null;render();root.querySelector('.wp-main')?.scrollTo(0,0);return}
+  if(ds.wpNew!==undefined){openForm(ds.wpNew);return}
+  if(ds.wpClose!==undefined){closeSheet();return}
+  if(ds.wpOpen){S.sheet=ds.wpOpen;S.installHelp=false;render();root.querySelector('[data-wp-sheet]')?.focus({preventScroll:true});return}
+  if(ds.wpType){S.form.type=ds.wpType;S.formError='';if(!QUICK[ds.wpType].some(q=>q[0]===S.form.quick))applyQuick('manana');else if(S.form.quick!=='otra')applyQuick(S.form.quick);if(ds.wpType==='Cambio de turno')S.form.to=S.form.from;render();return}
+  if(ds.wpQuick){applyQuick(ds.wpQuick);S.formError='';render();if(ds.wpQuick==='otra')root.querySelector('[data-wp-f="from"]')?.focus();return}
+  if(ds.wpTarget){S.form.targetCode=ds.wpTarget;render();return}
+  if(ds.wpSend!==undefined){send();return}
+  if(ds.wpCancel){cancelRequest(ds.wpCancel);return}
+  if(ds.wpTheme){S.prefs.theme=ds.wpTheme;S.prefs.follow=false;savePrefs();render();return}
+  if(ds.wpPref){S.prefs[ds.wpPref]=!S.prefs[ds.wpPref];savePrefs();render();return}
+  if(ds.wpInstall!==undefined){install();return}
+  if(ds.wpView){S.shiftView=ds.wpView;render();return}
+  if(ds.wpMonth){moveMonth(Number(ds.wpMonth));return}
+  if(ds.wpDay){S.day=ds.wpDay;render();return}
+  if(ds.wpRetry!==undefined){load();return}
+  if(ds.wpLogout!==undefined){logout();return}
 }
 
 function onInput(event){
   const field=event.target.dataset?.wpF;
   if(!field||!S.form)return;
   S.form[field]=event.target.value;
-  if(field==='from'&&S.form.to&&S.form.to<S.form.from)S.form.to=S.form.from;
-  if(field==='swapWithId'||(field==='from'&&event.type==='change')){render();return}
+  if(field==='from'||field==='to')S.form.quick='otra';
+  if(field==='from'&&(S.form.type==='Cambio de turno'||(S.form.to&&S.form.to<S.form.from)))S.form.to=S.form.from;
+  if(field==='swapWithId'||((field==='from'||field==='to')&&event.type==='change')){render();return}
   const prev=root.querySelector('[data-wp-prev]');
   if(prev&&S.data)prev.textContent=formPreview(model());
 }
+
+window.addEventListener('beforeinstallprompt',event=>{installEvent=event});
 
 function boot(){
   if(!C)return;
@@ -320,8 +694,9 @@ function boot(){
     root.addEventListener('click',onClick);
     root.addEventListener('input',onInput);
     root.addEventListener('change',onInput);
-    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.form&&!S.sending){S.form=null;render()}});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.sheet)closeSheet()});
     document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load()});
+    darkQuery?.addEventListener?.('change',()=>{if(S.prefs.follow)render()});
     setInterval(tick,30000);
   }
   S.booted=true;
@@ -329,5 +704,5 @@ function boot(){
   load();
 }
 
-window.WorkerPortal={boot,load,render,state:S,model};
+window.WorkerPortal={boot,load,render,state:S,model,themes:THEMES};
 })();
