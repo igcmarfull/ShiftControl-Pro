@@ -81,7 +81,25 @@ function classify(line,rows,kind){
   return {status:'new'};
 }
 
-const api={period,rel,classify};
+/* Para crear un producto que vende el POS y no existe en Inventarios: en qué inventario y con qué
+   categoría proponerlo según su nombre. inventories: [{id, code}] (tienda, cigarrillos, lubricantes).
+   Las pestañas de Ventas usan las categorías «Energéticas» y «Hot dog». */
+const CIG=/\b(CIGARR\w*|LUCKY|PALL MALL|MARLBORO|KENT|BELMONT|VICEROY|CAMEL|DUNHILL|ROTHMANS|CHESTERFIELD|PHILIP MORRIS|MALBORO|WINSTON|L&M)\b/;
+const LUB=/\b(ACEITE|LUBRICANTE\w*|REFRIGERANTE|ANTICONGELANTE|LIQUIDO DE FRENOS?|\d{1,2}W-?\d{2})\b/;
+const ENER=/\b(RED ?BULL|MONSTER|ADRENALINE|SCORE|VOLT|BURN|ENERGETIC\w*|ENERGY)\b/;
+function guess(name,inventories){
+  const text=String(name||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const by=code=>(inventories||[]).find(inv=>inv.code===code);
+  const pick=by(CIG.test(text)?'cigarrillos':LUB.test(text)?'lubricantes':'tienda')||by('tienda')||(inventories||[])[0]||null;
+  let category='';
+  if(pick&&pick.code==='tienda'){
+    if(/HOT ?DOG/.test(text))category='Hot dog';
+    else if(ENER.test(text))category='Energéticas';
+  }
+  return {inventoryId:pick?pick.id:null,category};
+}
+
+const api={period,rel,classify,guess};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.InventorySalesCalc=api;
 })(typeof window!=='undefined'?window:globalThis);

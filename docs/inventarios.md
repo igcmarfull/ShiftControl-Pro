@@ -143,3 +143,18 @@ El POS saca el «Informe de Ventas por Artículos» por **período del controlad
   - Un archivo sin período en la cabecera sigue la regla anterior.
 - **Sin la migración:** la pantalla no encuentra la columna, importa como antes y lo avisa («se guarda sin período»).
 - **Pruebas:** `supabase/tests/ventas_periodo_local.sql` (25 comprobaciones, incluidos tres períodos en un día, el período abierto y el archivo que junta períodos), `src/modules/inventory/inventory-sales-calc.test.js` y la suite de navegador `ventas`. Reversión: `supabase/rollback/20261231140000_ventas_por_periodo.rollback.sql`, que se niega a correr si ya hay ventas guardadas por período.
+
+## Crear desde el informe los productos que faltan (solo administrador)
+
+En la vista previa de «Importar ventas», si el informe trae códigos que no existen en Inventarios, el administrador ve **«Crear productos»**. Ese botón abre la lista de esos códigos, con el nombre del POS y las unidades vendidas.
+
+- Cada código propone un inventario y una categoría según su nombre (`InventorySalesCalc.guess`):
+  - Marcas de cigarrillos van a **Cigarrillos**.
+  - Aceites, lubricantes y viscosidades como «20W-50» van a **Lubricantes**.
+  - El resto va a **Tienda**: «Hot dog» si el nombre lo dice, «Energéticas» para Red Bull, Monster y similares, y sin categoría para lo demás.
+  - Todo se puede cambiar antes de crear, y cada código se puede desmarcar (por ejemplo, un café que falta asociar a una máquina).
+- Se crean con `inv_save_product`, de a 4 a la vez, con el código y el nombre del POS y mínimo 0. No hay migración nueva. Si uno falla (por ejemplo, ya existe inactivo con ese código), se informa y se crean los demás.
+- Después vuelve a la vista previa con los productos recargados: sus ventas ya cuentan en esa importación y quedan en Ventas.
+- Los recién creados no tienen saldo inicial. La vista previa los muestra como «recién creado · sin saldo inicial» y no como falta de stock. El botón cuenta solo las unidades que de verdad bajan del stock. El stock se empieza a descontar cuando se les carga el saldo inicial con el conteo; conviene usar la fecha del día del conteo.
+- La jefa no ve el botón: crear productos es solo del administrador en el servidor.
+- Pruebas: `inventory-sales-calc.test.js` y la suite de navegador `ventas` (creación, desmarcar, cambiar categoría, error de uno, jefa sin botón).

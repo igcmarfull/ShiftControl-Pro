@@ -88,7 +88,7 @@ async function readFile(file){
 }
 
 /* ------------------------------------------------------------- estado */
-const S={open:false,busy:false,step:'pick',message:'',file:'',parsed:null,products:new Map(),machineCodes:new Set(),existing:new Map(),existingMachine:new Map(),periodOk:false,preview:null,result:null,requestId:null};
+const S={open:false,busy:false,step:'pick',message:'',notice:'',file:'',parsed:null,products:new Map(),inventories:[],create:null,created:new Set(),machineCodes:new Set(),existing:new Map(),existingMachine:new Map(),periodOk:false,preview:null,result:null,requestId:null};
 // Período con que se guarda el archivo: solo si la base ya tiene la columna (migración 20261231140000).
 const filePeriod=()=>S.periodOk&&S.parsed&&S.parsed.period?S.parsed.period.key:'';
 const push=(map,key,row)=>{const list=map.get(key)||[];list.push(row);map.set(key,list)};
@@ -97,6 +97,7 @@ const isAdmin=()=>(typeof window.getAppRole==='function'?window.getAppRole():'')
 async function loadProducts(){
   const overview=await A().overview(companyId());
   const inventories=(overview?.inventories||[]).filter(inv=>inv.active);
+  S.inventories=inventories;
   const lists=await Promise.all(inventories.map(inv=>A().products(inv.id).then(rows=>(rows||[]).map(row=>({...row,inventory_id:inv.id,inventory:inv.name})))));
   S.products=new Map(lists.flat().filter(product=>product.active).map(product=>[String(product.code),product]));
 }
@@ -157,7 +158,10 @@ function buildPreview(){
   preview.machines=[...preview.byMachine.values()].sort((a,b)=>b.qty-a.qty);
   preview.others=[...preview.byOther.values()].sort((a,b)=>b.qty-a.qty);
   preview.units=preview.matched.reduce((sum,line)=>sum+line.take,0);
-  preview.short=preview.products.filter(entry=>entry.qty>Number(entry.product.stock||0)).length;
+  // Lo que de verdad baja del stock ahora (los recién creados no tienen saldo todavía).
+  preview.unitsStock=preview.matched.filter(line=>!S.created.has(String(line.code))).reduce((sum,line)=>sum+line.take,0);
+  // Los productos recién creados parten sin stock hasta su saldo inicial: no es una falta.
+  preview.short=preview.products.filter(entry=>!S.created.has(String(entry.product.code))&&entry.qty>Number(entry.product.stock||0)).length;
   S.preview=preview;
 }
 
@@ -180,6 +184,24 @@ function render(){
       <div class="sv-f"><span></span><button type="button" class="inv-btn" data-sv="close">Cancelar</button></div>`);
     return;
   }
+  if(S.step==='create'){
+    const c=S.create;
+    const chosen=c.rows.filter(row=>row.on).length;
+    const options=row=>S.inventories.map(inv=>`<option value="${esc(inv.id)}" ${inv.id===row.inv?'selected':''}>${esc(inv.name)}</option>`).join('');
+    const cats=[...new Set(['Energéticas','Hot dog',...[...S.products.values()].map(product=>product.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'es'));
+    const rows=c.rows.map((row,i)=>`<div class="sv-r sv-cr${row.on?'':' off'}"><label class="sv-ck"><input type="checkbox" data-cr-on="${i}" ${row.on?'checked':''} ${S.busy?'disabled':''}><span><b>${esc(row.name||'Sin nombre')}</b><small>código ${esc(row.code)} · ${fmt(row.qty)} vendidas</small></span></label>
+      <select class="inv-in" data-cr-inv="${i}" aria-label="Inventario de ${esc(row.name)}" ${S.busy?'disabled':''}>${options(row)}</select>
+      <input class="inv-in" data-cr-cat="${i}" list="svCats" value="${esc(row.cat)}" placeholder="Categoría" aria-label="Categoría de ${esc(row.name)}" ${S.busy?'disabled':''}></div>`).join('');
+    frame(`<h3>Crear productos del informe</h3>
+      <p class="sv-sub">${fmt(c.rows.length)} ${c.rows.length===1?'código vendido no existe':'códigos vendidos no existen'} en Inventarios. Se crean con el nombre y el código del POS; revisa el inventario y la categoría de cada uno (Energéticas y Hot dog tienen su pestaña en Ventas).</p>
+      <p class="sv-note">Quedan con stock 0. Su venta se guarda en Ventas desde esta importación, y el stock se empieza a descontar cuando les cargues el saldo inicial con el conteo de hoy.</p>
+      <div class="sv-crbar"><button type="button" class="inv-btn" data-sv="create-all" ${S.busy?'disabled':''}>Marcar todos</button><button type="button" class="inv-btn" data-sv="create-none" ${S.busy?'disabled':''}>Ninguno</button><span data-cr-count>${fmt(chosen)} de ${fmt(c.rows.length)} marcados</span></div>
+      <datalist id="svCats">${cats.map(cat=>`<option value="${esc(cat)}"></option>`).join('')}</datalist>
+      <div class="sv-t">${rows}</div>
+      ${S.message?`<p class="sv-err">${esc(S.message)}</p>`:''}
+      <div class="sv-f"><span></span><div class="sv-fa"><button type="button" class="inv-btn" data-sv="create-back" ${S.busy?'disabled':''}>Volver</button><button type="button" class="inv-btn pri" data-sv="create-go" ${chosen&&!S.busy?'':'disabled'}>${S.busy?`Creando ${fmt(c.done)} de ${fmt(c.total)}…`:`Crear ${fmt(chosen)} ${chosen===1?'producto':'productos'}`}</button></div></div>`);
+    return;
+  }
   if(S.step==='preview'){
     const pv=S.preview;
     const dates=[...new Set(S.parsed.lines.map(line=>line.date))].sort();
@@ -187,6 +209,7 @@ function render(){
     const rows=pv.products.slice(0,60).map(entry=>{
       const stock=Number(entry.product.stock||0);
       const left=stock-entry.qty;
+      if(S.created.has(String(entry.product.code)))return `<div class="sv-r"><div><b>${esc(entry.product.name)}</b><small>${esc(entry.product.inventory)} · código ${esc(entry.product.code)} · recién creado</small></div><div class="sv-n"><b>${fmt(entry.qty)}</b><small>vendidas</small></div><div class="sv-n"><b>—</b><small>sin saldo inicial</small></div><div class="sv-n"><b>en Ventas</b><small>stock desde el conteo</small></div></div>`;
       return `<div class="sv-r"><div><b>${esc(entry.product.name)}</b><small>${esc(entry.product.inventory)} · código ${esc(entry.product.code)}</small></div><div class="sv-n"><b>${fmt(entry.qty)}</b><small>vendidas</small></div><div class="sv-n"><b>${fmt(stock)}</b><small>stock ahora</small></div><div class="sv-n ${left<0?'bad':''}"><b>${left<0?`faltan ${fmt(-left)}`:fmt(left)}</b><small>${left<0?'quedaría en 0':'quedaría'}</small></div></div>`;
     }).join('');
     const machineRows=pv.machines.map(m=>`<div class="sv-r"><div><b>${esc(m.name||'Café')}</b><small>Máquina de café · código ${esc(m.code)}</small></div><div class="sv-n"><b>${fmt(m.qty)}</b><small>vasos</small></div><div class="sv-n"><b>${fmt(m.days)}</b><small>${m.days===1?'día':'días'}</small></div><div class="sv-n"><b>—</b><small>sin stock</small></div></div>`).join('');
@@ -198,26 +221,30 @@ function render(){
     const openNote=open&&S.periodOk?`<p class="sv-note">Este período parece seguir abierto (termina ${esc(per.to.slice(11,16))}). Puedes subirlo igual: cuando subas el período cerrado se descuenta solo lo que falte.</p>`:'';
     const overlapNote=pv.overlap?`<p class="sv-note o">${fmt(pv.overlap)} ${pv.overlap===1?'línea se cruza':'líneas se cruzan'} con períodos que ya subiste por separado (este archivo los junta), así que no se ${pv.overlap===1?'aplica':'aplican'} para no contar dos veces. Sube los períodos de a uno.</p>`:'';
     frame(`<h3>Importar ventas del POS</h3>
-      <p class="sv-sub">${esc(S.file)} · ventas del ${esc(range)}</p>${perLine}
+      <p class="sv-sub">${esc(S.file)} · ventas del ${esc(range)}</p>${perLine}${S.notice?`<p class="sv-note g">${esc(S.notice)}</p>`:''}
       <div class="sv-sum"><span class="g">● ${fmt(pv.matched.length)} líneas con producto (${fmt(pv.units)} unidades)</span>
-        ${pv.machine.lines?`<span class="g">${fmt(pv.machine.lines)} líneas de máquinas de café (${fmt(pv.machine.units)} vasos, solo para cuadrar el numeral)</span>`:''}<span>${fmt(pv.noProduct.lines)} sin producto en Inventarios (se ignoran)</span>
+        ${pv.machine.lines?`<span class="g">${fmt(pv.machine.lines)} líneas de máquinas de café (${fmt(pv.machine.units)} vasos, solo para cuadrar el numeral)</span>`:''}${pv.noProduct.lines?`<span>${fmt(pv.noProduct.lines)} sin producto en Inventarios (se ignoran)</span>`:''}
         ${pv.topped?`<span class="g">${fmt(pv.topped)} ya cargadas en parte (se descuenta solo lo que faltaba)</span>`:''}${pv.already?`<span>${fmt(pv.already)} ya cargadas</span>`:''}${pv.overlap?`<span class="o">${fmt(pv.overlap)} se cruzan con períodos ya subidos (no se aplican)</span>`:''}${pv.changed?`<span class="o">${fmt(pv.changed)} con otra cantidad (no se tocan)</span>`:''}${pv.machineUpdated?`<span class="g">${fmt(pv.machineUpdated)} ventas de café con más vasos (se actualizan)</span>`:''}${pv.machineLower?`<span class="o">${fmt(pv.machineLower)} ventas de café con menos vasos (se conserva lo guardado)</span>`:''}${pv.machineFilled?`<span class="g">${fmt(pv.machineFilled)} ventas de café por completar con monto y nombre</span>`:''}
         ${pv.short?`<span class="r">${fmt(pv.short)} productos sin stock suficiente</span>`:''}</div>
       ${pv.products.length?`<div class="sv-t"><div class="sv-h"><span>Producto</span><span>Vendidas</span><span>Stock</span><span>Resultado</span></div>${rows}${pv.products.length>60?`<div class="sv-r"><small>… y ${pv.products.length-60} productos más</small></div>`:''}</div>`
         :(pv.machines.length||pv.machineUpdated||pv.machineLower||pv.machineFilled?'':'<p class="sv-note">Ninguna línea nueva coincide con un producto de Inventarios. Revisa que los productos tengan el código del POS.</p>')}
       ${pv.machines.length?`<div class="sv-t"><div class="sv-h"><span>Café (solo cuadra el numeral)</span><span>Vasos</span><span>Días</span><span></span></div>${machineRows}</div>`:''}
       ${pv.others.length?`<details class="sv-note"><summary>${fmt(pv.others.length)} códigos sin producto (se ignoran) — revisa si falta algún café</summary><div class="sv-t">${otherRows}${pv.others.length>15?`<div class="sv-r"><small>… y ${pv.others.length-15} más</small></div>`:''}</div></details>`:''}
+      ${pv.others.length&&isAdmin()&&S.inventories.length?`<div class="sv-crcta"><div><b>¿Quieres que esas ventas también cuenten?</b><small>Crea en Inventarios los ${fmt(pv.others.length)} ${pv.others.length===1?'código que falta':'códigos que faltan'}, con el nombre del POS, y vuelve a esta vista previa.</small></div><button type="button" class="inv-btn" data-sv="create">Crear productos</button></div>`:''}
       ${openNote}${overlapNote}<p class="sv-note">Se ignoran las ventas hasta el día del saldo inicial de cada producto (ese conteo ya las incluye). Si el stock no alcanza, se descuenta hasta cero y se avisa la diferencia.</p>
       ${S.message?`<p class="sv-err">${esc(S.message)}</p>`:''}
-      <div class="sv-f"><span></span><div class="sv-fa"><button type="button" class="inv-btn" data-sv="close">Cancelar</button><button type="button" class="inv-btn pri" data-sv="apply" ${(pv.matched.length||pv.machine.lines||pv.machineUpdated||pv.machineFilled)&&!S.busy?'':'disabled'}>${S.busy?'Descontando…':(pv.units?`Descontar ${fmt(pv.units)} unidades`:'Registrar las ventas')}</button></div></div>`);
+      <div class="sv-f"><span></span><div class="sv-fa"><button type="button" class="inv-btn" data-sv="close">Cancelar</button><button type="button" class="inv-btn pri" data-sv="apply" ${(pv.matched.length||pv.machine.lines||pv.machineUpdated||pv.machineFilled)&&!S.busy?'':'disabled'}>${S.busy?'Descontando…':(pv.unitsStock?`Descontar ${fmt(pv.unitsStock)} unidades`:'Registrar las ventas')}</button></div></div>`);
     return;
   }
   const r=S.result;
-  const shorts=(r.shortfalls||[]).slice(0,12).map(item=>`<div class="sv-r"><div><b>${esc(item.name)}</b><small>${esc(dmy(item.date))} · código ${esc(item.code)}</small></div><div class="sv-n bad"><b>faltaron ${fmt(item.sold-item.applied)}</b><small>de ${fmt(item.sold)} vendidas</small></div></div>`).join('');
+  // Los recién creados no tienen saldo inicial: su venta queda en Ventas y no es una falta de stock.
+  const realShort=(r.shortfalls||[]).filter(item=>!S.created.has(String(item.code)));
+  const shorts=realShort.slice(0,12).map(item=>`<div class="sv-r"><div><b>${esc(item.name)}</b><small>${esc(dmy(item.date))} · código ${esc(item.code)}</small></div><div class="sv-n bad"><b>faltaron ${fmt(item.sold-item.applied)}</b><small>de ${fmt(item.sold)} vendidas</small></div></div>`).join('');
   frame(`<h3>Ventas descontadas</h3>
     <p class="sv-sub">${fmt(r.applied_lines)} líneas · ${fmt(r.units_applied)} unidades descontadas del stock.</p>
     <div class="sv-sum">${r.topped?`<span class="g">${fmt(r.topped)} completadas con lo que faltaba del período</span>`:''}${r.already?`<span>${fmt(r.already)} ya estaban cargadas</span>`:''}${r.overlap?`<span class="o">${fmt(r.overlap)} se cruzan con períodos ya subidos (no se aplicaron)</span>`:''}${r.machine_lines?`<span class="g">${fmt(r.machine_lines)} líneas de máquinas de café registradas (${fmt(r.machine_units)} vasos)</span>`:''}${r.machine_updated?`<span class="g">${fmt(r.machine_updated)} ventas de café actualizadas</span>`:''}${r.machine_lower?`<span class="o">${fmt(r.machine_lower)} de café con menos vasos que lo guardado (sin cambios)</span>`:''}${r.machine_filled?`<span class="g">${fmt(r.machine_filled)} ventas de café completadas con monto y nombre</span>`:''}${r.no_product?`<span>${fmt(r.no_product)} sin producto (ignoradas)</span>`:''}${r.before_opening?`<span>${fmt(r.before_opening)} anteriores al saldo inicial (ignoradas)</span>`:''}${r.no_access?`<span>${fmt(r.no_access)} de otra área (ignoradas)</span>`:''}${(r.changed||[]).length?`<span class="o">${r.changed.length} con otra cantidad (no se tocaron)</span>`:''}</div>
-    ${(r.shortfalls||[]).length?`<p class="sv-note">El stock no alcanzó para ${r.shortfalls.length} ${r.shortfalls.length===1?'línea':'líneas'}: se descontó hasta cero. Suele indicar un saldo inicial o una recepción sin cargar.</p><div class="sv-t">${shorts}${r.shortfalls.length>12?`<div class="sv-r"><small>… y ${r.shortfalls.length-12} más</small></div>`:''}</div>`:''}
+    ${S.created.size?`<p class="sv-note g">Las ventas de los ${S.created.size===1?'producto recién creado':`${fmt(S.created.size)} productos recién creados`} quedaron en Ventas. Su stock se empieza a descontar cuando les cargues el saldo inicial (conteo de hoy).</p>`:''}
+    ${realShort.length?`<p class="sv-note">El stock no alcanzó para ${realShort.length} ${realShort.length===1?'línea':'líneas'}: se descontó hasta cero. Suele indicar un saldo inicial o una recepción sin cargar.</p><div class="sv-t">${shorts}${realShort.length>12?`<div class="sv-r"><small>… y ${realShort.length-12} más</small></div>`:''}</div>`:''}
     <div class="sv-f"><span></span><button type="button" class="inv-btn pri" data-sv="close">Listo</button></div>`);
 }
 
@@ -256,10 +283,56 @@ async function apply(){
     S.message=error?.message||'No se pudieron descontar las ventas.';
   }finally{S.busy=false;render()}
 }
+function startCreate(){
+  if(!S.preview||S.busy)return;
+  const G=window.InventorySalesCalc;
+  S.message='';
+  S.create={done:0,total:0,rows:S.preview.others.map(other=>{
+    const g=G&&G.guess?G.guess(other.name,S.inventories):{inventoryId:(S.inventories.find(inv=>inv.code==='tienda')||S.inventories[0]||{}).id,category:''};
+    return {code:other.code,name:String(other.name||'').trim(),qty:other.qty,inv:g.inventoryId,cat:g.category,on:true};
+  })};
+  S.step='create';render();
+  const box=document.querySelector('#invSalesRoot .sv-m');if(box)box.scrollTop=0;
+}
+function countCreate(){
+  const chosen=S.create.rows.filter(row=>row.on).length;
+  const count=document.querySelector('#invSalesRoot [data-cr-count]');
+  if(count)count.textContent=`${fmt(chosen)} de ${fmt(S.create.rows.length)} marcados`;
+  const go=document.querySelector('#invSalesRoot [data-sv="create-go"]');
+  if(go){go.disabled=!chosen;go.textContent=`Crear ${fmt(chosen)} ${chosen===1?'producto':'productos'}`}
+}
+async function runCreate(){
+  if(S.busy)return;
+  const list=S.create.rows.filter(row=>row.on&&row.inv);
+  if(!list.length)return;
+  S.busy=true;S.message='';S.create.done=0;S.create.total=list.length;render();
+  const failed=[];let created=0;
+  // De a 4 a la vez: cada producto es una llamada a inv_save_product (solo administrador).
+  const queue=[...list];
+  const worker=async()=>{
+    while(queue.length){
+      const row=queue.shift();
+      try{await A().saveProduct(row.inv,{code:row.code,name:(row.name||`Código ${row.code}`).slice(0,120),category:String(row.cat||'').trim().slice(0,60),min_stock:0});created++;S.created.add(String(row.code))}
+      catch(error){failed.push(`${row.name||row.code} (${row.code}): ${error?.message||'no se pudo crear'}`)}
+      S.create.done++;
+      const go=document.querySelector('#invSalesRoot [data-sv="create-go"]');
+      if(go)go.textContent=`Creando ${fmt(S.create.done)} de ${fmt(S.create.total)}…`;
+    }
+  };
+  await Promise.all([worker(),worker(),worker(),worker()]);
+  try{await loadProducts()}catch(_error){}
+  buildPreview();
+  S.busy=false;
+  S.notice=`Se ${created===1?'creó 1 producto':`crearon ${fmt(created)} productos`}. Sus ventas ya cuentan en esta importación.`;
+  S.message=failed.length?`No se ${failed.length===1?'pudo crear 1 producto':`pudieron crear ${failed.length} productos`}: ${failed.slice(0,5).join(' · ')}${failed.length>5?' …':''}`:'';
+  S.step='preview';render();
+  const box=document.querySelector('#invSalesRoot .sv-m');if(box)box.scrollTop=0;
+  try{window.dispatchEvent(new CustomEvent('inventory:changed'))}catch(_error){}
+}
 function close(){S.open=false;render()}
 function open(){
   if(!A()||!companyId()){alert('Inventarios no está disponible.');return}
-  Object.assign(S,{open:true,busy:false,step:'pick',message:'',file:'',parsed:null,preview:null,result:null,requestId:null,periodOk:false});
+  Object.assign(S,{open:true,busy:false,step:'pick',message:'',notice:'',create:null,created:new Set(),file:'',parsed:null,preview:null,result:null,requestId:null,periodOk:false});
   render();
 }
 
@@ -272,9 +345,22 @@ document.addEventListener('click',event=>{
   if(action==='bg'){if(event.target===target&&!S.busy)close();return}
   if(action==='close'&&!S.busy)close();
   if(action==='apply')apply();
+  if(action==='create')startCreate();
+  if(action==='create-back'&&!S.busy){S.step='preview';S.message='';render()}
+  if(action==='create-go')runCreate();
+  if((action==='create-all'||action==='create-none')&&S.create&&!S.busy){S.create.rows.forEach(row=>{row.on=action==='create-all'});render()}
 });
 document.addEventListener('change',event=>{
   if(S.open&&event.target&&event.target.id==='svFile')onFile(event.target.files&&event.target.files[0]);
+  const t=event.target;
+  if(S.open&&S.step==='create'&&S.create&&t&&t.dataset){
+    if(t.dataset.crOn!==undefined){const row=S.create.rows[+t.dataset.crOn];if(row){row.on=t.checked;t.closest('.sv-cr')?.classList.toggle('off',!t.checked);countCreate()}}
+    if(t.dataset.crInv!==undefined){const row=S.create.rows[+t.dataset.crInv];if(row)row.inv=t.value}
+  }
+});
+document.addEventListener('input',event=>{
+  const t=event.target;
+  if(S.open&&S.step==='create'&&S.create&&t&&t.dataset&&t.dataset.crCat!==undefined){const row=S.create.rows[+t.dataset.crCat];if(row)row.cat=t.value}
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.open&&!S.busy)close()});
 

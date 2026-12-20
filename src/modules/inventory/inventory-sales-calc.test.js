@@ -59,4 +59,15 @@ ok('un archivo que junta períodos ya subidos no se aplica',()=>{
   assert.strictEqual(C.classify({qty:6,period:'2026-12-17T22:56/2026-12-19T22:58'},[{period:A,qty:5},{period:B,qty:1}],'stock').status,'overlap');
 });
 
+const INVS=[{id:'t',code:'tienda'},{id:'c',code:'cigarrillos'},{id:'l',code:'lubricantes'}];
+ok('propone inventario y categoría para crear un producto del POS',()=>{
+  assert.deepStrictEqual(C.guess('LUCKY STRIKE RED HL 20',INVS),{inventoryId:'c',category:''});
+  assert.deepStrictEqual(C.guess('ACEITE MOTOR 10W-40 1LT',INVS),{inventoryId:'l',category:''});
+  assert.deepStrictEqual(C.guess('RED BULL TRADICIONAL LATA 473ML',INVS),{inventoryId:'t',category:'Energéticas'});
+  assert.deepStrictEqual(C.guess('HOT DOG SALSA',INVS),{inventoryId:'t',category:'Hot dog'});
+  assert.deepStrictEqual(C.guess('COCA COLA PET 1.5LT',INVS),{inventoryId:'t',category:''});
+  assert.deepStrictEqual(C.guess('COCA COLA PET 1.5LT',[{id:'c',code:'cigarrillos'}]),{inventoryId:'c',category:''});
+  assert.deepStrictEqual(C.guess('X',[]),{inventoryId:null,category:''});
+});
+
 console.log(`${n} PASS`);

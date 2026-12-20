@@ -10,12 +10,12 @@ const titulo=['Tienda','Fecha contable','Código','Descripción','Cantidad','lts
 const cabecera=(desde,hasta)=>[['Informe de Ventas por Articulos 20-12-2026'],[`Informe de Ventas por Articulos |  Tienda : 0001 - Estación Demo Periodo desde : ${desde} Periodo hasta : ${hasta||desde} Usuario solicito : Usuario Demo`],titulo];
 const fila=(fecha,codigo,nombre,cant,monto)=>['0001 Estación Demo',fecha,codigo,nombre,cant,0,monto];
 
-function stub({faltaColumna=false,extra=[]}={}){
+function stub({faltaColumna=false,extra=[],jefa=false}={}){
   const producto=(id,code,name)=>({id,code,barcode:null,name,category:'Bebidas',brand:null,control_unit:'unidad',presentation:'',min_stock:6,
     tracks_expiry:false,receive_unit:null,receive_factor:1,attrs:{},active:true,version:1,created_at:'2026-09-01T12:00:00Z',stock:50,stock_detail:[],
     next_expiry:null,status:'ok',expiry:null});
   return `
-    window.__ROLE='ADMIN';
+    window.__ROLE='${jefa?'CHIEF':'ADMIN'}';${jefa?"window.__AREA='TIENDA';":''}
     ${faltaColumna?"window.__MISSING_COLUMNS=['period'];":''}
     window.XLSX={read:()=>({SheetNames:['S'],Sheets:{S:{}}}),utils:{sheet_to_json:()=>window.__XROWS}};
     window.__TABLES={
@@ -24,12 +24,21 @@ function stub({faltaColumna=false,extra=[]}={}){
       coffee_sales:[{sold_on:'2026-12-19',pos_code:'CAFE1',qty:9,amount:9000,description:'Café chico',period:'${P370}'}]
     };
     window.__SENT={};
-    const inv={id:'${I1}',code:'tienda',name:'Tienda',area:'TIENDA',control_unit:'unidad',active:true,refs:2,stock_total:100,low:0,out:0,expiring:0,expired:0,
-      pending_adjustments:0,waste_month:0,open_count:false,locations:[]};
+    const base={control_unit:'unidad',active:true,refs:2,stock_total:100,low:0,out:0,expiring:0,expired:0,pending_adjustments:0,waste_month:0,open_count:false,locations:[]};
+    const inv={...base,id:'${I1}',code:'tienda',name:'Tienda',area:'TIENDA'};
+    const cig={...base,id:'cig-1',code:'cigarrillos',name:'Cigarrillos',area:'TIENDA',control_unit:'cajetilla'};
+    window.__PRODS=${JSON.stringify([producto('p1','COCA','Bebida cola 1,5 L'),producto('p2','GAL','Galletas de vino')].map(x=>({...x,inventory_id:I1})))};
+    window.__CREATED=[];
     window.__RPC={
       inv_my_role:()=>({role:'ADMIN',area:null}),
-      inv_overview:()=>({inventories:[inv],pending_total:0,server_time:new Date().toISOString()}),
-      inv_list_products:()=>${JSON.stringify([producto('p1','COCA','Bebida cola 1,5 L'),producto('p2','GAL','Galletas de vino')])},
+      inv_overview:()=>({inventories:[inv,cig],pending_total:0,server_time:new Date().toISOString()}),
+      inv_list_products:a=>window.__PRODS.filter(x=>x.inventory_id===a.p_inventory_id),
+      inv_save_product:a=>{
+        if(a.p_product.code==='DUP')throw new Error('Ese código ya existe en el inventario Tienda.');
+        window.__CREATED.push(a);
+        const row={...window.__PRODS[0],id:'n'+window.__CREATED.length,code:a.p_product.code,name:a.p_product.name,category:a.p_product.category,stock:0,inventory_id:a.p_inventory_id};
+        window.__PRODS.push(row);return row;
+      },
       inv_list_movements:()=>[],inv_report_waste:()=>({total:0,by_reason:[],by_product:[]}),inv_report_shortages:()=>[],inv_list_adjustments:()=>[],
       inv_apply_sales:a=>{window.__SENT.apply=a;return {applied_lines:3,units_applied:4,already:0,changed:[],topped:0,overlap:0,no_product:0,no_access:0,before_opening:0,shortfalls:[],machine_lines:1,machine_units:3}},
       sales_history_save:a=>{window.__SENT.hist=a;return {saved:3}}
@@ -112,6 +121,59 @@ module.exports=async function({abrir,prueba}){
     const sent=await p.evaluate(()=>window.__SENT);
     assert.ok(sent.apply.p_lines.every(l=>!('period' in l)),JSON.stringify(sent.apply.p_lines));
     assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  const nuevos=[...periodo371,
+    fila('20/12/2026','COCA','BEBIDA COLA',2,3200),
+    fila('20/12/2026','17303','LUCKY STRIKE RED HL 20',1,6000),
+    fila('20/12/2026','214835','RED BULL TRADICIONAL LATA 473ML',2,5980),
+    fila('20/12/2026','17242','HOT DOG SALSA',30,54640),
+    fila('20/12/2026','DUP','PRODUCTO REPETIDO',1,1000),
+    fila('20/12/2026','77777','CODIGO QUE NO QUIERO',4,4000)];
+
+  await prueba('ventas: el administrador crea los productos que faltan y sus ventas cuentan',async()=>{
+    const p=await importar(abrir,nuevos);
+    let t=await texto(p);
+    assert.match(t,/1 líneas con producto \(2 unidades\)/,t);
+    assert.match(t,/5 sin producto en Inventarios/,t);
+    await p.click('#invSalesRoot [data-sv="create"]');
+    await p.waitForSelector('#invSalesRoot [data-sv="create-go"]');
+    t=await texto(p);
+    assert.match(t,/5 códigos vendidos no existen en Inventarios/);
+    assert.match(t,/5 de 5 marcados/);
+    const fila_=code=>p.evaluate(c=>{
+      const r=[...document.querySelectorAll('#invSalesRoot .sv-cr')].find(x=>x.innerText.includes('código '+c));
+      return {inv:r.querySelector('select').value,cat:r.querySelector('input.inv-in').value,i:r.querySelector('input[type=checkbox]').dataset.crOn};
+    },code);
+    const lucky=await fila_('17303'),rb=await fila_('214835'),hd=await fila_('17242'),no=await fila_('77777');
+    assert.deepStrictEqual([lucky.inv,lucky.cat],['cig-1','']);
+    assert.deepStrictEqual([rb.inv,rb.cat],[I1,'Energéticas']);
+    assert.strictEqual(hd.cat,'Hot dog');
+    await p.click(`#invSalesRoot [data-cr-on="${no.i}"]`);
+    assert.match(await texto(p),/4 de 5 marcados/);
+    await p.fill(`#invSalesRoot [data-cr-cat="${lucky.i}"]`,'Cigarros');
+    await p.click('#invSalesRoot [data-sv="create-go"]');
+    await p.waitForSelector('#invSalesRoot [data-sv="apply"]',{timeout:8000});
+    const created=await p.evaluate(()=>window.__CREATED);
+    assert.strictEqual(created.length,3,JSON.stringify(created));
+    const cLucky=created.find(c=>c.p_product.code==='17303');
+    assert.deepStrictEqual([cLucky.p_inventory_id,cLucky.p_product.category,cLucky.p_product.name],['cig-1','Cigarros','LUCKY STRIKE RED HL 20']);
+    assert.ok(!created.some(c=>c.p_product.code==='77777'));
+    t=await texto(p);
+    assert.match(t,/Se crearon 3 productos/,t);
+    assert.match(t,/No se pudo crear 1 producto: PRODUCTO REPETIDO \(DUP\)/,t);
+    assert.match(t,/4 líneas con producto \(35 unidades\)/,t);
+    assert.match(t,/recién creado/);assert.doesNotMatch(t,/sin stock suficiente/,t);
+    assert.match(t,/2 sin producto en Inventarios/,t);
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('ventas: la jefa no ve el botón para crear productos',async()=>{
+    const p=await importar(abrir,nuevos,{jefa:true});
+    assert.match(await texto(p),/sin producto en Inventarios/);
+    assert.strictEqual(await p.$('#invSalesRoot [data-sv="create"]'),null);
     await p.context().close();
   });
 };
