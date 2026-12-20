@@ -188,10 +188,10 @@ begin
   if v_w.user_id is null then
     raise exception 'Sin acceso al portal.' using errcode = '42501';
   end if;
-  if v_type not in ('Vacaciones', 'Permiso', 'Cambio de turno') then
+  if coalesce(v_type, '') not in ('Vacaciones', 'Permiso', 'Cambio de turno') then
     raise exception 'Elige el tipo de solicitud.' using errcode = '22023';
   end if;
-  if v_from !~ '^\d{4}-\d{2}-\d{2}$' or v_to !~ '^\d{4}-\d{2}-\d{2}$' then
+  if coalesce(v_from, '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(v_to, '') !~ '^\d{4}-\d{2}-\d{2}$' then
     raise exception 'Indica la fecha.' using errcode = '22023';
   end if;
   if v_from::date < v_today then
