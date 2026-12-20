@@ -92,4 +92,35 @@ ok('cielo según el horario y anillo',()=>{
   assert.strictEqual(C.clock((7*60+47)*60000).big,'7:47');
   assert.strictEqual(C.clock(35*60000).text,'35 min');
 });
+ok('mi mes: evaluaciones por punto, la más nueva primero y cuánto subió',()=>{
+  const r=C.myMonth({today:'2026-12-20',shortages:[],evaluations:[
+    {period:'2026-10',scores:{Puntualidad:'green',Respeto:'yellow',Iniciativa:'red'}},
+    {period:'2026-11',evaluator:'Jefa Demo',goal:'Protocolo',scores:{Puntualidad:'green',Respeto:'green',Iniciativa:'yellow','Orden':'green'}},
+    {period:'2026-09',scores:{}}]});
+  assert.strictEqual(r.latest.period,'2026-11');
+  assert.deepStrictEqual(r.latest.counts,{g:3,y:1,r:0,total:4});
+  assert.strictEqual(r.diff,2);
+  assert.strictEqual(r.nextGoalMonth,'diciembre');
+  assert.deepStrictEqual(r.latest.sections.map(s=>s.title),['Asistencia','Trabajo','Actitud','Otros']);
+  assert.deepStrictEqual(r.chart.map(c=>`${c.label}${c.value}`),['Oct1','Nov3'],'sin la evaluación vacía');
+});
+ok('mi mes: notas antiguas 1 a 5',()=>{
+  assert.deepStrictEqual([5,4,3,2,1,'',null].map(C.levelOf),['g','g','y','r','r','','']);
+});
+ok('mi mes: faltantes del año, sin rechazados, por mes',()=>{
+  const r=C.myMonth({today:'2026-12-20',evaluations:[],shortages:[
+    {id:'1',date:'2026-12-15',shift:'b',amount:4500,status:'Pendiente'},
+    {id:'2',date:'2026-12-03',amount:-2000,status:'Recuperado'},
+    {id:'3',date:'2026-11-21',amount:1200,status:'En revisión'},
+    {id:'6',date:'2026-11-02',amount:300,status:'Descontado de sueldo'},
+    {id:'4',date:'2026-12-10',amount:900,status:'Rechazado'},
+    {id:'5',date:'2025-11-01',amount:700,status:'Pendiente'}]});
+  const s=r.shortages;
+  assert.deepStrictEqual(s.list.map(x=>x.id),['1','2','3','6']);
+  assert.strictEqual(s.list[0].shift,'B');
+  assert.strictEqual(s.pendingAmount,5700);assert.strictEqual(s.pendingCount,2);
+  assert.strictEqual(s.closedAmount,2300);assert.strictEqual(s.closedCount,2);
+  assert.deepStrictEqual(s.months.map(m=>`${m.label}${m.value}`),['Jul0','Ago0','Sep0','Oct0','Nov1500','Dic6500']);
+  assert.strictEqual(r.latest,null);
+});
 console.log(`${n} pruebas OK`);

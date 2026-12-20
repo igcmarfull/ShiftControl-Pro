@@ -96,10 +96,46 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('portal: Mi mes muestra solo lo suyo (aprobadas, sin rechazados ni notas)',async()=>{
+    const q=await portal();
+    await q.click('[data-wp-tab=mine]');await q.waitForTimeout(500);
+    const txt=await q.locator('.wp-body').innerText();
+    assert.ok(q.evaluate&&await q.evaluate(()=>window.__calls.includes('rpc:worker_portal_my_month')));
+    assert.ok(/Evaluación de noviembre/.test(txt),'la última aprobada, no el borrador de diciembre');
+    assert.ok(/9 de 12/.test(txt));
+    assert.ok(/2 destacados más que en octubre/.test(txt));
+    assert.ok(/Meta para diciembre/.test(txt));
+    assert.strictEqual(await q.locator('.wp-mm-bars').count(),2);
+    assert.ok(/\$4\.500/.test(txt)&&/\$3\.200/.test(txt),'por resolver y resuelto');
+    assert.ok(!/\$800/.test(txt),'sin el rechazado');
+    assert.ok(!/Nota interna/.test(txt));
+    assert.strictEqual(await q.locator('.wp-mm-f').count(),3);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('portal: Mi mes sin la migración no rompe nada',async()=>{
+    const q=await portal({antes:'window.__WP_OLD=true'});
+    await q.click('[data-wp-tab=mine]');await q.waitForTimeout(400);
+    assert.ok(/Todavía no está disponible/.test(await q.locator('.wp-body').innerText()));
+    await q.click('[data-wp-tab=home]');
+    assert.ok(await q.locator('.wp-week').count()>0);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('portal: el círculo de Mi cuenta se ve en Prosercom',async()=>{
+    const q=await portal();
+    await q.click('[data-wp-open=menu]');await q.waitForTimeout(300);
+    const bg=await q.evaluate(()=>getComputedStyle(document.querySelector('.wp-me .wp-av')).backgroundColor);
+    assert.ok(!/255, 255, 255/.test(bg),bg);
+    await q.context().close();
+  });
+
   await prueba('portal: los 6 temas con otra trabajadora sin errores',async()=>{
     for(const tema of 'abcdef'){
       const q=await portal({antes:`localStorage.setItem("shiftcontrol.portal.prefs",JSON.stringify({theme:"${tema}"}));window.__WORKER_EMP="e7"`});
-      for(const tab of ['shifts','requests','home'])await q.click(`[data-wp-tab=${tab}]`);
+      for(const tab of ['shifts','requests','mine','home']){await q.click(`[data-wp-tab=${tab}]`);await q.waitForTimeout(tab==='mine'?250:0)}
       await q.click('[data-wp-open=menu]');await q.keyboard.press('Escape');
       assert.deepStrictEqual(q.errores,[],`tema ${tema}`);
       await q.context().close();

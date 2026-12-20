@@ -101,10 +101,53 @@ body.worker-mode>*:not(#workerPortal):not(.wp-toast):not(script):not(style):not(
 #workerPortal .wp-rq small.wp-note,#workerPortal .wp-offer small.wp-note{display:block;margin-top:5px;padding:2px 0 2px 9px;border:0;border-left:3px solid var(--line);border-radius:0;background:none;box-shadow:none;font-style:italic}
 #workerPortal .wp-st{font-style:normal;font-size:11px;font-weight:750;padding:3px 8px;border-radius:99px;flex:none}
 #workerPortal .wp-st.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+#workerPortal .wp-st.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+#workerPortal .wp-st.mut{background:color-mix(in srgb,var(--muted) 14%,transparent);color:var(--muted)}
 #workerPortal .wp-cancel{margin-top:7px!important;display:inline-flex;align-items:center;gap:5px;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);color:var(--bad)!important;background:transparent;border-radius:10px;padding:5px 10px;font-size:12.5px!important;font-weight:700!important;cursor:pointer}
 #workerPortal .wp-cancel svg{width:13px;height:13px}
 #workerPortal .wp-cancel:disabled{opacity:.6}
 #workerPortal .wp-empty{margin:4px 0!important;color:var(--muted);font-size:13px}
+
+/* Mi mes: evaluación aprobada y faltantes de caja */
+#workerPortal .wp-mm-big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+#workerPortal .wp-mm-big b{font-size:32px;line-height:1.05;font-weight:850;letter-spacing:-.02em;color:var(--ok)}
+#workerPortal .wp-mm-big span{color:var(--muted);font-size:13px;font-weight:650}
+#workerPortal .wp-mm-diff{display:block;margin-top:3px;font-size:12.5px;font-weight:750;color:var(--muted)}
+#workerPortal .wp-mm-diff.up{color:var(--ok)}#workerPortal .wp-mm-diff.down{color:var(--warn)}
+#workerPortal .wp-mm-bars{display:flex;gap:8px;height:112px;margin-top:12px}
+#workerPortal .wp-mm-bars>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+#workerPortal .wp-mm-bars b{font-size:10.5px;font-weight:750;white-space:nowrap;color:var(--muted)}
+#workerPortal .wp-mm-bars>div.on b{color:var(--text)}
+#workerPortal .wp-mm-bars span{flex:1;width:100%;display:flex;align-items:flex-end}
+#workerPortal .wp-mm-bars i{display:block;width:100%;border-radius:7px 7px 3px 3px;background:color-mix(in srgb,var(--ok) 40%,transparent)}
+#workerPortal .wp-mm-bars>div.on i{background:var(--ok)}
+#workerPortal .wp-mm-bars.warn i{background:color-mix(in srgb,var(--warn) 40%,transparent)}#workerPortal .wp-mm-bars.warn>div.on i{background:var(--warn)}
+#workerPortal .wp-mm-bars>div.zero span{border-bottom:3px solid var(--line);border-radius:2px}
+#workerPortal .wp-mm-bars small{font-size:11px;font-weight:700;color:var(--muted)}
+#workerPortal .wp-mm-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+#workerPortal .wp-mm-dots span{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--muted) 12%,transparent)}
+#workerPortal .wp-mm-dots i,#workerPortal .wp-mm-crit em i{width:8px;height:8px;border-radius:9px;display:block;flex:none}
+#workerPortal .wp-mm i.g,#workerPortal .wp-mm-crit i.g{background:var(--ok)}#workerPortal .wp-mm i.y,#workerPortal .wp-mm-crit i.y{background:var(--warn)}#workerPortal .wp-mm i.r,#workerPortal .wp-mm-crit i.r{background:var(--bad)}
+#workerPortal .wp-mm-q{border-left:3px solid var(--ok);padding:7px 11px;font-size:13.5px;background:color-mix(in srgb,var(--muted) 8%,transparent);border-radius:0 11px 11px 0}
+#workerPortal .wp-mm-q+.wp-mm-q{margin-top:9px}
+#workerPortal .wp-mm-q.warn{border-color:var(--warn)}#workerPortal .wp-mm-q.acc{border-color:var(--acc)}
+#workerPortal .wp-mm-q small{display:block;color:var(--muted);font-size:11.5px;font-weight:750;margin-bottom:2px}
+#workerPortal .wp-mm-crit{display:grid;gap:8px}
+#workerPortal .wp-mm-crit h4{margin:6px 0 0;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+#workerPortal .wp-mm-crit h4:first-child{margin-top:0}
+#workerPortal .wp-mm-crit>div{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13.5px}
+#workerPortal .wp-mm-crit em{font-style:normal;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:750;white-space:nowrap}
+#workerPortal .wp-mm-kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#workerPortal .wp-mm-kpis>div{border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+#workerPortal .wp-mm-kpis small{display:block;color:var(--muted);font-size:11.5px;font-weight:650}
+#workerPortal .wp-mm-kpis b{display:block;font-size:19px;font-weight:800;margin-top:2px}
+#workerPortal .wp-mm-kpis b.ok{color:var(--ok)}#workerPortal .wp-mm-kpis b.warn{color:var(--warn)}
+#workerPortal .wp-mm-kpis em{font-style:normal;color:var(--muted);font-size:11.5px}
+#workerPortal .wp-mm-f{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+#workerPortal .wp-mm-f:first-of-type{border-top:0}
+#workerPortal .wp-mm-f>div:not(.wp-mm-amt){flex:1;min-width:0}
+#workerPortal .wp-mm-f b{display:block;font-size:13.5px}#workerPortal .wp-mm-f small{display:block;color:var(--muted);font-size:12px}
+#workerPortal .wp-mm-amt{display:grid;justify-items:end;gap:3px}#workerPortal .wp-mm-amt strong{font-size:14px}
 
 /* B: tarjeta destacada y vacaciones */
 #workerPortal .wp-heroB{padding:15px}
@@ -239,7 +282,7 @@ body.worker-mode>*:not(#workerPortal):not(.wp-toast):not(script):not(style):not(
 @keyframes wpSk{to{background-position:-200% 0}}
 
 /* barra inferior */
-#workerPortal .wp-nav{display:grid;grid-template-columns:repeat(3,1fr);background:color-mix(in srgb,var(--bg) 92%,#000);border-top:1px solid var(--line);padding:8px 6px calc(10px + env(safe-area-inset-bottom))}
+#workerPortal .wp-nav{display:grid;grid-template-columns:repeat(4,1fr);background:color-mix(in srgb,var(--bg) 92%,#000);border-top:1px solid var(--line);padding:8px 6px calc(10px + env(safe-area-inset-bottom))}
 #workerPortal .wp-nav button{position:relative;border:0;background:none;display:grid;justify-items:center;gap:3px;font-size:11px!important;color:var(--muted)!important;font-weight:700!important;cursor:pointer;padding:4px 0}
 #workerPortal .wp-nav button.on{color:var(--acc)!important}
 #workerPortal .wp-nav svg{width:21px;height:21px}
@@ -327,8 +370,8 @@ body.worker-mode>*:not(#workerPortal):not(.wp-toast):not(script):not(style):not(
 #workerPortal.th-b.tab-home .wp-top{color:#fff}
 #workerPortal.th-b.tab-home .wp-co{visibility:hidden}
 #workerPortal.th-b.tab-home .wp-co2{color:rgba(255,255,255,.8)}
-#workerPortal.th-b.tab-home .wp-av{background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75);border-radius:99px}
-#workerPortal.th-b.tab-home .wp-av i{display:none}
+#workerPortal.th-b.tab-home .wp-top .wp-av{background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 2px rgba(255,255,255,.75);border-radius:99px}
+#workerPortal.th-b.tab-home .wp-top .wp-av i{display:none}
 #workerPortal.th-b .wp-av{border-radius:99px}
 #workerPortal.th-b .wp-card{border-color:transparent;box-shadow:0 1px 2px rgba(15,27,51,.05),0 6px 18px rgba(15,27,51,.05)}
 #workerPortal.th-b .wp-wk>div{background:#f3f6fb;padding:7px 0}

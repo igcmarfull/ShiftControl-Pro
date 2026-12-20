@@ -31,6 +31,12 @@
       offers:window.__WP_OFFERS||[],swapStatus:window.__WP_SWAPST||{},
       teammates:(s.employees||[]).filter(o=>o.id!==EMP&&o.active!==false&&area(o.area)===area(emp.area)).map(o=>({id:o.id,name:o.name}))};
   }
+  // Simula worker_portal_my_month: solo lo suyo, evaluaciones aprobadas, faltantes sin rechazados ni notas.
+  function myMonth(){
+    const s=seed()||{};
+    return {evaluations:(s.evaluations||[]).filter(e=>e.employeeId===EMP&&e.status==='approved').map(e=>({period:e.period,evaluator:e.evaluator,scores:e.scores,strengths:e.strengths,improvements:e.improvements,goal:e.goal})),
+      shortages:(s.cashShortages||[]).filter(x=>x.employeeId===EMP&&x.status!=='Rechazado').map(x=>({id:x.id,date:x.date,shift:x.shift,amount:Math.abs(x.amount),status:x.status||'Pendiente',reason:x.reason}))};
+  }
   function result(table,state){
     const one=state.single;let data=null,error=null;
     if(table==='profiles')data={id:USER.id,display_name:'Camila Rojas',active:true};
@@ -39,6 +45,7 @@
     else if(table==='rpc:worker_portal_data'){if(window.__WP_FAIL)error={message:'Failed to fetch'};else data=portalData()}
     else if(table==='rpc:worker_portal_request'){const r={...state.args.p_request,id:'n'+Date.now(),employeeId:EMP,status:'pendiente',requestedAt:new Date().toISOString(),source:'portal'};window.__wpRequests.push(r);window.__lastReq=r;data=r}
     else if(table==='rpc:worker_portal_swap_answer'){window.__swapAns=state.args;(window.__WP_OFFERS||[]).forEach(o=>{if(o.id===state.args.p_id)o.peerStatus=state.args.p_accept?'aceptado':'rechazado'});window.__WP_OFFERS=(window.__WP_OFFERS||[]).filter(o=>o.peerStatus!=='rechazado');data={ok:true}}
+    else if(table==='rpc:worker_portal_my_month'){if(window.__WP_OLD)error={code:'PGRST202',message:'Could not find the function public.worker_portal_my_month'};else data=myMonth()}
     else if(table==='rpc:worker_portal_cancel_request'){if(window.__WP_OLD)error={code:'PGRST202',message:'Could not find the function public.worker_portal_cancel_request'};else{window.__wpRequests=window.__wpRequests.filter(r=>r.id!==state.args.p_id);data=true}}
     else data=one?null:[];
     if(one&&Array.isArray(data))data=data[0]||null;

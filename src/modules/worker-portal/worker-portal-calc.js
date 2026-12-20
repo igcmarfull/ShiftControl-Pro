@@ -230,7 +230,58 @@ function validate(req,today){
 const STATUS={pendiente:['Pendiente','warn'],aprobada:['Aprobada','ok'],rechazada:['Rechazada','bad'],anulada:['Anulada','']};
 const statusOf=s=>STATUS[s]||[String(s||'Pendiente'),''];
 
-const api={DEFAULTS,MONTHS,WEEKDAYS,holidayMap,month,quickRange,skyOf,ringFraction,clock,WEEK_HOURS,parseShift,shiftWindow,upcoming,weekOf,week,weeks,dayInfo,countdown,dayLabel,longDate,shortRange,hoursText,daysText,notices,validate,statusOf,addDays,iso};
+/* Pestaña «Mi mes»: evaluaciones aprobadas y faltantes de caja (worker_portal_my_month).
+   Los puntos son los mismos de Evaluaciones (EVAL_CRITERIA en index.html). Cada punto vale
+   green / yellow / red; las evaluaciones antiguas con nota 1–5 se leen 4–5 destacado, 3 cumple, 1–2 requiere apoyo. */
+const CRITERIA={Asistencia:['Puntualidad','Asistencia','Cumplimiento de turnos'],Trabajo:['Desempeño general','Atención al cliente','Protocolo de atención','Trabajo en equipo','Responsabilidad','Iniciativa'],Actitud:['Disposición','Respeto','Comunicación']};
+const LEVEL={g:'Destacado',y:'Cumple',r:'Requiere apoyo'};
+function levelOf(value){
+  if(value==='green')return 'g';
+  if(value==='yellow')return 'y';
+  if(value==='red')return 'r';
+  const n=Number(value);
+  if(value===''||value===null||value===undefined||!Number.isFinite(n))return '';
+  return n>=4?'g':n>=3?'y':'r';
+}
+const periodLabel=period=>{const m=/^(\d{4})-(\d{2})/.exec(String(period||''));return m?MONTHS[Number(m[2])-1]||'':''};
+function evaluationOf(ev){
+  const scores=ev&&typeof ev.scores==='object'&&ev.scores?ev.scores:{};
+  const counts={g:0,y:0,r:0,total:0};
+  const known=new Set();
+  const sections=Object.entries(CRITERIA).map(([title,items])=>({title,items:items.filter(name=>levelOf(scores[name])).map(name=>{known.add(name);const level=levelOf(scores[name]);return {name,level,label:LEVEL[level]}})}));
+  const others=Object.keys(scores).filter(name=>!known.has(name)&&levelOf(scores[name])).map(name=>{const level=levelOf(scores[name]);return {name,level,label:LEVEL[level]}});
+  if(others.length)sections.push({title:'Otros',items:others});
+  sections.forEach(s=>s.items.forEach(i=>{counts[i.level]++;counts.total++}));
+  return {period:String(ev?.period||'').slice(0,7),month:periodLabel(ev?.period),evaluator:String(ev?.evaluator||''),
+    strengths:String(ev?.strengths||''),improvements:String(ev?.improvements||''),goal:String(ev?.goal||''),
+    counts,sections:sections.filter(s=>s.items.length)};
+}
+const nextMonthName=period=>{const m=/^(\d{4})-(\d{2})/.exec(String(period||''));return m?MONTHS[Number(m[2])%12]:''};
+function myMonth({evaluations,shortages,today}){
+  const evals=(Array.isArray(evaluations)?evaluations:[]).map(evaluationOf).filter(e=>/^\d{4}-\d{2}$/.test(e.period)&&e.counts.total)
+    .sort((a,b)=>b.period.localeCompare(a.period));
+  const latest=evals[0]||null,prev=evals[1]||null;
+  const diff=latest&&prev?latest.counts.g-prev.counts.g:null;
+  const chart=evals.slice(0,6).reverse().map(e=>({period:e.period,label:cap3(e.month),value:e.counts.g,total:e.counts.total}));
+  const since=addDays(today,-365);
+  const list=(Array.isArray(shortages)?shortages:[])
+    .filter(s=>s&&isIso(s.date)&&s.date>=since&&s.date<=today&&s.status!=='Rechazado')
+    .map(s=>({id:String(s.id||''),date:s.date,shift:String(s.shift||'').toUpperCase(),amount:Math.abs(Number(s.amount)||0),
+      status:String(s.status||'Pendiente'),reason:String(s.reason||'')||'Faltante de caja',closed:CLOSED.test(String(s.status||''))}))
+    .sort((a,b)=>b.date.localeCompare(a.date));
+  const sum=arr=>arr.reduce((t,s)=>t+s.amount,0);
+  const pending=list.filter(s=>!s.closed),closed=list.filter(s=>s.closed);
+  const t=toDate(today);
+  const months=Array.from({length:6},(_,i)=>{const d=new Date(t.getFullYear(),t.getMonth()-5+i,1);const key=`${d.getFullYear()}-${pad(d.getMonth()+1)}`;const items=list.filter(s=>s.date.slice(0,7)===key);return {key,label:cap3(MONTHS[d.getMonth()]),value:sum(items),count:items.length}});
+  return {latest,prev,diff,nextGoalMonth:latest?nextMonthName(latest.period):'',chart,evals,
+    shortages:{list,pendingAmount:sum(pending),pendingCount:pending.length,closedAmount:sum(closed),closedCount:closed.length,months}};
+}
+// Resuelto: ya se recuperó, se rindió o se descontó. Pendiente, En revisión y Aprobado siguen por resolver.
+const CLOSED=/^(recuperado|rendido)$|descont/i;
+function cap3(name){const s=String(name||'').slice(0,3);return s.charAt(0).toUpperCase()+s.slice(1)}
+
+const api={DEFAULTS,MONTHS,WEEKDAYS,holidayMap,month,quickRange,skyOf,ringFraction,clock,WEEK_HOURS,parseShift,shiftWindow,upcoming,weekOf,week,weeks,dayInfo,countdown,dayLabel,longDate,shortRange,hoursText,daysText,notices,validate,statusOf,addDays,iso,
+  CRITERIA,levelOf,evaluationOf,myMonth};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.WorkerPortalCalc=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

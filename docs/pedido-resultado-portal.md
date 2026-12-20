@@ -2,9 +2,10 @@
 
 Diciembre 2026. Tres funciones nuevas. Las dos primeras no necesitan
 migración. El portal usa dos migraciones y una Edge Function (ver abajo).
-La primera migración y la función ya están en producción. La segunda
-(`20261223120000_worker_portal_v2.sql`) está pendiente de aplicar; sin ella
-el portal funciona igual, solo sin «Anular» ni el mes completo.
+Las dos primeras migraciones y la función ya están en producción. La pestaña
+«Mi mes» usa una tercera (`20261228120000_portal_mi_mes.sql`), pendiente de
+aplicar; sin ella el portal funciona igual y la pestaña dice que todavía no
+está disponible.
 
 ## 1. Pedido sugerido (Inventarios → «Pedido sugerido»)
 
@@ -81,6 +82,14 @@ la app, y ve solo lo suyo:
   botones rápidos (Hoy, Mañana, Este finde, 1 semana, Otra fecha), y ver la
   respuesta. Mientras está pendiente la puede anular. Llegan a la vista
   Solicitudes como cualquier otra (`source: 'portal'`).
+- **Mi mes**: su última evaluación **aprobada** (cuántos puntos destacados,
+  cuánto subió o bajó, gráfico de las últimas 6, lo que hace bien, lo que debe
+  mejorar, la meta y cada punto) y sus faltantes de caja de los últimos 12
+  meses (por resolver y resuelto, gráfico por mes y el detalle). No muestra
+  borradores, evaluaciones en revisión, faltantes rechazados ni las notas o
+  archivos internos del faltante. Se lee al abrir la pestaña con
+  `worker_portal_my_month`; el cálculo es `myMonth()` en
+  `worker-portal-calc.js`.
 - **Mi cuenta** (al tocar el avatar): sus datos, el tema, «Seguir al celular»
   (oscuro de noche, Prosercom de día), «Letra más grande», cómo instalarla en
   el celular y cerrar sesión.
@@ -142,6 +151,14 @@ aparte, `public.worker_accounts`, y todo lo que leen pasa por funciones
   que sigue pendiente. Igual que cuando la anula la jefa, se borra de
   `app_state.requests`. Si la función no está, el portal pide avisar a la
   jefatura.
+- `worker_portal_my_month(p_key)` (`20261228120000`): solo lo de quien llama.
+  - `evaluations`: sus evaluaciones con `status = 'approved'`, las últimas 12,
+    con puntos, fortalezas, a mejorar, meta y quién evaluó.
+  - `shortages`: sus faltantes de `cashShortages` de los últimos 12 meses sin
+    los `Rechazado`: fecha, turno, monto (en positivo), estado y motivo. No
+    entrega `notes` ni `fileName`.
+  - Prueba: `supabase/tests/portal_mi_mes_local.sql`. Reversión:
+    `supabase/rollback/20261228120000_portal_mi_mes.rollback.sql`.
 - `worker_account_set_active` y `worker_account_remove`: solo el
   administrador de esa empresa.
 - Una cuenta con membresía (administración o jefatura) nunca entra como

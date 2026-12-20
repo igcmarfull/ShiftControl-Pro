@@ -214,6 +214,9 @@ El plan para achicar `index.html` está en `docs/plan-index-html.md`.
 
 ## Para activarlo
 
+Ya hecho en producción el 20-12-2026: las cuatro migraciones, la v2 del
+portal y la Edge Function `notify` con sus secretos. Se deja como referencia.
+
 El orden importa: `20261226120000` modifica funciones que crea la v2 del
 portal.
 

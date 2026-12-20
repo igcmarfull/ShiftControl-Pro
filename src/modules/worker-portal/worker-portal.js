@@ -4,6 +4,8 @@
    lo suyo con worker_portal_data, envía solicitudes con
    worker_portal_request y anula las pendientes con
    worker_portal_cancel_request (migraciones 20261222120000 y 20261223120000).
+   La pestaña «Mi mes» (su evaluación aprobada y sus faltantes de caja) se lee
+   aparte, al abrirla, con worker_portal_my_month (migración 20261228120000).
    Cálculos en worker-portal-calc.js; estilos y los 6 temas en
    worker-portal.css. El tema se guarda en este equipo
    (shiftcontrol.portal.prefs, se conserva al cerrar sesión). */
@@ -14,7 +16,8 @@ const C=window.WorkerPortalCalc;
 const PREFS_KEY='shiftcontrol.portal.prefs';
 const THEMES=[['a','Oscuro'],['b','Prosercom'],['c','Pase'],['d','Suave'],['e','Agenda'],['f','Cielo']];
 const S={data:null,error:'',loading:false,tab:'home',sheet:null,form:null,sending:false,formError:'',loadedAt:0,booted:false,
-  cal:null,day:null,shiftView:'cal',cancelling:'',answering:'',installHelp:false,push:null,pushBusy:false,prefs:readPrefs()};
+  cal:null,day:null,shiftView:'cal',cancelling:'',answering:'',installHelp:false,push:null,pushBusy:false,prefs:readPrefs(),
+  mine:null,mineState:'',mineError:'',mineAll:false,mineAt:0};
 let root=null;
 let installEvent=null;
 const darkQuery=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
@@ -40,7 +43,8 @@ const ICON={
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   phone:'<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   text:'<path d="M4 7V5h16v2M12 5v14M9 19h6"/>',
-  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>'
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  star:'<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
 };
 const svg=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[name]||''}</svg>`;
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -88,6 +92,22 @@ async function load(){
   }
   S.loading=false;
   render();
+}
+
+// «Mi mes»: se pide al abrir la pestaña. Si el servidor no tiene la función, la pestaña lo dice y nada más cambia.
+async function loadMine(){
+  if(S.mineState==='loading')return;
+  S.mineState='loading';S.mineError='';
+  if(S.tab==='mine')render();
+  try{
+    const {data,error}=await client().rpc('worker_portal_my_month',{p_key:stateKey()});
+    if(error)throw error;
+    S.mine=data||{evaluations:[],shortages:[]};S.mineState='ok';S.mineAt=Date.now();
+  }catch(error){
+    S.mineState=missingFunction(error)?'missing':'error';
+    S.mineError=S.mineState==='missing'?'':friendly(error);
+  }
+  if(S.tab==='mine')render();
 }
 
 function model(){
@@ -427,6 +447,49 @@ function requestsHtml(m){
     <p class="wp-foot">Mientras está pendiente puedes anularla. Cuando tu jefatura responde, la respuesta aparece aquí.</p>`;
 }
 
+/* ------------------------------------------------------- mi mes */
+const money=n=>`$${Math.round(Number(n)||0).toLocaleString('es-CL')}`;
+function bars(items,{tone='ok',max,text=v=>String(v)}){
+  const top=Math.max(1,max??Math.max(...items.map(i=>i.value)));
+  return `<div class="wp-mm-bars ${tone}">${items.map((i,idx)=>`<div class="${idx===items.length-1?'on':''}${i.value?'':' zero'}"><b>${i.value?esc(text(i.value)):'—'}</b><span><i style="height:${i.value?Math.max(6,Math.round(i.value/top*100)):0}%"></i></span><small>${esc(i.label)}</small></div>`).join('')}</div>`;
+}
+function mineEvalHtml(r){
+  const e=r.latest;
+  if(!e)return `<section class="wp-card wp-mm"><div class="wp-h"><b>Mi evaluación</b></div><p class="wp-empty">Todavía no tienes evaluaciones aprobadas. Cuando tu jefatura apruebe la del mes, aparecerá aquí.</p></section>`;
+  const diff=r.diff===null?'':r.diff>0?`<span class="wp-mm-diff up">▲ ${r.diff} ${r.diff===1?'destacado':'destacados'} más que en ${esc(r.prev.month)}</span>`
+    :r.diff<0?`<span class="wp-mm-diff down">▼ ${-r.diff} ${r.diff===-1?'destacado':'destacados'} menos que en ${esc(r.prev.month)}</span>`
+    :`<span class="wp-mm-diff">Igual que en ${esc(r.prev.month)}</span>`;
+  const max=Math.max(...r.chart.map(c=>c.total));
+  const quotes=[['ok','Lo que haces bien',e.strengths],['warn','Para mejorar',e.improvements],['acc',`Meta${r.nextGoalMonth?` para ${r.nextGoalMonth}`:''}`,e.goal]].filter(q=>q[2]);
+  return `<section class="wp-card wp-mm"><div class="wp-h"><b>Evaluación de ${esc(e.month)}</b><em class="wp-st ok">Aprobada</em></div>
+      <div class="wp-mm-big"><b>${e.counts.g} de ${e.counts.total}</b><span>puntos destacados</span></div>${diff}
+      ${r.chart.length>1?bars(r.chart,{max}):''}
+      <div class="wp-mm-dots"><span><i class="g"></i>${e.counts.g} destacado</span><span><i class="y"></i>${e.counts.y} cumple</span>${e.counts.r?`<span><i class="r"></i>${e.counts.r} requiere apoyo</span>`:''}</div></section>
+    ${quotes.length?`<section class="wp-card">${quotes.map(([tone,title,text])=>`<div class="wp-mm-q ${tone}"><small>${esc(title)}</small>${esc(text)}</div>`).join('')}</section>`:''}
+    <section class="wp-card"><div class="wp-h"><b>Detalle por punto</b>${e.evaluator?`<span>Evaluó ${esc(e.evaluator)}</span>`:''}</div>
+      <div class="wp-mm-crit">${e.sections.map(sec=>`<h4>${esc(sec.title)}</h4>${sec.items.map(i=>`<div><span>${esc(i.name)}</span><em><i class="${i.level}"></i>${esc(i.label)}</em></div>`).join('')}`).join('')}</div></section>`;
+}
+function mineCashHtml(r){
+  const s=r.shortages;
+  if(!s.list.length)return `<section class="wp-card wp-mm"><div class="wp-h"><b>Faltantes de caja</b><span>Últimos 12 meses</span></div><p class="wp-empty">No tienes faltantes de caja en los últimos 12 meses. ¡Bien!</p></section>`;
+  const shown=S.mineAll?s.list:s.list.slice(0,5);
+  const tone=x=>x.closed?'ok':/revisi/i.test(x.status)?'mut':'warn';
+  return `<section class="wp-card wp-mm"><div class="wp-h"><b>Faltantes de caja</b><span>Últimos 12 meses</span></div>
+      <div class="wp-mm-kpis"><div><small>Por resolver</small><b class="${s.pendingAmount?'warn':''}">${money(s.pendingAmount)}</b><em>${s.pendingCount===1?'1 faltante':`${s.pendingCount} faltantes`}</em></div>
+        <div><small>Resuelto</small><b class="${s.closedAmount?'ok':''}">${money(s.closedAmount)}</b><em>${s.closedCount===1?'1 faltante':`${s.closedCount} faltantes`}</em></div></div>
+      ${bars(s.months,{tone:'warn',text:money})}</section>
+    <section class="wp-card"><div class="wp-h"><b>Detalle</b>${s.list.length>5?`<button type="button" class="wp-lnk" data-wp-mine-all>${S.mineAll?'Ver menos':`Ver los ${s.list.length}`}</button>`:''}</div>
+      ${shown.map(x=>`<div class="wp-mm-f">${/^[ABCD]$/.test(x.shift)?chip(x.shift,true):'<i class="wp-code sm k-none"></i>'}<div><b>${esc(cap(C.longDate(x.date)))}</b><small>${esc(x.reason)}${x.shift?` · turno ${esc(x.shift)}`:''}</small></div><div class="wp-mm-amt"><strong>${money(x.amount)}</strong><em class="wp-st ${tone(x)}">${esc(x.status)}</em></div></div>`).join('')}</section>
+    <p class="wp-foot">Si no estás de acuerdo con un faltante, conversa con tu jefatura.</p>`;
+}
+function mineHtml(m){
+  if(S.mineState==='missing')return `<section class="wp-card"><b>Todavía no está disponible</b><p class="wp-empty">Falta activar esta sección en el servidor. Avisa al administrador.</p></section>`;
+  if(S.mineState==='error')return `<section class="wp-card wp-error"><b>No pudimos abrir Mi mes</b><p>${esc(S.mineError)}</p><div><button type="button" class="wp-primary" data-wp-mine-retry>${svg('refresh')}Reintentar</button></div></section>`;
+  if(!S.mine)return '<div class="wp-skel"><i></i><i></i><i></i></div>';
+  const r=C.myMonth({evaluations:S.mine.evaluations,shortages:S.mine.shortages,today:m.t});
+  return mineEvalHtml(r)+mineCashHtml(r);
+}
+
 /* ------------------------------------------------------- formulario */
 const QUICK={
   'Vacaciones':[['manana','Mañana'],['finde','Este finde'],['semana','1 semana'],['otra','Otra fecha']],
@@ -635,7 +698,9 @@ function topHtml(m,th){
     else if(th==='f')greet='';
     else greet=`<small class="wp-co2">${esc(company)}${th==='b'&&m?.emp?.area?` · ${esc(m.emp.area)}`:''}</small><h1>Hola, ${esc(first)}</h1>`;
   }else{
-    const [title,sub,eye]=S.tab==='shifts'?['Mis turnos','Toca un día para ver el detalle.','Turnos y horas']:['Solicitudes','Llegan a tu jefatura y al administrador.','Vacaciones, permisos y cambios'];
+    const [title,sub,eye]=S.tab==='shifts'?['Mis turnos','Toca un día para ver el detalle.','Turnos y horas']
+      :S.tab==='mine'?['Mi mes','Tu evaluación y tus faltantes de caja.','Solo tú lo ves']
+      :['Solicitudes','Llegan a tu jefatura y al administrador.','Vacaciones, permisos y cambios'];
     greet=`<small class="wp-eye">${eye}</small><h1>${title}</h1><p class="wp-sub">${sub}</p>`;
   }
   return `<header class="wp-top"><div class="wp-bar1">${logo}<small class="wp-co">${esc(company)}</small>${av}</div>${greet?`<div class="wp-greet">${greet}</div>`:''}</header>`;
@@ -651,12 +716,12 @@ function render(){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
     m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+requestsHtml(m):offersCard(m)+(HOME[th]||homeB)(m);
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m):offersCard(m)+(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
   }
   const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';
   root.className=`wp th-${th} tab-${S.tab}${S.prefs.big?' big':''}${sky?` sky-${sky}`:''}`;
-  const tabs=[['home','Inicio','home'],['shifts','Turnos','cal'],['requests','Solicitudes','inbox']];
+  const tabs=[['home','Inicio','home'],['shifts','Turnos','cal'],['requests','Solicitudes','inbox'],['mine','Mi mes','star']];
   const pending=(S.data?.requests||[]).filter(r=>(r.status||'pendiente')==='pendiente').length;
   const scroll=root.querySelector('.wp-main')?.scrollTop||0;
   const oldSheet=root.querySelector('[data-wp-sheet]');
@@ -716,7 +781,9 @@ function onClick(event){
   const t=event.target.closest('button,[data-wp-close]');
   if(!t||!root.contains(t))return;
   const ds=t.dataset;
-  if(ds.wpTab){S.tab=ds.wpTab;S.sheet=null;render();root.querySelector('.wp-main')?.scrollTo(0,0);return}
+  if(ds.wpTab){S.tab=ds.wpTab;S.sheet=null;if(S.tab==='mine'&&(!S.mine||Date.now()-S.mineAt>5*60000))loadMine();render();root.querySelector('.wp-main')?.scrollTo(0,0);return}
+  if(ds.wpMineRetry!==undefined){loadMine();return}
+  if(ds.wpMineAll!==undefined){S.mineAll=!S.mineAll;render();return}
   if(ds.wpNew!==undefined){openForm(ds.wpNew);return}
   if(ds.wpClose!==undefined){closeSheet();return}
   if(ds.wpOpen){S.sheet=ds.wpOpen;S.installHelp=false;render();root.querySelector('[data-wp-sheet]')?.focus({preventScroll:true});return}
@@ -764,7 +831,7 @@ function boot(){
     root.addEventListener('input',onInput);
     root.addEventListener('change',onInput);
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.sheet)closeSheet()});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
     darkQuery?.addEventListener?.('change',()=>{if(S.prefs.follow)render()});
     setInterval(tick,30000);
   }

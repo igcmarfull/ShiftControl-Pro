@@ -58,6 +58,16 @@ function semilla(){
   op.forEach(([i,date,days])=>{s.employees[i].vacationOpening={date,days,priorYears:i===1?0:0}});
   s.absences.push({id:'av1',employeeId:'e0',type:'Vacaciones',start:'2026-02-09',end:'2026-02-20'},{id:'av2',employeeId:'e3',type:'Vacaciones',start:'2026-04-06',end:'2026-04-07'},{id:'av3',employeeId:'e9',type:'Vacaciones',start:'2027-01-11',end:'2027-01-15'},{id:'av4',employeeId:'e1',type:'Vacaciones',start:'2026-07-06',end:'2026-07-17'});
   s.cashShortages=[{id:'cs1',date:'2026-12-04',amount:52000,employeeId:'e3',shift:'C',status:'Descontado',reason:'Diferencia en arqueo'},{id:'cs2',date:'2026-12-11',amount:18500,employeeId:'e5',shift:'B',status:'Pendiente'},{id:'cs3',date:'2026-12-15',amount:16000,employeeId:'e6',shift:'A',status:'Pendiente'}];
+  // Para la pestaña «Mi mes» del portal (e0): evaluaciones aprobadas, un borrador y faltantes.
+  const ev=(id,period,greens,status='approved',extra={})=>{const names=['Puntualidad','Asistencia','Cumplimiento de turnos','Desempeño general','Atención al cliente','Protocolo de atención','Trabajo en equipo','Responsabilidad','Iniciativa','Disposición','Respeto','Comunicación'];
+    return {id,employeeId:'e0',period,status,evaluator:'Carla Rojas',updatedAt:period+'-28T12:00:00Z',scores:Object.fromEntries(names.map((n,i)=>[n,i<greens?'green':'yellow'])),...extra}};
+  s.evaluations=[ev('ev6','2026-06',6),ev('ev7','2026-07',7),ev('ev8','2026-08',7),ev('ev9','2026-09',8),ev('ev10','2026-10',7),
+    ev('ev11','2026-11',9,'approved',{strengths:'Muy amable con los clientes y siempre llega antes de su turno.',improvements:'Ofrecer los productos de tienda en cada atención.',goal:'Seguir el protocolo completo de atención.'}),
+    ev('ev12','2026-12',12,'draft')];
+  s.cashShortages.push({id:'cs4',date:'2026-12-15',amount:4500,employeeId:'e0',shift:'B',status:'Pendiente',reason:'Diferencia de efectivo',notes:'Nota interna de la jefatura'},
+    {id:'cs5',date:'2026-12-03',amount:2000,employeeId:'e0',shift:'A',status:'Recuperado',reason:'Diferencia de efectivo'},
+    {id:'cs6',date:'2026-11-21',amount:1200,employeeId:'e0',shift:'C',status:'Recuperado',reason:'Diferencia de efectivo'},
+    {id:'cs7',date:'2026-12-09',amount:800,employeeId:'e0',shift:'B',status:'Rechazado',reason:'Diferencia de efectivo'});
   s.invoices=[{id:'f1',fechaEmision:'2026-12-02',fechaVencimiento:'2026-12-30',montoTotal:4200000,estado:'pagada'},{id:'f2',fechaEmision:'2026-12-05',fechaVencimiento:'2026-12-12',montoTotal:1850000,estado:'pendiente'},{id:'f3',fechaEmision:'2026-12-09',fechaVencimiento:'2027-01-09',montoTotal:1300000,estado:'pendiente'}];
   s.maintenance[0].history=[];s.maintenance[4].history=[{date:'2026-12-05',cost:85000,note:'Trimestral'}];
   s.settings.monthlyReportNotes={'2026-12':'Se cambió la manguera del surtidor 3 el 10-12. Revisar con el técnico la diferencia de la Gasolina 97 antes del cierre.'};
