@@ -64,7 +64,14 @@ async function readImport(file){
       imp.existing=new Set(have.filter(h=>!h.voided_at).map(h=>h.tx_id));
       imp.groups=groupsOf(parsed.txs.map(t=>({name:t.userName,rut:t.userId,amount:t.amount})),'brinks');
     }else{
-      imp.closureExists=parsed.closure?(await q(db.from('cash_imports').select('id').eq('company_id',company).eq('kind','itam').eq('closure',parsed.closure).is('voided_at',null))).length>0:false;
+      // El mismo cierre ya importado (p. ej. el reporte parcial del día): se puede reemplazar por este, que lo anula y
+      // carga el nuevo en la misma jornada, conservando a quién se identificó en el anterior.
+      const same=parsed.closure?await q(db.from('cash_imports').select('id, operational_date, file_name, created_at').eq('company_id',company).eq('kind','itam').eq('closure',parsed.closure).is('voided_at',null)):[];
+      imp.closureExists=same.length>0;imp.replace=same;imp.prevEmp={};
+      if(same.length){
+        const old=await q(db.from('cash_itam_lines').select('worker_name, employee_id').in('import_id',same.map(s=>s.id)));
+        old.forEach(l=>{if(l.employee_id)imp.prevEmp[l.worker_name]=l.employee_id});
+      }
       // Jornada propuesta: el día siguiente al último reporte importado (p. ej. el sábado si el lunes se suben los del
       // fin de semana); sin reportes previos, ayer. Siempre se confirma a mano.
       const prevImps=await q(db.from('cash_imports').select('operational_date, closure').eq('company_id',company).eq('kind','itam').is('voided_at',null)
@@ -80,7 +87,9 @@ async function readImport(file){
       const sib=per&&prevImps.find(i=>String(i.closure||'').startsWith(per[1]+'-'));
       imp.samePeriod=sib?{date:sib.operational_date,period:per[1]}:null;
       if(sib)imp.date=sib.operational_date;
+      if(same.length)imp.date=same[0].operational_date;
       imp.groups=groupsOf(parsed.workers.map(w=>({name:w.worker,amount:w.cash})),'itam');
+      imp.groups.forEach(g=>{if(!g.m.employeeId&&imp.prevEmp[g.name])g.m={...g.m,employeeId:imp.prevEmp[g.name],how:'anterior'}});
     }
     renderImport();
   }catch(e){$('ccImp').innerHTML='';err(e.message)}
@@ -94,7 +103,7 @@ function groupsOf(items,source){
   });
   return [...map.values()].sort((a,b)=>(a.m.employeeId?1:0)-(b.m.employeeId?1:0)||b.total-a.total);
 }
-const HOW={alias:'equivalencia confirmada',rut:'RUT',nombre:'nombre exacto'};
+const HOW={alias:'equivalencia confirmada',rut:'RUT',nombre:'nombre exacto',anterior:'el reporte que se reemplaza'};
 function renderAramcoImport(){
   const imp=S.imp,p=imp.parsed,t=p.totals;
   const warn=[...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),...p.warnings];
@@ -130,10 +139,11 @@ function renderImport(){
       <optgroup label="Trabajadoras">${activeEmployees().filter(e=>!sug.includes(e.id)).map(e=>`<option value="${esc(e.id)}" ${c===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</optgroup>`};
   const head=imp.kind==='brinks'
     ?`<div class="cc-wk"><div><small>Transacciones</small><b>${p.txs.length}</b></div><div><small>Certificado</small><b>${money(p.total)}</b></div><div><small>Período</small><b>${dmy(p.from)}${p.to!==p.from?' al '+dmy(p.to):''}</b></div><div><small>Ya cargadas</small><b>${imp.existing.size}</b></div><div><small>Nuevas</small><b>${p.txs.length-imp.existing.size}</b></div></div>`
-    :`<div class="cc-wk"><div><small>Cierre</small><b>${esc(p.closure||'—')}</b></div><div><small>Trabajadoras</small><b>${p.workers.length}</b></div><div><small>Efectivo esperado</small><b>${money(p.cashTotal)}</b></div><div><small>Ventas totales</small><b>${money(p.salesTotal)}</b></div></div>
+    :`<div class="cc-wk"><div><small>Cierre</small><b>${esc(p.closure||'—')}</b></div><div><small>Trabajadoras</small><b>${p.workers.length}</b></div><div><small>Efectivo esperado</small><b>${money(p.cashTotal)}</b></div><div><small>Ventas totales</small><b>${money(p.salesTotal)}</b></div>${p.selfTotal?`<div><small>Autoservicio PES</small><b>${money(p.selfTotal)}</b></div>`:''}</div>
+      ${p.selfTotal?'<p class="cc-mini">«PES Autoservicio» es el pago en el surtidor: no es una persona, no se identifica y no lleva efectivo. Su venta se guarda y se muestra aparte.</p>':''}
       <label class="cc-f">Jornada operativa del reporte<input type="date" id="ccImpDate" class="cc-in" value="${imp.date}"><small>iTam no trae la fecha: confírmala.${imp.lastDay?` Último reporte importado: ${dmy(imp.lastDay)}.`:''} El turno A se registra en la fecha en que termina.</small></label>`;
   const warn=[...(p.warnings||[]),...(imp.dupFile?[`Este archivo ya se importó el ${dmy(imp.dupFile.created_at)}. No se volverá a cargar.`]:[]),
-    ...(imp.closureExists?[`El cierre ${p.closure} ya está importado con otro archivo. Anula esa importación si quieres reemplazarlo.`]:[]),
+    ...(imp.closureExists&&!imp.dupFile?[`El cierre ${p.closure} ya está importado (${imp.replace.map(r=>`${r.file_name||'archivo'} del ${dmy(r.created_at)}`).join(', ')}), por ejemplo el reporte parcial del día. «Reemplazar» anula ese y carga este en la misma jornada; las personas que identificaste se mantienen.`]:[]),
     ...(imp.kind==='itam'&&!imp.dupFile&&!imp.closureExists&&imp.samePeriod&&imp.samePeriod.date===imp.date?[`Es otro cierre del período ${imp.samePeriod.period} de iTam: se propone la misma jornada que sus otros cierres.`]:[]),
     ...(imp.kind==='itam'&&!imp.dupFile&&!imp.closureExists&&imp.itamDays?.[imp.date]?[`La jornada del ${dmy(imp.date)} ya tiene ${imp.itamDays[imp.date].length>1?'los cierres':'el cierre'} ${imp.itamDays[imp.date].join(', ')}: este se suma a esa jornada (por ejemplo, cuando hubo cierres seguidos el mismo día). Si es de otro día, cambia la fecha.`]:[]),
     ...(imp.kind==='itam'&&imp.date>todayOp()?['La jornada no puede ser futura.']:[])];
@@ -145,8 +155,8 @@ function renderImport(){
       :`<div class="cc-id"><span>${esc(g.name)}${g.rut&&imp.kind==='brinks'?` <small>ID ${esc(g.rut)}</small>`:''}<small>${g.count} línea(s)</small></span><b>${money(g.total)}</b>
         <select class="cc-in sm" data-cc="imp-choice" data-key="${esc(g.key)}">${opts(g)}</select>
         <label class="cc-chk sm"><input type="checkbox" data-cc="imp-remember" data-key="${esc(g.key)}" ${choice(g).remember?'checked':''}> Recordar</label></div>`).join('')}</div>`;
-  $('ccOk').disabled=!!imp.dupFile||!!imp.closureExists||(imp.kind==='brinks'&&imp.existing.size===p.txs.length);
-  $('ccOk').textContent=imp.kind==='brinks'?`Importar ${p.txs.length-imp.existing.size} transacción(es)`:'Importar reporte';
+  $('ccOk').disabled=!!imp.dupFile||(imp.kind==='brinks'&&imp.existing.size===p.txs.length);
+  $('ccOk').textContent=imp.kind==='brinks'?`Importar ${p.txs.length-imp.existing.size} transacción(es)`:imp.closureExists?`Reemplazar cierre ${p.closure}`:'Importar reporte';
 }
 function resolved(g){const c=S.imp.choices[g.key];return g.m.employeeId||c?.id||''}
 function saveImport(){
@@ -174,8 +184,15 @@ function saveImport(){
     if(imp.kind==='itam'){
       const date=val('ccImpDate');if(!date)throw new Error('Confirma la jornada del reporte.');
       if(date>todayOp())throw new Error('La jornada no puede ser futura.');
-      const lines=p.lines.map(l=>({worker:l.worker,method:l.method,sales:l.sales,cash:l.cash,employee_id:byKey[I().aliasKey('itam',l.worker)]||null}));
-      const r=await rpc('cash_import_itam',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash,closure:p.closure,operational_date:date},p_lines:lines});
+      const lines=p.lines.map(l=>({worker:l.worker,method:l.method,sales:l.sales,cash:l.cash,employee_id:l.self?null:byKey[I().aliasKey('itam',l.worker)]||null}));
+      // Reemplazo: primero se anula el reporte anterior del mismo cierre (el servidor no admite dos vigentes).
+      let replaced=false;
+      if(imp.closureExists){
+        for(const old of imp.replace)await rpc('cash_import_void',{p_company_id:company,p_import_id:old.id,p_reason:`Reemplazado por ${imp.file}`.slice(0,200)});
+        replaced=true;
+      }
+      const r=await rpc('cash_import_itam',{p_company_id:company,p_meta:{file_name:imp.file,file_hash:imp.hash,closure:p.closure,operational_date:date},p_lines:lines})
+        .catch(e=>{if(replaced)throw new Error(`Se anuló el reporte anterior del cierre ${p.closure}, pero este no se pudo importar: ${e.message} Vuelve a importar este archivo.`);throw e});
       if(r.duplicate)throw new Error('Este archivo ya estaba importado.');
       S.mode='day';S.date=date;
     }else{
@@ -202,6 +219,8 @@ async function openIdentify(importId){
   const lines=S.data.lines.filter(l=>l.import_id===importId);
   let rows=lines;
   if(!rows.length)rows=await q(client().from('cash_itam_lines').select('*').eq('import_id',importId));
+  // El autoservicio (PES) no es una persona: no se identifica.
+  rows=rows.filter(l=>!I().isSelfService(l.worker_name,l.method));
   const workers=[...new Map(rows.map(l=>[l.worker_name,l])).values()].sort((a,b)=>(a.employee_id?1:0)-(b.employee_id?1:0));
   const cash=w=>rows.filter(l=>l.worker_name===w).reduce((s,l)=>s+ +l.cash,0);
   // sugerencia por equivalencia guardada o nombre parecido: se muestra aparte y nunca queda elegida sola

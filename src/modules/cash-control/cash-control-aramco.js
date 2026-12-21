@@ -87,17 +87,20 @@ async function loadPago(m){
 // iTam trae una línea por trabajadora y medio de pago. Tarjetas: todo lo que pasa por el POS de tarjetas (Klap).
 const isCardMethod=m=>/klap|visa|maestro|master|electron|d[eé]bito|cr[eé]dito|redcompra|amex|american|diners|magna|prepago|tarjeta/i.test(String(m||''));
 const isAppMethod=m=>/aramco\s*app|app\s*aramco/i.test(String(m||''));
+// Autoservicio (pago en el surtidor, «PES»): no es una persona ni una tarjeta del POS.
+const isSelfLine=l=>!!window.CashImport?.isSelfService?.(l.worker_name,l.method);
 // Suma por jornada de un área: efectivo, tarjetas y APP Aramco. Sin persona identificada cuenta como isla.
 function itamByDay(area){
   const out={},days=new Set(S.data.itamImps.map(i=>i.operational_date));
   S.data.lines.forEach(l=>{
     if(areaOf(l.employee_id)!==area)return;
-    const o=out[l.operational_date]||(out[l.operational_date]={cash:0,card:0,app:0});
+    const o=out[l.operational_date]||(out[l.operational_date]={cash:0,card:0,app:0,pes:0});
     o.cash+=+l.cash||0;
-    if(isCardMethod(l.method))o.card+=+l.sales||0;
+    if(isSelfLine(l))o.pes+=+l.sales||0;
+    else if(isCardMethod(l.method))o.card+=+l.sales||0;
     else if(isAppMethod(l.method))o.app+=+l.sales||0;
   });
-  return {has:d=>days.has(d),get:d=>out[d]||{cash:0,card:0,app:0}};
+  return {has:d=>days.has(d),get:d=>out[d]||{cash:0,card:0,app:0,pes:0}};
 }
 /* Filas por día con subtotal por semana (lunes a domingo) y total del mes. Solo suma los días que tienen los dos
    lados (a y b): un día sin uno de los dos no es diferencia. rows: [{day, a, b, ok}] */
@@ -118,21 +121,37 @@ function weekTable(rows,{aLabel,bLabel,empty}){
 }
 
 /* ------------------------------------------------------------------ cruce Aramco ↔ iTam (isla) */
-const CROSS={efectivo:['Efectivo','venta en efectivo'],tarjetas:['Tarjetas (Klap)','venta con tarjeta (Klap)'],app:['APP Aramco','venta con APP Aramco']};
+const CROSS={efectivo:['Efectivo','venta en efectivo'],tarjetas:['Tarjetas (Klap)','venta con tarjeta (Klap)'],app:['APP Aramco','venta con APP Aramco'],pes:['Autoservicio PES','venta del autoservicio (PES)']};
+// Medio del autoservicio en el resumen de Aramco, si lo trae (no se sabe aún cómo lo llama).
+const pesKey=md=>Object.keys(md||{}).find(k=>/(^|[^a-z])pes([^a-z]|$)|autoserv/i.test(k));
 function crossCard(A){
   const det=A.days.filter(r=>r.venta_efectivo_pos!=null);
+  // «Autoservicio PES» aparece cuando iTam o Aramco lo traen en el mes.
+  const hasPes=(S.data.lines||[]).some(l=>isSelfLine(l)&&l.operational_date>=A.from&&l.operational_date<=A.to)||det.some(r=>pesKey(r.medios));
+  if(S.cross==='pes'&&!hasPes)S.cross='efectivo';
   const body=()=>{
     if(!det.length)return '<div class="cc-empty">El cruce necesita el resumen de estación con detalle por medio de pago (el que se actualiza a diario). El resumen simple no trae la venta de la estación por medio de pago.</div>';
     const it=itamByDay('isla'),k=S.cross;
+    // Mientras Aramco no traiga el autoservicio aparte, solo se muestra lo de iTam por día y el total del mes.
+    if(k==='pes'&&!det.some(r=>pesKey(r.medios))){
+      const days=[...new Set((S.data.lines||[]).filter(l=>isSelfLine(l)&&l.operational_date>=A.from&&l.operational_date<=A.to).map(l=>l.operational_date))].sort();
+      const tot=days.reduce((s,d)=>s+it.get(d).pes,0);
+      return `<div class="cc-note">Aramco todavía no trae el autoservicio aparte: se muestra solo lo que informa iTam.</div>
+        <div class="cc-tw"><table class="cc-t cc-ark cc-wt"><thead><tr><th>Jornada</th><th class="n">Autoservicio PES (iTam)</th></tr></thead><tbody>
+        ${days.map(d=>`<tr><td>${dmy(d).slice(0,5)}</td><td class="n">${money(it.get(d).pes)}</td></tr>`).join('')}
+        <tr class="cc-mtr"><td>Mes<small>${days.length} jornada(s)</small></td><td class="n">${money(tot)}</td></tr></tbody></table></div>`;
+    }
     const rows=det.map(r=>{
-      const md=r.medios||{},a=k==='efectivo'?+r.venta_efectivo_pos:k==='tarjetas'?+(md.klap?.venta||0):+(md['app-aramco']?.venta||0);
-      const has=it.has(r.day),v=it.get(r.day),b=k==='efectivo'?v.cash:k==='tarjetas'?v.card:v.app;
-      return {day:r.day,a,b,ok:has,bMissing:!has,why:'Falta iTam'}});
+      const md=r.medios||{},pk=pesKey(md);
+      const a=k==='efectivo'?+r.venta_efectivo_pos:k==='tarjetas'?+(md.klap?.venta||0):k==='pes'?+(pk?md[pk]?.venta||0:0):+(md['app-aramco']?.venta||0);
+      const has=it.has(r.day),v=it.get(r.day),b=k==='efectivo'?v.cash:k==='tarjetas'?v.card:k==='pes'?v.pes:v.app;
+      const noA=k==='pes'&&!pk;
+      return {day:r.day,a,b,ok:has&&!noA,aMissing:noA,bMissing:!has,why:!has?'Falta iTam':'Aramco no lo trae aparte'}});
     return weekTable(rows,{aLabel:'Aramco',bLabel:'iTam isla',empty:''});
   };
-  const seg=`<div class="cc-seg sm" role="group" aria-label="Medio de pago">${Object.entries(CROSS).map(([k,[l]])=>`<button type="button" class="${S.cross===k?'on':''}" aria-pressed="${S.cross===k}" data-cc="cross" data-k="${k}">${l}</button>`).join('')}</div>`;
+  const seg=`<div class="cc-seg sm" role="group" aria-label="Medio de pago">${Object.entries(CROSS).filter(([k])=>k!=='pes'||hasPes).map(([k,[l]])=>`<button type="button" class="${S.cross===k?'on':''}" aria-pressed="${S.cross===k}" data-cc="cross" data-k="${k}">${l}</button>`).join('')}</div>`;
   return card('Aramco contra iTam (isla)',`Lo que Aramco registró como ${CROSS[S.cross][1]} contra lo que dice el reporte iTam de la isla, por día, con la suma de cada semana y del mes. Aramco cuenta por día calendario y la estación por jornada (el turno A se registra en la fecha en que termina): una diferencia que se compensa con el día vecino no es plata perdida; mira la suma de la semana.`,
-    body()+'<p class="cc-mini">iTam isla: líneas de personas que no son de tienda (sin identificar cuenta como isla). «Falta iTam»: no hay reporte iTam importado de esa jornada.</p>','',seg);
+    body()+`<p class="cc-mini">iTam isla: líneas de personas que no son de tienda (sin identificar cuenta como isla). «Falta iTam»: no hay reporte iTam importado de esa jornada.${hasPes?' Autoservicio PES: el pago en el surtidor, que iTam informa a nombre de «PES Autoservicio»; no es una tarjeta del POS ni una persona. Mientras Aramco no lo traiga aparte, se muestra solo lo de iTam.':''}</p>`,'',seg);
 }
 
 /* ------------------------------------------------------------------ Pago iTam: qué lo explica */

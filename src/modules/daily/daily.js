@@ -286,7 +286,7 @@ async function detect(file){
     for(const [kind,fn] of tries){
       let p=null;try{p=fn?fn(rows):null}catch(_e){p=null}
       if(!p||!p.ok)continue;
-      const detail=kind==='itam'?`Cierre ${p.closure||'—'} · ${p.workers.length} personas · efectivo ${money(p.cashTotal)} · se confirma la jornada`
+      const detail=kind==='itam'?`Cierre ${p.closure||'—'} · ${p.workers.length} personas${p.selfTotal?` · autoservicio PES ${money(p.selfTotal)}`:''} · efectivo ${money(p.cashTotal)} · se confirma la jornada`
         :kind==='brinks'?`${p.txs.length} depósitos · ${money(p.total)} · ${dmy(p.from)}${p.to!==p.from?` al ${dmy(p.to)}`:''}`
         :kind==='aramco'?`${p.days.length} día(s) · ${dmy(p.from)} al ${dmy(p.to)}`:`${p.txs.length} transacciones · ${dmy(p.from)}${p.to!==p.from?` al ${dmy(p.to)}`:''}`;
       const title={itam:'Conciliaciones iTam',brinks:'Historial de Brink\'s',aramco:'Resumen de estación Aramco',klap:'Liquidación Klap'}[kind];

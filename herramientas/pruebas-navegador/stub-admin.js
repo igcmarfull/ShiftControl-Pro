@@ -29,6 +29,8 @@
       if((window.__MISSING_TABLES||[]).includes(table))return {data:null,error:{code:'PGRST205',message:'Could not find the table in the schema cache'}};
       // window.__MISSING_COLUMNS: columnas que la base aún no tiene (migración sin aplicar).
       if(st.cols&&(window.__MISSING_COLUMNS||[]).some(c=>new RegExp(`\\b${c}\\b`).test(st.cols)))return {data:null,error:{code:'42703',message:'column does not exist'}};
+      // window.__QUERY(tabla, columnas): respuesta propia para una consulta (el cliente falso no filtra); undefined = la de siempre.
+      if(window.__QUERY){const d=window.__QUERY(table,st.cols||'');if(d!==undefined)return {data:st.single&&Array.isArray(d)?d[0]||null:d,error:null,count:Array.isArray(d)?d.length:0,status:200}}
       return result(table,st);
     };
     const b=new Proxy(function(){}, {

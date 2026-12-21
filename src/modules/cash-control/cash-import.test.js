@@ -53,6 +53,20 @@ ok('iTam: rechaza una trabajadora con el mismo medio de pago repetido',()=>{
   assert.strictEqual(r.ok,false);
 });
 
+ok('iTam: «PES Autoservicio» es el autoservicio, no una persona',()=>{
+  const rows=F.itamRows();
+  rows.splice(4,0,[null,'PES Autoservicio','PES','$0','$0','$437','$0','$437','$0','$0','$0']);
+  const r=I.parseItam(rows);
+  assert.strictEqual(r.ok,true,r.error);
+  assert.strictEqual(r.workers.length,11,'PES no cuenta como trabajadora');
+  assert.strictEqual(r.selfTotal,437);
+  assert.strictEqual(r.byMethod.PES,437);
+  assert.strictEqual(r.cashTotal,F.totals.itamCash);
+  assert.ok(!r.warnings.some(w=>/PES/.test(w)),r.warnings.join());
+  assert.ok(r.lines.find(l=>l.method==='PES').self);
+  assert.ok(I.isSelfService('PES Autoservicio','PES')&&I.isSelfService('Otra','pes')&&!I.isSelfService('Ana','Efectivo'));
+});
+
 /* ------------------------------------------------------------------ Brink's */
 ok('Brink\'s: lee las 25 transacciones y el total certificado',()=>{
   const r=I.parseBrinks(F.brinksRows());

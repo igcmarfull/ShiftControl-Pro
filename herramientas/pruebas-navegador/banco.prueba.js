@@ -88,4 +88,74 @@ module.exports=async function({abrir,prueba}){
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });
+  // Autoservicio PES en el reporte iTam y reemplazo del reporte parcial del día por el final.
+  const $m=n=>'$'+String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  const itamFila=(nombre,medio,venta,efectivo=0)=>[null,nombre,medio,'$0','$0',$m(venta),'$0',$m(efectivo?0:venta),'$0','$0',$m(efectivo)];
+  const itamFilas=[['Conciliaciones 0001 Estación Demo - 373 - 1',null,null,null,null,null,null,null,null,null,null],
+    itamFila('Camila Rojas','Efectivo',820000,820000),itamFila('Camila Rojas','Visa Electron',410000),
+    itamFila('Vale Muñoz','Efectivo',515000,515000),itamFila('Vale Muñoz','AramcoApp',60000),
+    itamFila('PES Autoservicio','PES',437),
+    itamFila('Javiera Soto','Efectivo',380000,380000),itamFila('Javiera Soto','KLAP',90000)];
+  const pesTablas=(extra={})=>({...tablas,cash_bank_deposits:[],cash_bank_links:[],cash_pago_itam_items:[],cash_aramco_days:[],...extra});
+  const pesStub=(t,mas='')=>`window.__TABLES=${JSON.stringify(t)};window.__RPC=window.__RPC||{};window.__XROWS=${JSON.stringify(itamFilas)};
+    window.XLSX={read:()=>({SheetNames:['S'],Sheets:{S:{}}}),utils:{sheet_to_json:()=>window.__XROWS}};${mas}`;
+  async function abrirPes(abrir,t,mas){
+    const p=await abrir({antes:pesStub(t,mas)});
+    await p.evaluate(()=>{window.showView('finance');window.switchFinanceTab?.('deposits')});
+    await p.waitForSelector('#cashRoot [data-tab="aramco"]',{timeout:8000});
+    await marca(p);
+    return p;
+  }
+
+  await prueba('iTam: «PES Autoservicio» no es una persona y el reporte parcial se reemplaza por el final',async()=>{
+    // Ya está el reporte parcial del cierre 373-1, con «Vale Muñoz» identificada a mano como Valentina Muñoz.
+    const t=pesTablas({cash_imports:[{id:'it1',kind:'itam',closure:'373-1',operational_date:'2026-12-19',file_name:'reporteDeConciliaciones_parcial.xls',created_at:'2026-12-19T18:00:00Z',voided_at:null}],
+      cash_itam_lines:[{id:'x1',import_id:'it1',operational_date:'2026-12-19',worker_name:'Vale Muñoz',employee_id:'e1',method:'Efectivo',sales:300000,cash:300000}]});
+    const p=await abrirPes(abrir,t,"window.__QUERY=(t,c)=>t==='cash_imports'&&c==='created_at'?[]:undefined;window.__RPC.cash_import_void=a=>{(window.__ORD=window.__ORD||[]).push('void:'+a.p_import_id);return {voided:true}};window.__RPC.cash_import_itam=a=>{(window.__ORD=window.__ORD||[]).push('import');window.__IMP=a;return {import_id:'it2',lines:a.p_lines.length}};");
+    await p.evaluate(()=>{document.getElementById('cashRoot').insertAdjacentHTML('beforeend','<button id="tImp" data-cc="import" data-kind="itam">i</button>');document.getElementById('tImp').click()});
+    await p.waitForSelector('#ccFile',{state:'attached',timeout:3000});
+    await p.setInputFiles('#ccFile',{name:'reporteDeConciliaciones_final.xls',mimeType:'application/vnd.ms-excel',buffer:Buffer.from('x')});
+    await p.waitForFunction(()=>/Reemplazar/.test(document.getElementById('ccOk')?.textContent||''),null,{timeout:5000});
+    const txt=await p.locator('#ccLayer').innerText();
+    assert.ok(/Autoservicio PES\s*\$437/.test(txt),txt.slice(0,800));
+    assert.ok(!/no tiene línea de efectivo/.test(txt),'sobra el aviso de PES');
+    assert.strictEqual(await p.locator('#ccLayer .cc-id').filter({hasText:'PES'}).count(),0,'PES no se identifica');
+    assert.ok(/por el reporte que se reemplaza/.test(txt),'falta la identificación del reporte anterior');
+    assert.strictEqual(await p.$eval('#ccImpDate',el=>el.value),'2026-12-19');
+    assert.ok(/Reemplazar cierre 373-1/.test(await p.locator('#ccOk').innerText()));
+    await foto(p,'5-itam-pes-reemplazar.png','#ccLayer .cc-sheet, #ccLayer > *');
+    await p.click('#ccOk');
+    await p.waitForFunction(()=>window.__IMP,null,{timeout:5000});
+    const r=await p.evaluate(()=>({ord:window.__ORD,lines:window.__IMP.p_lines}));
+    assert.deepStrictEqual(r.ord,['void:it1','import']);
+    const pes=r.lines.find(l=>l.method==='PES');
+    assert.strictEqual(pes.employee_id,null);
+    assert.strictEqual(r.lines.find(l=>l.worker==='Vale Muñoz').employee_id,'e1');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('iTam: «Identificar» no muestra el autoservicio y Aramco tiene la opción «Autoservicio PES»',async()=>{
+    const L=(id,w,m,sales,cash=0,emp=null)=>({id,import_id:'it1',operational_date:'2026-12-19',worker_name:w,employee_id:emp,method:m,sales,cash});
+    const t=pesTablas({cash_imports:[{id:'it1',kind:'itam',closure:'373-1',operational_date:'2026-12-19',file_name:'r.xls',created_at:'2026-12-19T23:00:00Z',voided_at:null,
+        period_from:'2026-12-01',period_to:'2026-12-31'}],
+      cash_itam_lines:[L('l1','Camila Rojas','Efectivo',820000,820000,'e0'),L('l2','Camila Rojas','Visa Electron',410000,0,'e0'),L('l3','PES Autoservicio','PES',437),
+        L('l4','Otra Persona','Efectivo',100000,100000)],
+      cash_aramco_days:[{id:'a1',company_id:'c1',import_id:'it1',day:'2026-12-19',local:'Estación Demo',venta_consignada:5000000,venta_electronica:0,propina_vuelto:0,venta_efectivo:920000,
+        efectivo_depositado:0,ingresos_manuales:0,pago_itam:0,deuda_efectivo:0,venta_efectivo_pos:920000,medios:{klap:{venta:410000},'app-aramco':{venta:0}}}]});
+    const p=await abrirPes(abrir,t);
+    await p.evaluate(()=>{document.getElementById('cashRoot').insertAdjacentHTML('beforeend','<button id="tId" data-cc="identify" data-id="it1">i</button>');document.getElementById('tId').click()});
+    await p.waitForSelector('#ccLayer .cc-ids',{timeout:3000});
+    const ids=await p.locator('#ccLayer').innerText();
+    assert.ok(/Otra Persona/.test(ids)&&!/PES/.test(ids),ids.slice(0,500));
+    await p.keyboard.press('Escape');await p.evaluate(()=>document.getElementById('ccLayer')?.click());await p.waitForTimeout(200);
+    await p.click('#cashRoot [data-tab="aramco"]');await p.waitForTimeout(500);
+    await p.click('#cashRoot [data-cc="cross"][data-k="pes"]');await p.waitForTimeout(300);
+    const card=p.locator('#cashRoot .cc-card').filter({hasText:'Aramco contra iTam'});
+    const txt=await card.innerText();
+    assert.ok(/todavía no trae el autoservicio aparte/.test(txt)&&/\$437/.test(txt),txt.slice(0,900));
+    await foto(p,'6-aramco-pes.png','#cashRoot .cc-card:has([data-k="pes"])');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
 };

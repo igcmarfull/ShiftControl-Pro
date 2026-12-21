@@ -183,6 +183,9 @@ function parseBrinks(rows){
 /* ------------------------------------------------------------------ iTam */
 // El reporte de conciliaciones no trae encabezados de columna ni fecha: la fila 1 es el título
 // («Conciliaciones 9319 RD Coltauco - 359 - 1») y cada fila siguiente es [ , trabajadora, medio de pago, 8 montos].
+// Autoservicio: el pago en el surtidor (medio «PES», a nombre de «PES Autoservicio») no es una persona: no se
+// identifica, no lleva efectivo esperado y su venta se muestra aparte.
+const isSelfService=(worker,method)=>/autoservicio/.test(norm(worker))||norm(method)==='pes';
 // El efectivo esperado es la última columna de la fila «Efectivo». Los 8 montos se guardan tal cual (c1..c8) para
 // el análisis; la venta del medio es la tercera (c3). La fecha operativa la elige quien importa.
 function parseItam(rows){
@@ -202,19 +205,20 @@ function parseItam(rows){
     if(vistos.has(key))return {ok:false,error:`Fila ${fila}: ${worker} tiene dos veces el medio «${method}».`};
     vistos.add(key);
     const isCash=norm(method)==='efectivo';
-    const line={worker,method,isCash,values,sales:values[2],cash:isCash?values[7]:0};
+    const line={worker,method,isCash,values,sales:values[2],cash:isCash?values[7]:0,self:isSelfService(worker,method)};
     lines.push(line);
+    byMethod[method]=(byMethod[method]||0)+line.sales;
+    if(line.self)continue;
     const w=workers[worker]=workers[worker]||{worker,cash:0,sales:0,methods:{}};
     w.methods[method]=(w.methods[method]||0)+line.sales;w.sales+=line.sales;w.cash+=line.cash;
-    byMethod[method]=(byMethod[method]||0)+line.sales;
   }
   if(!lines.length)return {ok:false,error:'El reporte de iTam no trae líneas.'};
   const warnings=[];
-  lines.filter(l=>!l.isCash&&l.values[7]!==0).forEach(l=>warnings.push(`${l.worker} · ${l.method}: trae monto en la columna de efectivo y no se cuenta como efectivo.`));
+  lines.filter(l=>!l.isCash&&!l.self&&l.values[7]!==0).forEach(l=>warnings.push(`${l.worker} · ${l.method}: trae monto en la columna de efectivo y no se cuenta como efectivo.`));
   Object.values(workers).filter(w=>!lines.some(l=>l.worker===w.worker&&l.isCash)).forEach(w=>warnings.push(`${w.worker} no tiene línea de efectivo: su efectivo esperado queda en $0.`));
   const ref=title.match(/-\s*(\d+)\s*-\s*(\d+)\s*$/);
   return {ok:true,kind:'itam',title,closure:ref?`${ref[1]}-${ref[2]}`:'',lines,workers:Object.values(workers),
-    cashTotal:lines.reduce((s,l)=>s+l.cash,0),salesTotal:lines.reduce((s,l)=>s+l.sales,0),byMethod,warnings};
+    cashTotal:lines.reduce((s,l)=>s+l.cash,0),salesTotal:lines.reduce((s,l)=>s+l.sales,0),selfTotal:lines.filter(l=>l.self).reduce((s,l)=>s+l.sales,0),byMethod,warnings};
 }
 
 /* ------------------------------------------------------------------ Aramco */
@@ -440,7 +444,7 @@ function matchPerson({source,name,rut},people,aliases){
 // Clave de una equivalencia: el usuario de Brink's se identifica por su ID; iTam solo trae el nombre.
 const aliasKey=(source,name,rut)=>source==='brinks'&&normRut(rut)?`id:${normRut(rut)}`:`nombre:${norm(name)}`;
 
-const api={toMoney,toLocalDateTime,readXlsxRows,unzip,parseBrinks,parseItam,parseAramco,parseCsv,parseKlap,norm,normRut,sameName,suggestName,matchPerson,aliasKey};
+const api={toMoney,toLocalDateTime,readXlsxRows,unzip,parseBrinks,parseItam,isSelfService,parseAramco,parseCsv,parseKlap,norm,normRut,sameName,suggestName,matchPerson,aliasKey};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.CashImport=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);
