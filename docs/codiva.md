@@ -1,6 +1,6 @@
 # Codiva
 
-Módulo `src/modules/codiva/` (vista `codiva`, menú Dinero y reportes → Codiva, solo administrador). Deja listos para copiar y pegar los numerales de la planilla Codiva (hoja NUMERALES), para no escribirlos a mano cada día.
+Módulo `src/modules/codiva/` (vista `codiva`, menú Dinero y reportes → Codiva, solo administrador). Deja listo para copiar y pegar lo que va en la planilla Codiva, para no escribirlo a mano cada día: numerales (hoja NUMERALES), inventario físico y descargas (hojas TK) y guías (hoja DESPACHOS). Pestañas: Numerales · Estanques (TK) · Despachos.
 
 ## De dónde salen
 
@@ -24,7 +24,24 @@ Módulo `src/modules/codiva/` (vista `codiva`, menú Dinero y reportes → Codiv
 - Día 1: también «Inicio de mes» para la columna C (final del último día del mes anterior o, si no está, inicial del día 1).
 - Tabla: código, producto, surtidor · manguera, numeral del día anterior, numeral que se pega y litros vendidos.
 
+## Hojas TK (pestaña Estanques)
+
+- Una hoja por estanque, con el mismo número del controlador (en la planilla de ejemplo TK 1 = GAS93, TK 2 = GAS97, TK 3 = DIESEL, TK 4 = KEROSENE, según NUMERALES A46:B49). Fila = 10 + día (día 17 → fila 27).
+- **K (inventario físico):** stock final del estanque en el informe del día, **con decimales** (17.960,738). Si falta el informe, el stock inicial del informe siguiente.
+- **R (descarga):** la descarga que marca el controlador ese día (solo si hubo y solo con el informe del día).
+- **D11:** inventario inicial del día 1 (botón «Inv. inicial» en el día 1).
+- «Días X–Y»: los días seguidos de un estanque como columna, para pegar desde K de la primera fila.
+- El agua (L y M) se muestra solo como información: hoy la planilla lleva 0 en esas columnas y llenarlas cambia las columnas calculadas de la hoja.
+- **Decimales con punto o coma:** por defecto punto sin separador de miles (15601.23), como se escribe en la planilla (confirmado por el usuario). Si un Excel usa coma, se cambia a coma; la elección queda guardada en el navegador (`localStorage` `codiva.decimal`).
+- Las columnas con fórmulas (N, P y las demás) no se tocan: se copia una celda a la vez.
+
+## Hoja DESPACHOS (pestaña Despachos)
+
+- Una fila por guía de despacho subida en Estanques: D = día, E = guía Nº, F a I = litros de TK 1 a TK 4 (enteros, 5,001 m³ = 5001). Un producto sin estanque (por ejemplo 95, que no tiene estanque propio) se avisa aparte.
+- El día es el de la descarga que le calzó a la guía en Estanques › Descargas y guías; si no calzó, el de emisión.
+- «Copiar todas» para pegar en D7 o «Copiar fila» para pegar en la columna D de la primera fila libre. Las devoluciones (P en adelante) no se tocan.
+
 ## Pruebas
 
 - `node src/modules/codiva/codiva-calc.test.js` (columnas, códigos, corte de decimales, día sin informe, calce, dos informes el mismo día, texto para pegar, inicio de mes).
-- Navegador: suite `estanques` («codiva: …»).
+- Navegador: suite `estanques` («codiva: …», incluye hojas TK, decimales con coma o punto y DESPACHOS).

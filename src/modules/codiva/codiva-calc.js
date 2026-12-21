@@ -109,7 +109,70 @@ function runEnding(m,day){
   return m.days[day-1].source?{from,to:day}:null;
 }
 
-const api={PRODUCT,FIRST_ROW,productKey,codeOf,labelOf,trunc,column,daysIn,addDays,byDate,months,month,columnText,gridText,runEnding};
+/* ------------------------------------------------- hojas TK y DESPACHOS
+   Hoja TK n (una por estanque, el mismo número del controlador): fila 10 + día. Columna K = inventario
+   físico (stock final del estanque, con decimales), R = descarga que marca el controlador ese día,
+   D11 = inventario inicial del día 1. Hoja DESPACHOS: una fila por guía desde la 7, con D = día,
+   E = guía Nº y F, G, H, I = litros de TK 1 a TK 4. */
+const TK_FIRST_ROW=10;
+const tankKey=t=>Number(t.n);
+// Decimales sin separador de miles, con punto como se escriben en la planilla (15601.23); con coma si se pide.
+function decimal(v,sep='.'){
+  if(v===null||v===undefined||!Number.isFinite(Number(v)))return '';
+  return String(Math.round(Number(v)*1000)/1000).replace('.',sep);
+}
+function tanksOf(reports){
+  const seen=new Map();
+  reports.forEach(r=>(r.tanks||[]).forEach(t=>{if(!seen.has(tankKey(t)))seen.set(tankKey(t),{n:tankKey(t),product:productKey(t.product),label:labelOf(t.product)})}));
+  return [...seen.values()].sort((a,b)=>a.n-b.n);
+}
+const tankIn=(report,n)=>report?(report.tanks||[]).find(t=>tankKey(t)===n)||null:null;
+function tankMonth(readings,ym){
+  const all=byDate(readings);
+  const n=daysIn(ym);
+  const dates=Array.from({length:n},(_,i)=>`${ym}-${pad(i+1)}`);
+  const prevLast=addDays(`${ym}-01`,-1);
+  const tanks=tanksOf([prevLast,...dates,addDays(dates[n-1],1)].map(d=>all.get(d)?.report).filter(Boolean));
+  const days=dates.map((date,i)=>{
+    const own=all.get(date),next=all.get(addDays(date,1));
+    const row=TK_FIRST_ROW+i+1;
+    const source=own?'final':next?'inicial':null;
+    const report=own?own.report:next?next.report:null;
+    return {day:i+1,date,row,source,report,tanks:tanks.map(t=>{
+      const x=tankIn(report,t.n);
+      const stock=x?(own?x.end:x.start):null;
+      const mine=own?tankIn(own.report,t.n):null;
+      return {...t,stock:stock===undefined?null:stock,disch:mine&&mine.disch>0?mine.disch:null,waterMm:mine?mine.waterMmEnd??null:null,waterL:mine?mine.waterL??null:null};
+    })};
+  });
+  // Inventario inicial del día 1 (D11): el final del último día del mes anterior o el inicial del día 1.
+  const prev=all.get(prevLast),first=all.get(dates[0]);
+  const begin=prev||first?tanks.map(t=>{const x=tankIn(prev?prev.report:first.report,t.n);return x?(prev?x.end:x.start):null}):null;
+  return {ym,tanks,days,begin};
+}
+// Días seguidos con inventario que terminan en el día elegido (para pegar desde K de la primera fila).
+function tankRun(m,day){
+  let from=day;
+  while(from>1&&m.days[from-2].source)from--;
+  return m.days[day-1].source?{from,to:day}:null;
+}
+// Guías del mes para la hoja DESPACHOS. El día es el de la descarga que les calzó en Estanques
+// (dischargeDate) o, si no calzó, el de emisión. tankOf: producto → número de estanque.
+function despachos(readings,ym,{dischargeDate=()=>null,tankOf=()=>null,tanks=4}={}){
+  const rows=[];
+  (readings||[]).filter(g=>g&&g.kind==='guia').forEach(g=>{
+    const date=dischargeDate(g.number)||g.issued;
+    if(!date||date.slice(0,7)!==ym)return;
+    const liters=Array.from({length:tanks},()=>null);
+    const loose=[];
+    (g.lines||[]).forEach(l=>{const n=tankOf(l.product);if(n&&n<=tanks)liters[n-1]=(liters[n-1]||0)+l.liters;else loose.push(l)});
+    rows.push({number:String(g.number),date,day:Number(date.slice(8,10)),issued:g.issued,matched:!!dischargeDate(g.number),liters,loose});
+  });
+  return rows.sort((a,b)=>a.date.localeCompare(b.date)||a.number.localeCompare(b.number));
+}
+const despachoText=rows=>rows.map(r=>[r.day,r.number,...r.liters.map(v=>v===null?'':String(Math.round(v)))].join('\t')).join('\r\n');
+
+const api={TK_FIRST_ROW,decimal,tankMonth,tankRun,despachos,despachoText,PRODUCT,FIRST_ROW,productKey,codeOf,labelOf,trunc,column,daysIn,addDays,byDate,months,month,columnText,gridText,runEnding};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.CodivaCalc=api;
 })(typeof window!=='undefined'?window:globalThis);

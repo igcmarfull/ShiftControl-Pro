@@ -73,4 +73,33 @@ t('inicio de mes y meses con informes',()=>{
   assert.deepStrictEqual(X.months([r17,r19,r1]),['2027-01','2026-12']);
   assert.strictEqual(X.month([],'2026-12').count,0);
 });
+t('decimales con punto (o coma) y sin miles',()=>{
+  assert.deepStrictEqual([X.decimal(17960.738),X.decimal(15601.23),X.decimal(7083.104,','),X.decimal(15000),X.decimal(null)],['17960.738','15601.23','7083,104','15000','']);
+});
+t('hojas TK: inventario físico del día, del inicial si falta el informe, y descarga',()=>{
+  const m=X.tankMonth([r17,r19],'2026-12');
+  assert.deepStrictEqual(m.tanks.map(t=>[t.n,t.label]),[[1,'GAS93'],[2,'GAS97'],[3,'DIESEL'],[4,'KEROSENE']]);
+  const d17=m.days[16];
+  assert.strictEqual(d17.row,27);assert.strictEqual(d17.source,'final');
+  assert.strictEqual(d17.tanks[0].stock,17960.738);assert.strictEqual(d17.tanks[2].stock,14702.62);
+  assert.strictEqual(d17.tanks[0].disch,null);
+  const d16=m.days[15];
+  assert.strictEqual(d16.source,'inicial');assert.strictEqual(d16.tanks[0].stock,24384.82);
+  const d19=m.days[18];
+  assert.ok(d19.tanks.some(t=>t.disch>0),'el 19-12 llegó camión');
+  assert.strictEqual(d19.tanks.find(t=>t.n===3).waterL,29.798);
+  assert.deepStrictEqual(X.tankRun(m,19),{from:16,to:19});
+  assert.strictEqual(m.days[14].source,null);
+});
+t('hoja DESPACHOS: una fila por guía con litros por estanque',()=>{
+  const g=C.compactGuide(C.parseGuide(F.guide));
+  const tankOf=p=>({'93':1,'97':2,DIESEL:3,KERO:4})[p]||null;
+  let rows=X.despachos([r17,g],'2026-12',{tankOf});
+  assert.strictEqual(rows.length,1);
+  assert.deepStrictEqual([rows[0].day,rows[0].number,rows[0].liters],[17,'24533327',[5001,5003,4999,null]]);
+  rows=X.despachos([g],'2026-12',{tankOf,dischargeDate:n=>n==='24533327'?'2026-12-19':null});
+  assert.strictEqual(rows[0].day,19);assert.ok(rows[0].matched);
+  assert.strictEqual(X.despachoText(rows),'19\t24533327\t5001\t5003\t4999\t');
+  assert.strictEqual(X.despachos([g],'2026-11',{tankOf}).length,0);
+});
 console.log(`codiva-calc: ${n} pruebas OK`);

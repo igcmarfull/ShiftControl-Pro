@@ -28,7 +28,18 @@ const ICON={
   sheet:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/>'
 };
 
-const S={ym:null,day:null,copied:''};
+const TABS=[['num','Numerales'],['tk','Estanques (TK)'],['desp','Despachos']];
+const SEP_KEY='codiva.decimal';
+const S={ym:null,day:null,copied:'',tab:'num',sep:(()=>{try{return localStorage.getItem(SEP_KEY)===','?',':'.'}catch(_e){return '.'}})()};
+const liters3=v=>v===null||v===undefined?'—':`${Number(v).toLocaleString('es-CL',{minimumFractionDigits:0,maximumFractionDigits:3})} L`;
+const FR=()=>window.FuelReportCalc;
+// Guías de despacho: día de la descarga que les calzó en Estanques y estanque de cada producto.
+function guideContext(list,tm){
+  const tankOf=product=>tm.tanks.find(t=>t.product===X().productKey(product))?.n||null;
+  let dates=new Map();
+  try{(FR()?.discharges?.(list,list.filter(r=>r&&r.kind==='guia'))?.list||[]).forEach(d=>{if(d.guide&&!dates.has(String(d.guide.number)))dates.set(String(d.guide.number),d.date)})}catch(_e){}
+  return {tankOf,dischargeDate:number=>dates.get(String(number))||null,tanks:Math.max(4,...tm.tanks.map(t=>t.n))};
+}
 
 function root(){
   const section=$('codiva');if(!section)return null;
@@ -70,7 +81,7 @@ function render(){
   const months=X().months(list);
   const canUpload=!!window.FuelReportsUI?.pick;
   const upload=canUpload?`<button type="button" class="btn" data-cv-upload>${svg(ICON.up)}Subir informe</button>`:'';
-  const intro='Los numerales finales de cada manguera, listos para pegar en la planilla Codiva (hoja NUMERALES). Salen de los informes del controlador que se suben en Estanques: no hay que escribir nada.';
+  const intro='Lo que va en la planilla Codiva, listo para copiar y pegar: numerales (hoja NUMERALES), inventario físico y descargas (hojas TK) y guías (hoja DESPACHOS). Sale de los informes del controlador y de las guías que se suben en Estanques.';
   if(!months.length){
     el.innerHTML=`<div class="sx cv"><div class="sx-head"><div><h1>Codiva</h1><p>${intro}</p></div></div>
       <div class="sx-card"><div class="sx-empty"><span class="sx-ico info">${svg(ICON.sheet)}</span><b>Todavía no hay informes del controlador</b>Sube el PDF del informe del período (el mismo de Estanques › Informe diario) y aquí aparecen los numerales de ese día para copiar.${canUpload?`<div style="margin-top:14px"><button type="button" class="btn primary" data-cv-upload>${svg(ICON.up)}Subir informe del controlador</button></div>`:''}</div></div></div>`;
@@ -83,8 +94,12 @@ function render(){
   const prev=S.day>1?m.days[S.day-2]:null;
   const run=X().runEnding(m,S.day);
   const monthSel=`<select class="cv-month" data-cv-month aria-label="Mes">${months.map(ym=>`<option value="${ym}"${ym===S.ym?' selected':''}>${esc(monthName(ym)[0].toUpperCase()+monthName(ym).slice(1))}</option>`).join('')}</select>`;
-  const head=`<div class="sx-head"><div><h1>Codiva</h1><p>${intro}</p></div><div class="sx-acts">${monthSel}${upload}</div></div>`;
+  const head=`<div class="sx-head"><div><h1>Codiva</h1><p>${intro}</p></div><div class="sx-acts">${monthSel}${upload}</div></div>`
+    +`<div class="cv-tabs"><div class="sx-seg" role="tablist">${TABS.map(([k,t])=>`<button type="button" role="tab" class="${S.tab===k?'on':''}" data-cv-tab="${k}" aria-selected="${S.tab===k}">${t}</button>`).join('')}</div>`
+    +(S.tab==='num'?'':`<div class="cv-sep"><span>Decimales con</span><div class="sx-seg">${[['.','punto'],[',','coma']].map(([v,t])=>`<button type="button" class="${S.sep===v?'on':''}" data-cv-sep="${v}">${t}</button>`).join('')}</div></div>`)+'</div>';
   const copied=key=>S.copied===key?` <span class="cv-ok">${svg(ICON.ok)}Copiado</span>`:'';
+  if(S.tab==='tk'){el.innerHTML=`<div class="sx cv">${head}${daysHtml(m)}${tkHtml(list,m,copied)}</div>`;return}
+  if(S.tab==='desp'){el.innerHTML=`<div class="sx cv">${head}${despHtml(list,copied)}</div>`;return}
   const extra=[
     run&&run.to-run.from>0?`<button type="button" class="btn" data-cv-copy="run">${svg(ICON.copy)}Copiar días ${run.from} al ${run.to}<small>pegar en ${m.days[run.from-1].cell}</small></button>${copied('run')}`:'',
     S.day===1&&m.begin?`<button type="button" class="btn" data-cv-copy="begin">${svg(ICON.copy)}Inicio de mes<small>pegar en C13</small></button>${copied('begin')}`:''
@@ -102,9 +117,57 @@ function render(){
     const sold=d.sold?d.sold[i]:(v!==null&&p!==null?v-p:null);
     return `<tr class="${bad?'cv-bad':''}"><td><b>${esc(h.code)}</b></td><td>${esc(h.label)}</td><td class="sx-muted">${h.pump} · ${h.hose}</td><td class="n sx-muted">${fmt(p)}</td><td class="n"><b>${fmt(v)}</b></td><td class="n">${liters(sold)}</td></tr>`;
   }).join('');
-  const table=`<div class="sx-card cv-tablecard"><div class="sx-tw"><table class="sx-table cv-table"><thead><tr><th>Código</th><th>Producto</th><th>Surtidor · manguera</th><th class="n">Día ${prev?prev.day:'anterior'}</th><th class="n">Día ${d.day} (se pega)</th><th class="n">Vendido</th></tr></thead><tbody>${rows}</tbody></table></div>
+  const table=`<div class="sx-card cv-tablecard"><div class="sx-tw"><table class="sx-table cv-table cv-num"><thead><tr><th>Código</th><th>Producto</th><th>Surtidor · manguera</th><th class="n">Día ${prev?prev.day:'anterior'}</th><th class="n">Día ${d.day} (se pega)</th><th class="n">Vendido</th></tr></thead><tbody>${rows}</tbody></table></div>
     <p class="cv-foot">Sin decimales, como en la planilla (692.498,620 queda 692498). Mismo orden que las filas 13 a ${12+m.hoses.length} de la hoja NUMERALES.</p></div>`;
   el.innerHTML=`<div class="sx cv">${head}${daysHtml(m)}${main}${table}</div>`;
+}
+
+/* ------------------------------------------------------ hojas TK */
+function tkHtml(list,m,copied){
+  const tm=X().tankMonth(list,S.ym);
+  const d=tm.days[S.day-1];
+  const run=X().tankRun(tm,S.day);
+  const num=v=>X().decimal(v,S.sep);
+  if(!tm.tanks.length)return '<div class="sx-card"><div class="sx-empty">Los informes de este mes no traen estanques.</div></div>';
+  const src=!d.source?'No hay informe de este día ni del día siguiente.':d.source==='final'
+    ?`Stock final de cada estanque en el informe del controlador, período ${esc(d.report.period)} (${dm(d.report.from)} ${hm(d.report.from)} → ${dm(d.report.to)} ${hm(d.report.to)}).`
+    :`Falta el informe de este día: sale del stock <b>inicial</b> del informe del ${dm(d.report.date)}, que es el final de este día. La descarga de ese día no se puede saber sin su informe.`;
+  const rows=tm.tanks.map((t,i)=>{
+    const x=d.tanks[i];
+    const water=x.waterL||x.waterMm?`${liters3(x.waterL)}${x.waterMm?` · ${fmt(x.waterMm)} mm`:''}`:'—';
+    return `<tr><td><b>TK ${t.n}</b></td><td>${esc(t.label)}</td>
+      <td class="n"><span class="cv-celltag">K${d.row}</span> <b>${liters3(x.stock)}</b></td>
+      <td><button type="button" class="btn cv-mini" data-cv-copy="tk:${t.n}" ${x.stock===null?'disabled':''} title="Copia ${esc(num(x.stock))}">${svg(ICON.copy)}Copiar</button>${copied('tk:'+t.n)}</td>
+      <td class="n">${x.disch?`<span class="cv-celltag">R${d.row}</span> <b>${liters3(x.disch)}</b>`:'<span class="sx-muted">sin descarga</span>'}</td>
+      <td>${x.disch?`<button type="button" class="btn cv-mini" data-cv-copy="tkr:${t.n}" title="Copia ${esc(num(x.disch))}">${svg(ICON.copy)}Copiar</button>${copied('tkr:'+t.n)}`:''}</td>
+      <td class="n sx-muted">${water==='—'?'':`Agua: ${water}`}</td>
+      <td>${run&&run.to>run.from?`<button type="button" class="btn cv-mini ghost" data-cv-copy="tkrun:${t.n}">Días ${run.from}–${run.to}<small>K${10+run.from}</small></button>${copied('tkrun:'+t.n)}`:''}${S.day===1&&tm.begin?` <button type="button" class="btn cv-mini ghost" data-cv-copy="tkbegin:${t.n}">Inv. inicial<small>D11</small></button>${copied('tkbegin:'+t.n)}`:''}</td></tr>`;
+  }).join('');
+  return `<div class="sx-card cv-main cv-tkhead">
+    <div class="cv-cell"><small>Hojas TK 1 a TK ${tm.tanks.length}</small><b>Fila ${d.row}</b><span>día ${d.day}</span></div>
+    <div class="cv-what"><h2>Día ${d.day} <span>· ${esc(weekday(d.date))} ${dm(d.date)}</span></h2><p>${src}</p>
+      <ol class="cv-steps"><li>En cada estanque aprieta <b>Copiar</b> del inventario físico.</li><li>Ve a su hoja (TK 1, TK 2…) y pega en la celda <b>K${d.row}</b> con <b>Ctrl+V</b>.</li><li>Si hubo descarga, cópiala igual y pégala en <b>R${d.row}</b>.</li></ol></div></div>
+    <div class="sx-card cv-tablecard"><div class="sx-tw"><table class="sx-table cv-table cv-tk"><thead><tr><th>Hoja</th><th>Producto</th><th class="n">Inventario físico</th><th></th><th class="n">Descarga</th><th></th><th class="n">Agua (informativo)</th><th>Varios días</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="cv-foot">Con decimales, como los escribes en la planilla (17.960,738 L se copia ${esc(num(17960.738))}). Si al pegar Excel muestra un número gigante o lo deja como texto, cambia «Decimales con». El agua no se copia: hoy la planilla lleva 0 en las columnas L y M.</p></div>`;
+}
+
+/* --------------------------------------------------- hoja DESPACHOS */
+function despHtml(list,copied){
+  const tm=X().tankMonth(list,S.ym);
+  const ctx=guideContext(list,tm);
+  const rows=X().despachos(list,S.ym,ctx);
+  const n=Math.min(ctx.tanks,4);
+  const names=Array.from({length:n},(_,i)=>{const t=tm.tanks.find(x=>x.n===i+1);return `TK ${i+1}${t?` · ${t.label}`:''}`});
+  if(!rows.length)return `<div class="sx-card"><div class="sx-empty"><span class="sx-ico info">${svg(ICON.sheet)}</span><b>No hay guías de despacho en ${esc(monthName(S.ym))}</b>Sube la guía del camión (PDF) en Estanques › Descargas y guías, o con «Subir informe» aquí: la app reconoce si es informe o guía.</div></div>`;
+  const body=rows.map((r,i)=>`<tr><td class="n"><b>${r.day}</b></td><td><b>${esc(r.number)}</b>${r.matched?'':'<small class="sx-muted"> · día de emisión</small>'}</td>${r.liters.slice(0,n).map(v=>`<td class="n">${v===null?'<span class="sx-muted">—</span>':fmt(v)}</td>`).join('')}<td><button type="button" class="btn cv-mini" data-cv-copy="desp:${i}">${svg(ICON.copy)}Copiar fila</button>${copied('desp:'+i)}</td></tr>`).join('');
+  const loose=rows.filter(r=>r.loose.length);
+  return `<div class="sx-card cv-main cv-tkhead">
+    <div class="cv-cell"><small>Hoja DESPACHOS</small><b>D7</b><span>primera fila</span></div>
+    <div class="cv-what"><h2>Guías de ${esc(monthName(S.ym))}</h2><p>Una fila por guía: día, guía Nº y litros de cada estanque (columnas D a ${String.fromCharCode(67+2+n)}). El día es el de la descarga que le calzó en Estanques; si no calzó, el de emisión.</p>
+      <ol class="cv-steps"><li>Para todas: aprieta <b>Copiar todas</b> y pega en <b>D7</b>.</li><li>Para una sola: <b>Copiar fila</b> y pega en la columna <b>D</b> de la primera fila libre.</li></ol></div>
+    <div class="cv-go"><button type="button" class="btn primary cv-big" data-cv-copy="despall">${svg(ICON.copy)}Copiar todas</button>${copied('despall')}</div></div>
+    <div class="sx-card cv-tablecard"><div class="sx-tw"><table class="sx-table cv-table"><thead><tr><th class="n">Día</th><th>Guía Nº</th>${names.map(t=>`<th class="n">${esc(t)}</th>`).join('')}<th></th></tr></thead><tbody>${body}</tbody></table></div>
+    ${loose.length?`<p class="cv-foot">Sin estanque para: ${loose.map(r=>`${esc(r.number)} (${r.loose.map(l=>esc(l.product)).join(', ')})`).join(' · ')}.</p>`:''}<p class="cv-foot">Litros enteros, como en la guía (5,001 m³ = 5001). Las columnas de devoluciones (P en adelante) no se tocan.</p></div>`;
 }
 
 /* ------------------------------------------------------------ copiar */
@@ -124,6 +187,24 @@ async function copy(kind){
   if(kind==='day'){if(!d.source)return;text=X().columnText(d.values);msg=`Numerales del día ${d.day} copiados: pega en ${d.cell}`}
   if(kind==='run'){const r=X().runEnding(m,S.day);if(!r)return;text=X().gridText(m.days.slice(r.from-1,r.to));msg=`Días ${r.from} al ${r.to} copiados: pega en ${m.days[r.from-1].cell}`}
   if(kind==='begin'){if(!m.begin)return;text=X().columnText(m.begin.values);msg='Inicio de mes copiado: pega en C13'}
+  const [k,arg]=kind.split(':');
+  if(k==='tk'||k==='tkr'||k==='tkrun'||k==='tkbegin'){
+    const tm=X().tankMonth(readings(),S.ym),td=tm.days[S.day-1],i=tm.tanks.findIndex(t=>t.n===Number(arg));
+    if(i<0)return;
+    const tk=`TK ${arg}`;
+    if(k==='tk'){const v=td.tanks[i].stock;if(v===null)return;text=X().decimal(v,S.sep);msg=`${tk}: inventario copiado, pega en K${td.row}`}
+    if(k==='tkr'){const v=td.tanks[i].disch;if(!v)return;text=X().decimal(v,S.sep);msg=`${tk}: descarga copiada, pega en R${td.row}`}
+    if(k==='tkrun'){const r=X().tankRun(tm,S.day);if(!r)return;text=tm.days.slice(r.from-1,r.to).map(x=>X().decimal(x.tanks[i].stock,S.sep)).join('\r\n');msg=`${tk}: días ${r.from} al ${r.to} copiados, pega en K${10+r.from}`}
+    if(k==='tkbegin'){if(!tm.begin)return;text=X().decimal(tm.begin[i],S.sep);msg=`${tk}: inventario inicial copiado, pega en D11`}
+  }
+  if(k==='desp'||k==='despall'){
+    const list=readings(),tm=X().tankMonth(list,S.ym),ctx=guideContext(list,tm);
+    const rows=X().despachos(list,S.ym,{...ctx,tanks:Math.min(ctx.tanks,4)});
+    const pickRows=k==='despall'?rows:rows.slice(Number(arg),Number(arg)+1);
+    if(!pickRows.length)return;
+    text=X().despachoText(pickRows);msg=k==='despall'?`${rows.length===1?'Guía copiada':`${rows.length} guías copiadas`}: pega en D7 de DESPACHOS`:`Guía ${pickRows[0].number} copiada: pega en la columna D de la primera fila libre`;
+  }
+  if(!text)return;
   window.__CODIVA_COPY=text;
   const ok=await writeClipboard(text);
   if(!ok){notify('No se pudo copiar. Inténtalo de nuevo.');return}
@@ -135,6 +216,8 @@ async function copy(kind){
 function onClick(event){
   const t=event.target.closest('button');if(!t)return;
   if(t.dataset.cvDay){S.day=Number(t.dataset.cvDay);S.copied='';render();return}
+  if(t.dataset.cvTab){S.tab=t.dataset.cvTab;S.copied='';render();return}
+  if(t.dataset.cvSep){S.sep=t.dataset.cvSep===','?',':'.';try{localStorage.setItem(SEP_KEY,S.sep)}catch(_e){}S.copied='';render();return}
   if(t.dataset.cvCopy){copy(t.dataset.cvCopy);return}
   if(t.hasAttribute('data-cv-upload')){window.FuelReportsUI?.pick?.('informe');return}
 }
