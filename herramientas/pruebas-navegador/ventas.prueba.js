@@ -179,4 +179,41 @@ module.exports=async function({abrir,prueba}){
     assert.strictEqual(await p.$('#invSalesRoot [data-sv="create"]'),null);
     await p.context().close();
   });
+  await prueba('ventas: Tienda muestra el total y sub-pestañas por categoría',async()=>{
+    const prod=(code,name,category)=>({id:'v'+code,code,barcode:null,name,category,brand:null,control_unit:'unidad',presentation:'',min_stock:0,tracks_expiry:false,
+      receive_unit:null,receive_factor:1,attrs:{},active:true,version:1,created_at:'2026-09-01T12:00:00Z',stock:10,stock_detail:[],next_expiry:null,status:'ok',expiry:null,inventory_id:I1});
+    const prods=[prod('COCA','Bebida cola 1,5 L','Bebidas'),prod('RB','Energética 250 ml','Energéticas'),prod('HD','Hot dog italiano','Hot dog'),
+      prod('PROMO','Promo hot dog + bebida','Comida'),prod('SUELTO','Producto suelto',''),prod('CAFE1','Café chico','Café')];
+    const h=(sold_on,pos_code,qty,amount)=>({sold_on,pos_code,qty,amount});
+    const p=await abrir({antes:`
+      window.__ROLE='ADMIN';
+      window.__TABLES={coffee_machine_codes:[],coffee_machines:[],sales_history:${JSON.stringify([
+        h('2026-12-18','COCA',4,8000),h('2026-12-18','RB',2,3000),h('2026-12-19','HD',3,6000),h('2026-12-19','PROMO',1,2500),h('2026-12-19','CAFE1',9,9000),h('2026-12-20','RB',1,1500)])}};
+      const base={control_unit:'unidad',active:true,refs:2,stock_total:100,low:0,out:0,expiring:0,expired:0,pending_adjustments:0,waste_month:0,open_count:false,locations:[]};
+      window.__RPC={
+        inv_my_role:()=>({role:'ADMIN',area:null}),
+        inv_overview:()=>({inventories:[{...base,id:'${I1}',code:'tienda',name:'Tienda',area:'TIENDA'}],pending_total:0,server_time:new Date().toISOString()}),
+        inv_list_products:()=>${JSON.stringify(prods)}
+      };`});
+    await p.evaluate(()=>{window.showView('sales');window.scrollTo(0,0)});
+    await p.waitForSelector('#salesRoot .sl-sub',{timeout:8000});
+    const tabs=await p.$$eval('#salesRoot .sl-tabs.top button',els=>els.map(el=>el.textContent));
+    assert.deepStrictEqual(tabs,['Tienda'],JSON.stringify(tabs));
+    const subs=()=>p.$$eval('#salesRoot .sl-sub button',els=>els.map(el=>el.innerText.replace(/\s+/g,' ').trim()));
+    assert.deepStrictEqual(await subs(),['Toda la tienda $21.000','Bebidas $8.000','Energéticas $4.500','Hot dog $8.500','Sin categoría —'],JSON.stringify(await subs()));
+    // La cifra se anima al cambiar: se espera a que llegue al valor final.
+    const vendido=async v=>{await p.waitForFunction(x=>document.querySelector('#salesRoot .sl-k.big b')?.textContent===x,v,{timeout:4000}).catch(()=>{});return p.$eval('#salesRoot .sl-k.big b',el=>el.textContent)};
+    assert.strictEqual(await vendido('$21.000'),'$21.000');
+    await p.click('#salesRoot .sl-sub button[data-v="Energéticas"]');
+    assert.strictEqual(await vendido('$4.500'),'$4.500');
+    assert.match(await p.$eval('#salesRoot .sl-sub button.on',el=>el.innerText),/Energéticas/);
+    assert.match(await p.$eval('#salesRoot .sl-table',el=>el.innerText),/Energética 250 ml/);
+    await p.click('#salesRoot .sl-sub button[data-v="Hot dog"]');
+    const tabla=await p.$eval('#salesRoot .sl-table',el=>el.innerText);
+    assert.match(tabla,/Hot dog italiano/);assert.match(tabla,/Promo hot dog/);assert.doesNotMatch(tabla,/Bebida cola/);
+    await p.click('#salesRoot .sl-sub button[data-v=""]');
+    assert.strictEqual(await vendido('$21.000'),'$21.000');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
 };

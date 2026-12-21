@@ -1,7 +1,8 @@
 (function(){
 'use strict';
 
-// Pantalla «Ventas»: cuánto se vende por producto, por pestaña (Lubricantes, Cigarros, Energéticas, Hot dogs, Tienda, Café).
+// Pantalla «Ventas»: cuánto se vende por producto, por pestaña (Lubricantes, Cigarros, Tienda, Café). Cada pestaña
+// tiene una fila de sub-pestañas por categoría (o marca, o máquina) con «Todo» al inicio.
 // Los datos vienen de sales_history, que llena la importación de ventas del POS (Inventarios). No toca el
 // stock. El café sale de coffee_sales (vasos, monto y nombre que guarda la misma importación); allí el stock
 // no existe y la cuadratura con el numeral sigue en «Máquinas de café».
@@ -18,16 +19,15 @@ const A=()=>window.InventoryApi;
 const PAGE=1000;
 const HISTORY_DAYS=400;
 const MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-// Energéticas y Hot dogs salen del inventario de Tienda por su categoría; la pestaña Tienda es el resto (sin ellas).
+// Tienda muestra todo su inventario (sin café); Energéticas, Hot dog, Bebidas… son sub-pestañas por categoría.
+// Un producto con «hot dog» en el nombre cae en la sub-pestaña Hot dog aunque su categoría sea otra.
 const isEnergy=product=>/energ/.test(norm(product.category));
 const isHotDog=product=>/hot ?dog/.test(norm(`${product.category} ${product.name}`));
 const TABS=[
   {key:'lubricantes',label:'Lubricantes',inv:'lubricantes'},
   {key:'cigarros',label:'Cigarros',inv:'cigarrillos'},
-  {key:'energeticas',label:'Energéticas',inv:'tienda',match:isEnergy},
-  {key:'hotdogs',label:'Hot dogs',inv:'tienda',match:isHotDog},
-  {key:'tienda',label:'Tienda',inv:'tienda',match:product=>!isEnergy(product)&&!isHotDog(product)},
-  {key:'cafe',label:'Café',source:'coffee',filterLabel:'Todas las máquinas'}
+  {key:'tienda',label:'Tienda',inv:'tienda',allLabel:'Toda la tienda',group:product=>!isEnergy(product)&&isHotDog(product)&&!/hot ?dog/.test(norm(product.category))?'Hot dog':null},
+  {key:'cafe',label:'Café',source:'coffee',allLabel:'Todas las máquinas'}
 ];
 
 const S={status:'idle',invs:{},cache:{},coffee:new Set(),coffeeOk:false,coffeeMachine:new Map(),tab:'lubricantes',filter:'',range:null,sel:null,loading:false,message:''};
@@ -130,16 +130,20 @@ function tabData(){
   const entry=S.cache[cacheKey(tab)]||{products:[],rows:[]};
   const isCoffee=tab.source==='coffee';
   const products=entry.products.filter(product=>(isCoffee||(!S.coffee.has(String(product.code))&&!/^caf[eé]$/.test(norm(product.category))))&&(!tab.match||tab.match(product)));
-  const cats=[...new Set(products.map(product=>product.category||'Sin categoría'))];
+  const catOf=product=>tab.group?.(product)||product.category||'Sin categoría';
+  const cats=[...new Set(products.map(catOf))];
   const brands=[...new Set(products.map(product=>product.brand).filter(Boolean))];
-  // Una sola lista de filtros: categorías si hay varias; si no, marcas.
+  // Una sola fila de sub-pestañas: categorías si hay varias; si no, marcas. «Sin …» va al final.
   const byBrand=cats.length<2&&brands.length>1;
-  const options=(byBrand?brands:cats).sort((a,b)=>a.localeCompare(b,'es'));
-  const key=product=>byBrand?(product.brand||'Sin marca'):(product.category||'Sin categoría');
+  const key=product=>byBrand?(product.brand||'Sin marca'):catOf(product);
+  const loose=option=>/^Sin (categoría|marca)$/.test(option)?1:0;
+  const options=[...new Set(products.map(key))].sort((a,b)=>loose(a)-loose(b)||a.localeCompare(b,'es'));
   const visible=S.filter&&options.includes(S.filter)?products.filter(product=>key(product)===S.filter):products;
   const codes=new Set(visible.map(product=>String(product.code)));
   const rows=entry.rows.filter(row=>codes.has(String(row.pos_code)));
-  return {products:visible,all:products,rows,options,byBrand,keyOf:key,last:entry.rows.length?entry.rows[entry.rows.length-1].sold_on:null};
+  const allCodes=new Set(products.map(product=>String(product.code)));
+  const allRows=visible===products?rows:entry.rows.filter(row=>allCodes.has(String(row.pos_code)));
+  return {products:visible,all:products,rows,allRows,options,byBrand,keyOf:key,last:entry.rows.length?entry.rows[entry.rows.length-1].sold_on:null};
 }
 function monthsOf(rows){return [...new Set(rows.map(row=>row.sold_on.slice(0,7)))].sort().reverse()}
 // Rango elegido y el rango anterior de igual largo con el que se compara.
@@ -276,6 +280,25 @@ function emptyState(){
   return `<div class="ui-empty"><div class="ui-empty-main"><div class="ui-empty-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></div><h3>Aún no hay ventas para mostrar</h3><p>Ventas se arma con tus inventarios y el archivo del POS. Son dos pasos y quedan guardados.</p><div class="ui-empty-cta">${go}<button type="button" class="btn" data-act="sales-import">Importar ventas</button></div></div>`+
     '<ol class="ui-empty-steps"><li><b>Crea un inventario</b><span>Productos de la tienda o de la isla</span></li><li><b>Importa el archivo del POS</b><span>Excel o CSV del cierre del día</span></li><li><b>Revisa las ventas por producto</b><span>Aparecen aquí automáticamente</span></li></ol></div>';
 }
+// Sub-pestañas de la pestaña: «Todo» y cada categoría (o marca, o máquina) con lo vendido en el período.
+function subTabs(data,rg){
+  if(data.options.length<2)return '';
+  const tab=tabDef();
+  const sums=new Map();
+  const groupOf=new Map(data.all.map(product=>[String(product.code),data.keyOf(product)]));
+  let total=0;
+  data.allRows.forEach(row=>{
+    if(row.sold_on<rg.from||row.sold_on>rg.to)return;
+    const group=groupOf.get(String(row.pos_code));
+    const amount=Number(row.amount||0);
+    total+=amount;sums.set(group,(sums.get(group)||0)+amount);
+  });
+  const current=data.options.includes(S.filter)?S.filter:'';
+  const allLabel=tab.allLabel||(data.byBrand?'Todas las marcas':'Todo');
+  const kind=data.byBrand?'Marca':(tab.source==='coffee'?'Máquina':'Categoría');
+  const button=(value,label,amount)=>`<button type="button" role="tab" data-sl="sub" data-v="${esc(value)}" class="${current===value?'on':''}${value&&!amount?' zero':''}" aria-selected="${current===value}"><span>${esc(label)}</span><small>${amount?money(amount):'—'}</small></button>`;
+  return `<div class="sl-sub" role="tablist" aria-label="${kind}">${button('',allLabel,total)}<i class="sl-sub-sep" aria-hidden="true"></i>${data.options.map(option=>button(option,option,sums.get(option)||0)).join('')}</div>`;
+}
 function render(){
   const root=$('salesRoot');
   if(!root)return;
@@ -294,8 +317,7 @@ function render(){
   const bk=buckets(rg);
   const trend=sparkline(series(data.rows,bk).amount,120,44,'--blue');
   const kchip=(value,label)=>value===null?'':value===0?'<span class="sl-chip">sin cambio</span>':`<span class="sl-chip ${value>0?'up':'dn'}">${value>0?'+':''}${value}%${label?' vs '+esc(label):''}</span>`;
-  const filter=data.options.length>1?`<select data-sl="filter" aria-label="${data.byBrand?'Marca':(tabDef().source==='coffee'?'Máquina':'Categoría')}"><option value="">${data.byBrand?'Todas las marcas':(tabDef().filterLabel||'Todas las categorías')}</option>${data.options.map(option=>`<option value="${esc(option)}"${S.filter===option?' selected':''}>${esc(option)}</option>`).join('')}</select>`:'';
-  const bar=`<div class="sl-bar">${tabs}<div class="sl-sel"><select data-sl="range" aria-label="Período">${rangeOptions(data,rg)}</select>${filter}</div></div>`;
+  const bar=`<div class="sl-bar">${tabs}<div class="sl-sel"><select data-sl="range" aria-label="Período">${rangeOptions(data,rg)}</select></div></div>`+subTabs(data,rg);
   const hint=rg.partial?`<div class="sl-hint">${esc(rg.label[0].toUpperCase()+rg.label.slice(1))} hasta el ${dmy(rg.to)} · comparado con los mismos días de ${esc(rg.prev.label)}</div>`:'';
   const noAmount=tabDef().source==='coffee'?data.rows.filter(row=>row.sold_on>=rg.from&&row.sold_on<=rg.to&&(row.amount===null||row.amount===undefined)).length:0;
   const pending=noAmount?`<div class="sl-hint">${fmt(noAmount)} ${plural(noAmount,'venta de café aún no tiene','ventas de café aún no tienen')} monto ni nombre (se importaron antes). Vuelve a subir el informe del POS con «Importar ventas» para completarlos.</div>`:'';
@@ -306,12 +328,15 @@ function render(){
     <div class="sl-k"><span>Con ventas</span><b>${cur.list.length} <small>de ${data.products.length}</small></b><div class="sl-prog"><i style="width:${data.products.length?Math.round(cur.list.length/data.products.length*100):0}%"></i></div></div></div>`;
   let body;
   if(!data.rows.length){
-    body=`<div class="sl-note">Aún no hay ventas guardadas de ${esc(tabDef().label.toLowerCase())}. Sube el «Informe de Ventas por Artículos» del POS con «Importar ventas» (arriba) y aparecerán aquí.</div>`;
+    body=S.filter&&data.allRows.length?`<div class="sl-note">Aún no hay ventas guardadas de ${esc(S.filter)}. Aparecerán aquí cuando el informe del POS traiga alguno de sus productos.</div>`:`<div class="sl-note">Aún no hay ventas guardadas de ${esc(tabDef().label.toLowerCase())}. Sube el «Informe de Ventas por Artículos» del POS con «Importar ventas» (arriba) y aparecerán aquí.</div>`;
   }else{
     const months=monthsHtml(data,rg);
     body=`<div class="sl-two${months?'':' one'}">${chartHtml(data,rg)}${months}</div>`+(cur.list.length?tableHtml(data,cur,prev,rg):'<div class="sl-note">No hay ventas en este período.</div>');
   }
   root.innerHTML=head+bar+hint+pending+kpis+body;
+  // La fila de sub-pestañas se redibuja: se deja a la vista la elegida (en celular la fila se desliza).
+  const on=root.querySelector('.sl-sub button.on');
+  if(on&&on.dataset.v){const box=on.parentElement;box.scrollLeft=Math.max(0,on.offsetLeft-(box.clientWidth-on.offsetWidth)/2)}
 }
 
 /* --------------------------------------------------------------- eventos */
@@ -320,6 +345,7 @@ function onClick(event){
   if(!target)return;
   const action=target.dataset.sl;
   if(action==='tab'){S.tab=target.dataset.v;S.filter='';S.range=null;S.sel=null;load();return}
+  if(action==='sub'){S.filter=target.dataset.v;S.sel=null;render();return}
   if(action==='bar'){S.sel=Number(target.dataset.i);render();return}
   if(action==='month'){S.range='m:'+target.dataset.v;S.sel=null;render();return}
   if(action==='reload')load(true);

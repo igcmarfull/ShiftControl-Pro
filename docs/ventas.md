@@ -1,6 +1,6 @@
 # Ventas
 
-Módulo `src/modules/sales/` (vista `sales`, menú Dinero y reportes → Ventas, solo administrador). Muestra cuánto se vende por producto, a partir del informe del POS, en cuatro pestañas: **Lubricantes**, **Cigarros**, **Energéticas** (productos de Tienda con categoría «Energéticas») y **Tienda**. Es independiente del stock: no descuenta ni modifica inventario. El café no entra aquí: se cuadra en «Máquinas de café» (`docs/maquinas-cafe.md`).
+Módulo `src/modules/sales/` (vista `sales`, menú Dinero y reportes → Ventas, solo administrador). Muestra cuánto se vende por producto, a partir del informe del POS, en pestañas: **Lubricantes**, **Cigarros**, **Tienda** (con sub-pestañas por categoría y el total) y **Café**. Es independiente del stock: no descuenta ni modifica inventario. El café no entra aquí: se cuadra en «Máquinas de café» (`docs/maquinas-cafe.md`).
 
 ## Estado
 
@@ -34,9 +34,16 @@ Pestañas y filtros (período y categoría o marca) en la misma fila; tarjeta pr
 - Reversión: `supabase/rollback/20261018120000_coffee_sales_amount.rollback.sql` (vuelve a la función anterior y deja las columnas). Pruebas: `supabase/tests/maquinas_cafe_local.sql` (46 comprobaciones).
 - **Orden de despliegue:** aplicar la migración primero (es aditiva y compatible con la pantalla actual) y después fusionar el código; si la pantalla nueva llega antes, la consulta de `amount` falla.
 
+## Sub-pestañas por categoría (21-12-2026)
+
+- Bajo las pestañas hay una segunda fila de sub-pestañas en vez del selector de categoría. La primera es el total («Toda la tienda» en Tienda, «Todo» en Lubricantes y Cigarros, «Todas las máquinas» en Café); después viene cada categoría en orden alfabético, con «Sin categoría» al final. Si la pestaña tiene una sola categoría y varias marcas, las sub-pestañas son las marcas (como antes el selector).
+- Cada sub-pestaña muestra lo vendido en el período elegido; «—» si no vendió nada.
+- **Tienda** muestra el inventario completo sin café: energéticas, hot dogs, bebidas, dulces, etc. suman en «Toda la tienda». Un producto con «hot dog» en el nombre y otra categoría (por ejemplo una promo) se cuenta en la sub-pestaña Hot dog.
+- En celular la fila se desliza de lado y deja a la vista la sub-pestaña elegida.
+
 ## Pestañas y gráficos (17-10-2026)
 
-- Pestañas: Lubricantes · Cigarros · **Energéticas** · **Hot dogs** · **Tienda** · Café. Energéticas y Hot dogs salen del inventario de Tienda por la categoría del producto (`Energéticas`, `Hot dog` o un nombre que contenga «hot dog»). **Tienda** muestra el resto de los productos de ese inventario, sin energéticas, sin hot dogs y sin café, así que ya no repite lo de las otras pestañas.
+- Pestañas: Lubricantes · Cigarros · **Tienda** · Café. Desde el 21-12-2026 Energéticas y Hot dogs ya no son pestañas aparte: son sub-pestañas de Tienda (ver «Sub-pestañas por categoría»).
 - Solo aparecen en Ventas los productos que están en el catálogo del inventario: una venta de un código que no existe en Inventarios se ignora al importar. Para ver más productos de la tienda hay que crearlos primero en Inventarios (o ampliar la importación a productos fuera del catálogo; no hecho).
 - «Venta por día»: tocar o pasar el mouse por una barra muestra su día, el monto y las unidades en una línea bajo el gráfico (por defecto, el día de más ventas). En pantallas anchas con hasta 20 barras, todas llevan su valor; en celular solo la más alta y el resto por toque.
 - «Por mes»: cada mes se puede tocar para abrir su propio gráfico por día. Un mes con unidades pero sin monto (ventas de café anteriores a la migración de montos) dice «sin monto» y muestra las unidades.

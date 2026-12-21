@@ -12,6 +12,14 @@
 .sl-tabs button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 3px rgba(20,30,60,.12)}
 .sl-sel{display:flex;gap:8px;align-items:center;min-width:0}
 .sl-sel select{padding:9px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:650;max-width:100%;min-width:0;box-sizing:border-box}
+.sl-sub{position:relative;display:flex;gap:6px;align-items:stretch;margin:-6px 0 16px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin}
+.sl-sub button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 13px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap;flex:none;text-align:left}
+.sl-sub button small{font-size:11.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+@media (hover:hover){.sl-sub button:hover{border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}}
+.sl-sub button.on{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-fg)}
+.sl-sub button.on small{color:inherit;opacity:.8}
+.sl-sub button.zero:not(.on){color:var(--muted)}
+.sl-sub-sep{flex:none;width:1px;margin:6px 2px;background:var(--line)}
 .sl-hint{font-size:12px;color:var(--muted);margin:-8px 0 14px;text-align:right}
 .sl-kpis{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:14px;margin-bottom:16px}
 .sl-k{padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);min-width:0}
