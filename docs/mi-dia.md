@@ -66,6 +66,7 @@ select cron.schedule(
   select net.http_post(
     url := 'https://uhbfmgywxmlmdaacnorr.supabase.co/functions/v1/notify',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'TU_CRON_SECRET'),
+    timeout_milliseconds := 30000,
     body := '{"event":"day"}'::jsonb
   );
   $$
@@ -73,6 +74,16 @@ select cron.schedule(
 ```
 
 Para sacarlo: `select cron.unschedule('shiftcontrol-mi-dia');`
+
+`timeout_milliseconds` es importante: por defecto `pg_net` espera solo 5 segundos y la función puede tardar más
+(recorre todas las empresas). Si se corta, `net._http_response` queda con `status_code` vacío. Para agregarlo a
+trabajos ya creados sin volver a escribir el secreto:
+
+```sql
+select cron.alter_job(jobid, command := replace(command, 'body :=', 'timeout_milliseconds := 30000, body :='))
+from cron.job
+where jobname in ('shiftcontrol-mi-dia', 'shiftcontrol-aviso-diario') and command not like '%timeout_milliseconds%';
+```
 
 ## Pruebas
 

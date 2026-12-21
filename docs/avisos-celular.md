@@ -70,6 +70,7 @@ el resto de la app no cambia.
      select net.http_post(
        url := 'https://uhbfmgywxmlmdaacnorr.supabase.co/functions/v1/notify',
        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', 'TU_CRON_SECRET'),
+       timeout_milliseconds := 30000,
        body := '{"event":"daily"}'::jsonb
      );
      $$
