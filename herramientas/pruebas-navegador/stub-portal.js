@@ -1,5 +1,5 @@
 // Cliente de Supabase falso para el portal de trabajadoras (lo usan las pruebas en navegador).
-// Simula worker_portal_data y las RPC del portal; window.__calls registra lo llamado.
+// Simula worker_portal_data y las RPC del portal; window.__WP_RPC[nombre] responde otras RPC; window.__calls registra lo llamado.
 (function(){
   const USER={id:'u-w0',email:'camila.r@correo.cl'};
   const EMP=window.__WORKER_EMP||'e0';
@@ -39,7 +39,9 @@
   }
   function result(table,state){
     const one=state.single;let data=null,error=null;
-    if(table==='profiles')data={id:USER.id,display_name:'Camila Rojas',active:true};
+    const rpcName=table.startsWith('rpc:')?table.slice(4):'';
+    if(rpcName&&window.__WP_RPC&&window.__WP_RPC[rpcName]){try{data=window.__WP_RPC[rpcName](state.args||{})}catch(e){error={message:e.message,code:e.code}}}
+    else if(table==='profiles')data={id:USER.id,display_name:'Camila Rojas',active:true};
     else if(table==='company_memberships')data=[];
     else if(table==='rpc:worker_portal_me')data=window.__WP_OFF?null:{company_id:'c1',company_name:'Estación Demo',employee_id:EMP,display_name:'Camila Rojas',email:USER.email};
     else if(table==='rpc:worker_portal_data'){if(window.__WP_FAIL)error={message:'Failed to fetch'};else data=portalData()}

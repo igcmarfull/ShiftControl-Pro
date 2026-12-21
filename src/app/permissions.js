@@ -27,7 +27,8 @@
         'additional',
         'inventory',
         'legal',
-        'pushAlerts'
+        'pushAlerts',
+        'rondas'
       ]),
       actions:Object.freeze([
         'attendance.manage',
@@ -70,7 +71,9 @@
         'inventory',
         'coffee',
         'legal',
-        'pushAlerts'
+        'pushAlerts',
+        'rondas',
+        'reposicion'
       ]),
       actions:Object.freeze([
         'attendance.manage',

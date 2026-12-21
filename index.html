@@ -4905,6 +4905,11 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/tanks/fuel-reports.css?v=20261221-dia">
 <link rel="stylesheet" href="src/modules/codiva/codiva.css?v=20261221-codiva-tk2">
 <link rel="stylesheet" href="src/modules/daily/daily.css?v=20261221-dia">
+<link rel="stylesheet" href="src/modules/rounds/rounds.css?v=20270101-operacion">
+<link rel="stylesheet" href="src/modules/restock/restock.css?v=20270101-operacion">
+<link rel="stylesheet" href="src/modules/inspections/inspections.css?v=20270101-operacion">
+<link rel="stylesheet" href="src/modules/week-agenda/week-agenda.css?v=20270101-operacion">
+<link rel="stylesheet" href="src/modules/cases/cases.css?v=20270101-operacion">
 <link rel="stylesheet" href="src/modules/open-shifts/open-shifts.css?v=20261229-turnos">
 <link rel="stylesheet" href="src/modules/month-summary/month-summary.css?v=20261230-cuatro">
 <link rel="stylesheet" href="src/modules/extra-cost/extra-cost.css?v=20261230-cuatro">
@@ -5894,6 +5899,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-ajustes.css?v=20261218-pulido">
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 <link rel="stylesheet" href="src/modules/worker-portal/worker-portal.css?v=20261231-tienda">
+<link rel="stylesheet" href="src/modules/worker-portal/worker-portal-extras.css?v=20270101-operacion">
 <link rel="stylesheet" href="src/ui-control.css?v=20261224-control">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261219-auditoria">
@@ -6036,6 +6042,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn active role-chief-visible" data-view="operational-home"><span>◆</span>Inicio operativo</button>
     <button class="nav-btn role-admin-visible" data-view="admin-inbox"><span>▧</span>Bandeja ADMIN</button>
     <button class="nav-btn role-admin-visible" data-view="dia"><span>⇪</span>Mi día</button>
+    <button class="nav-btn role-admin-visible" data-view="semana"><span>▤</span>La semana</button>
+    <button class="nav-btn role-admin-visible" data-view="casos"><span>⌕</span>Casos para revisar</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="today"><span>◉</span>Operación del día</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="dashboard"><span>◫</span>Centro ejecutivo</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="workcenter"><span>▣</span>Centro de trabajo <span id="workcenterNavBadge" class="v52-nav-badge">0</span></button>
@@ -6043,6 +6051,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="incidents"><span>!</span>Incidencias</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="checklists"><span>✓</span>Checklist operativo</button>
     <button class="nav-btn role-admin-visible" data-view="maintenance"><span>⚒</span>Mantenciones</button>
+    <button class="nav-btn role-admin-visible" data-view="inspections"><span>⛨</span>Fiscalizaciones</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="rondas"><span>⌗</span>Rondas</button>
+    <button class="nav-btn role-admin-visible role-chief-visible" data-view="reposicion"><span>⇡</span>Reposición</button>
     <button class="nav-btn role-admin-visible" data-view="daily-summary"><span>◈</span>Cierre del día</button>
   </div>
 
@@ -6717,6 +6728,11 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="tanks" class="view"><div id="tanksRoot"></div></section>
     <section id="codiva" class="view"><div id="codivaRoot"></div></section>
     <section id="dia" class="view"><div id="diaRoot"></div></section>
+    <section id="semana" class="view"><div id="semanaRoot"></div></section>
+    <section id="casos" class="view"><div id="casosRoot"></div></section>
+    <section id="inspections" class="view"><div id="inspectionsRoot"></div></section>
+    <section id="rondas" class="view"><div id="rondasRoot"></div></section>
+    <section id="reposicion" class="view"><div id="reposicionRoot"></div></section>
     <section id="monthClose" class="view"><div id="monthCloseRoot"></div></section>
     <section id="payments" class="view"><div id="paymentsRoot"></div></section>
     <section id="monthResult" class="view"><div id="monthResultRoot"></div></section>
@@ -18925,7 +18941,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js" integrity="sha384-FwcSWLQVADltHPNUvAcFYVAWQOxfo21+ooyn1d4/w2k41CctUzs4Fn9o3nO11RE7" crossorigin="anonymous"></script>
 <script src="src/config.js?v=20261224-control"></script>
 <script src="src/auth.js?v=20261222-portal"></script>
-<script src="src/app/permissions.js?v=20261224-control"></script>
+<script src="src/app/permissions.js?v=20270101-operacion"></script>
 <script src="src/app/areas.js"></script>
 <script src="src/modules/inventory/inventory-api.js"></script>
 <script src="src/modules/inventory/inventory.js?v=20261231-tienda"></script>
@@ -18977,7 +18993,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/expiries/expiries.js?v=20261224-control"></script>
 <script src="src/live.js?v=20261224-control"></script>
 <script src="src/modules/worker-portal/worker-portal-calc.js?v=20261228-mimes"></script>
-<script src="src/modules/worker-portal/worker-portal.js?v=20261231-tienda"></script>
+<script src="src/modules/worker-portal/worker-portal.js?v=20270101-operacion"></script>
+<script src="src/modules/worker-portal/worker-portal-extras.js?v=20270101-operacion"></script>
 <script src="src/vendor/qrcode-generator.js?v=1.4.4"></script>
 <script src="src/modules/worker-portal/worker-access.js?v=20261223-temas"></script>
 <script src="src/modules/history/history-calc.js?v=20261224-control"></script>
@@ -19014,8 +19031,17 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
 <script src="src/modules/invoices/invoice-pdf.js?v=20261231-combustible"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
-<script src="src/v20-interface.js?v=20261221-dia"></script>
-<script src="src/ui-papel.js?v=20261221-dia"></script>
+<script src="src/modules/rounds/rounds-calc.js?v=20270101-operacion"></script>
+<script src="src/modules/rounds/rounds.js?v=20270101-operacion"></script>
+<script src="src/modules/restock/restock.js?v=20270101-operacion"></script>
+<script src="src/modules/inspections/inspections-calc.js?v=20270101-operacion"></script>
+<script src="src/modules/inspections/inspections.js?v=20270101-operacion"></script>
+<script src="src/modules/week-agenda/week-agenda-calc.js?v=20270101-operacion"></script>
+<script src="src/modules/week-agenda/week-agenda.js?v=20270101-operacion"></script>
+<script src="src/modules/cases/cases-calc.js?v=20270101-operacion"></script>
+<script src="src/modules/cases/cases.js?v=20270101-operacion"></script>
+<script src="src/v20-interface.js?v=20270101-operacion"></script>
+<script src="src/ui-papel.js?v=20270101-operacion"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>

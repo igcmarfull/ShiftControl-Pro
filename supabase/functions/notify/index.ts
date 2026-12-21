@@ -462,6 +462,16 @@ async function runDaily(db: Db, vapid: Vapid) {
 }
 
 // Mi día: corre cada hora; solo hace algo en la hora que eligió cada empresa (Santiago).
+// Reposición antes del peak: a la hora límite, lo que falta reponer (sc_restock_list, migración 20270101120000).
+export function restockText(list: { active?: boolean; ready_by?: number; items?: { name?: string; done_at?: string | null }[] } | null, hour: number): { title: string; body: string } | null {
+  if (!list || !list.active || Number(list.ready_by) !== hour) return null;
+  const items = Array.isArray(list.items) ? list.items : [];
+  const left = items.filter((i) => !i?.done_at);
+  if (!left.length) return null;
+  const names = left.slice(0, 4).map((i) => String(i.name || "Producto")).join(", ") + (left.length > 4 ? ` y ${left.length - 4} más` : "");
+  return { title: `Reposición atrasada: faltan ${left.length} de ${items.length}`, body: `${names}. Revisa la lista en Reposición.` };
+}
+
 async function runDay(db: Db, vapid: Vapid) {
   const now = santiagoNow();
   const hour = Math.floor(now.minutes / 60);
@@ -474,8 +484,14 @@ async function runDay(db: Db, vapid: Vapid) {
     const settings = (state.settings || {}) as Record<string, unknown>;
     const p = dayPrefs(settings);
     const remind = p.remind && hour === p.remindHour, summary = p.summary && hour === p.summaryHour;
-    if (!remind && !summary) continue;
     const company = row.company_id;
+    // Sin la migración de reposición, la llamada falla y no se avisa nada.
+    try {
+      const { data: list, error } = await db.rpc("sc_restock_list", { p_company_id: company, p_day: now.date });
+      const msg = error ? null : restockText(list as Parameters<typeof restockText>[0], hour);
+      if (msg) sent += (await deliver(db, vapid, company, await staffUsers(db, company, "TIENDA"), { ...msg, url: "./?view=reposicion", tag: `reposicion-${now.date}` })).sent;
+    } catch (_e) { /* sigue con el resumen del día */ }
+    if (!remind && !summary) continue;
     const safe = async (q: Promise<{ data: unknown; error: unknown }>) => { try { const r = await q; return r.error ? null : (r.data || []) as Record<string, unknown>[]; } catch (_e) { return null; } };
     const [sales, coffee, imps, brinks] = await Promise.all([
       safe(db.from("sales_history").select("sold_on, amount").eq("company_id", company).in("sold_on", [date, prev]).range(0, 9999)),

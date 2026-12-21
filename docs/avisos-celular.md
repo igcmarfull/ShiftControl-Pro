@@ -94,6 +94,12 @@ select cron.unschedule('shiftcontrol-aviso-diario');
 El evento `day` corre cada hora y solo manda algo a la hora elegida en Mi día. El SQL para programarlo
 está en `docs/mi-dia.md`.
 
+## 5c. Reposición atrasada
+
+El mismo evento `day` revisa la reposición antes del peak: a la hora límite, si quedan productos sin marcar,
+avisa a la jefa de tienda y a la administración. Necesita la migración `20270101120000_rondas_reposicion.sql`;
+ver `docs/operacion.md`.
+
 ## 6. Probar
 
 1. Administración abre «Avisos al celular».

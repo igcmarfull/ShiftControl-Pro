@@ -1,0 +1,29 @@
+/* Reposición antes del peak (restock.js). Usa también .rd de rounds.css para los íconos. */
+.rs-t table{min-width:0}
+.rs-t th{position:static}
+.rs-t td small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.rs-t td.n,.rs-t th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rs-gh td{font-size:11.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--sx-soft);padding-top:8px;padding-bottom:8px}
+.rs-st{white-space:nowrap}
+.rs-st .sx-chip{min-width:150px;justify-content:flex-start}
+.rs-st .btn{margin-left:8px;padding:5px 10px;font-size:12.5px;min-width:96px}
+.rs-why h3{margin:0 0 8px}
+.rs-why ul{margin:0;padding-left:20px;display:grid;gap:6px;color:var(--muted);font-size:13.5px;line-height:1.45}
+.rs-cfg summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none}
+.rs-cfg summary::-webkit-details-marker{display:none}
+.rs-cfg summary h3{margin:0}
+.rs-sw{display:flex;gap:8px;align-items:center;font-size:13.5px;margin:14px 0 4px}
+.rs-cis{display:grid;gap:8px;margin:14px 0 10px}
+.rs-ci{display:grid;grid-template-columns:minmax(0,1.6fr) 120px minmax(0,1fr) auto;gap:10px;align-items:end;padding:10px 12px;border-radius:14px;background:var(--sx-soft)}
+.rs-ci b{display:block;font-size:14px}
+.rs-ci small{display:block;color:var(--muted);font-size:12px}
+.rs-ci label{display:grid;gap:4px;font-size:11.5px;color:var(--muted);font-weight:650}
+.rs-ci input{height:36px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel);color:var(--text);font:inherit;font-size:14px;min-width:0}
+.rs-x{padding:7px 9px}
+.rs-add{width:100%;height:40px;border:1px solid var(--line);border-radius:12px;padding:0 10px;background:var(--panel);color:var(--text);font:inherit}
+@media (max-width:760px){
+  .rs-ci{grid-template-columns:1fr 1fr auto}
+  .rs-ci>div:first-child{grid-column:1/-1}
+  .rs-st .sx-chip{min-width:0}
+  .rs-st .btn{margin:6px 0 0;display:block}
+}

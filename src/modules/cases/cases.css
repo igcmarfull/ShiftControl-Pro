@@ -1,0 +1,26 @@
+/* Casos para revisar (cases.js). */
+.cs svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.cs-c.done{opacity:.8}
+.cs-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:10px}
+.cs-h h3{margin:0}
+.cs-m{font-size:20px;font-variant-numeric:tabular-nums;color:var(--sx-bad);white-space:nowrap}
+.cs-ss{display:grid;gap:8px}
+.cs-s{display:grid;grid-template-columns:200px 1fr auto;gap:12px;align-items:center;padding:9px 12px;border-radius:12px;background:var(--sx-soft)}
+.cs-s .sx-chip{justify-self:start}
+.cs-s b{display:block;font-size:13.5px}
+.cs-s small{display:block;color:var(--muted);font-size:12.5px;margin-top:1px;overflow-wrap:anywhere}
+.cs-s .btn{padding:5px 10px;font-size:12.5px}
+.cs-f{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.cs-f small{color:var(--muted);font-size:12.5px}
+.cs-f .btn svg{margin-right:5px}
+.cs-f .sx-chip+small+.btn,.cs-f .sx-chip+.btn{margin-left:auto}
+.cs-p{display:grid;grid-template-columns:180px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line);font-size:13.5px}
+.cs-p:first-of-type{border-top:0}
+.cs-p span{color:var(--muted)}
+.cs-tg{justify-self:start}
+@media (max-width:760px){
+  .cs-s{grid-template-columns:1fr auto}
+  .cs-s .sx-chip{grid-column:1/-1}
+  .cs-p{grid-template-columns:1fr auto}
+  .cs-p span{grid-column:1/-1;grid-row:2}
+}

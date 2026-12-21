@@ -1,0 +1,32 @@
+/* Fiscalizaciones y auditorías (inspections.js). */
+.in svg,.in-ov svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.in .sx-acts .btn svg,.in-va .btn svg,.in-fh .btn svg{margin-right:5px}
+.in-obs,.in-vs{display:grid;gap:8px}
+.in-ob{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--sx-soft)}
+.in-ob.overdue{box-shadow:inset 3px 0 0 var(--sx-bad)}
+.in-ob.soon{box-shadow:inset 3px 0 0 var(--sx-warn)}
+.in-ob b,.in-v b{display:block;font-size:14px}
+.in-ob small,.in-v small{display:block;color:var(--muted);font-size:12.5px;margin-top:1px}
+.in-chk{width:24px;height:24px;border-radius:8px;border:2px solid var(--line);background:transparent;cursor:pointer;padding:0}
+.in-chk:hover{border-color:var(--sx-ok);background:color-mix(in srgb,var(--sx-ok) 14%,transparent)}
+.in-v{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--sx-soft)}
+.in-vi{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--sx-soft2);color:var(--sx-info)}
+.in-vi svg{width:18px;height:18px}
+.in-ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.in-ch:empty{display:none}
+.in-va{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.in-more{margin-top:10px}
+.in-fh{display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px}
+.in-fos{display:grid;gap:8px}
+.in-fo{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) 150px auto;gap:8px;align-items:center}
+.in-fo>.sx-chip{grid-column:1/-1;justify-self:start}
+.in-fo input{height:38px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--panel);color:var(--text);font:inherit;font-size:13.5px;min-width:0}
+.in-x{padding:7px 9px}
+@media (max-width:760px){
+  .in-v{grid-template-columns:auto 1fr}
+  .in-va{grid-column:1/-1;justify-content:flex-start}
+  .in-ob{grid-template-columns:auto 1fr}
+  .in-ob>.sx-chip{grid-column:2;justify-self:start}
+  .in-fo{grid-template-columns:1fr 1fr auto}
+  .in-fo>input:first-child{grid-column:1/-1}
+}

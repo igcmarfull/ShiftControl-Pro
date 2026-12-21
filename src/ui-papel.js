@@ -44,6 +44,11 @@
     lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2"/>',
     sheet:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/>',
     upday:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    agenda:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M7 13.5h2M11 13.5h2M15 13.5h2M7 16.5h2M11 16.5h2"/>',
+    cases:'<circle cx="10.5" cy="10.5" r="6"/><path d="m20 20-5-5M10.5 7.5v3.5M10.5 13.5h.01"/>',
+    inspect:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    qr:'<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path d="M14 14h3v3h-3zM20.5 14v.01M14 20.5h.01M17 20.5h3.5V17"/>',
+    restock:'<path d="M3 7.5 12 3l9 4.5-9 4.5z"/><path d="M3 7.5V17l9 4.5 9-4.5V7.5M12 12v9.5"/>',
     hourglass:'<path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/>',
     weeksum:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9h16M8 3v4M16 3v4M8 17v-3M12 17v-5M16 17v-2"/>',
     sign:'<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/><path d="M13 20h7"/>',
@@ -51,7 +56,7 @@
     portal:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/><circle cx="12" cy="9" r="2"/><path d="M9.5 14a2.5 2.5 0 0 1 5 0"/>',
     paycal:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 12.5v5M13.6 13.4h-2.3a1 1 0 0 0 0 2h1.4a1 1 0 0 1 0 2h-2.3"/>'
   };
-  const MAP={'operational-home':'home','admin-inbox':'inbox','daily-summary':'moon','today':'sun','dashboard':'layout','workcenter':'work','actual':'clock','execution':'check','absences':'userx','incidents':'alert','checklists':'list','handoff':'swap','planning':'cal','weekly':'week','employees':'users','evaluations':'star','additional':'clockplus','finance':'dollar','team':'team','reports':'report','audit':'history','settings':'gear','invoices':'receipt','invcost':'calc','documents':'doc','salesAnalysis':'trend','rolPlanning':'repeat','suppliers':'truck','coffee':'cup','sales':'bag','inventory':'box','fuel':'drop','tanks':'tank','maintenance':'wrench','requests':'request','monthClose':'lock','payments':'paycal','monthResult':'result','signDocs':'sign','extraCost':'chart','workerAccess':'portal','history':'restore','legal':'shield','pushAlerts':'bell','weekSummary':'weeksum','expiries':'hourglass','codiva':'sheet','dia':'upday'};
+  const MAP={'operational-home':'home','admin-inbox':'inbox','daily-summary':'moon','today':'sun','dashboard':'layout','workcenter':'work','actual':'clock','execution':'check','absences':'userx','incidents':'alert','checklists':'list','handoff':'swap','planning':'cal','weekly':'week','employees':'users','evaluations':'star','additional':'clockplus','finance':'dollar','team':'team','reports':'report','audit':'history','settings':'gear','invoices':'receipt','invcost':'calc','documents':'doc','salesAnalysis':'trend','rolPlanning':'repeat','suppliers':'truck','coffee':'cup','sales':'bag','inventory':'box','fuel':'drop','tanks':'tank','maintenance':'wrench','requests':'request','monthClose':'lock','payments':'paycal','monthResult':'result','signDocs':'sign','extraCost':'chart','workerAccess':'portal','history':'restore','legal':'shield','pushAlerts':'bell','weekSummary':'weeksum','expiries':'hourglass','codiva':'sheet','dia':'upday','semana':'agenda','casos':'cases','inspections':'inspect','rondas':'qr','reposicion':'restock'};
   const SVG_ATTR='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
   const FAV_KEY='shiftcontrol.nav.favorites';
   const STAR='<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>';

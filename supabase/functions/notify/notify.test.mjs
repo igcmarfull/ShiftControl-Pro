@@ -161,4 +161,17 @@ await ok('mi día: jornada, horas, lo que falta y el texto del resumen', async (
   assert.strictEqual(N.dayText({ date: '2026-12-19' }).body, 'Todavía no se ha subido nada de esta jornada.');
 });
 
+await ok('reposición: avisa a la hora límite solo si falta algo', () => {
+  const items = [{ name: 'Bebida 1,5 L', done_at: null }, { name: 'Agua 500 ml', done_at: '2026-12-21T16:10:00Z' }, { name: 'Hielo', done_at: null }];
+  const m = N.restockText({ active: true, ready_by: 17, items }, 17);
+  assert.strictEqual(m.title, 'Reposición atrasada: faltan 2 de 3');
+  assert.strictEqual(m.body, 'Bebida 1,5 L, Hielo. Revisa la lista en Reposición.');
+  assert.strictEqual(N.restockText({ active: true, ready_by: 17, items }, 16), null, 'otra hora');
+  assert.strictEqual(N.restockText({ active: false, ready_by: 17, items }, 17), null, 'apagada');
+  assert.strictEqual(N.restockText({ active: true, ready_by: 17, items: items.map((i) => ({ ...i, done_at: 'x' })) }, 17), null, 'todo listo');
+  assert.strictEqual(N.restockText(null, 17), null);
+  const many = Array.from({ length: 6 }, (_, i) => ({ name: `P${i}` }));
+  assert.match(N.restockText({ active: true, ready_by: 9, items: many }, 9).body, /P0, P1, P2, P3 y 2 más/);
+});
+
 console.log(`notify: ${n} pruebas OK`);

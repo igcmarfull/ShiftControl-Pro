@@ -14,6 +14,8 @@
    con worker_portal_sign_docs y se acepta con worker_portal_sign_doc
    (migración 20261230120000); el PDF se abre con un enlace firmado del
    bucket sign-documents. Sin esa migración la tarjeta no aparece.
+   Las rondas con QR y la reposición antes del peak están en worker-portal-extras.js, que se engancha aquí
+   con window.WorkerPortalExtras (tarjetas, hojas y botones). Si ese archivo falla, el portal sigue igual.
    Cálculos en worker-portal-calc.js; estilos y los 6 temas en
    worker-portal.css. El tema se guarda en este equipo
    (shiftcontrol.portal.prefs, se conserva al cerrar sesión). */
@@ -105,7 +107,16 @@ async function load(){
   }
   S.loading=false;
   render();
-  if(S.data){loadOpen();loadSign();loadQc()}
+  if(S.data){loadOpen();loadSign();loadQc();ext('load')}
+}
+
+// Agregados (worker-portal-extras.js). Un error en uno no rompe el portal.
+const extApi=()=>({state:S,client,render,toast,esc,svg,missingFunction,friendly,model,
+  openSheet:name=>{S.sheet=name;render();root?.querySelector('[data-wp-sheet]')?.focus({preventScroll:true})},closeSheet});
+function ext(hook,...args){
+  const out=[];
+  (window.WorkerPortalExtras||[]).forEach(x=>{try{if(typeof x[hook]==='function')out.push(x[hook](extApi(),...args))}catch(error){console.error('Portal (agregado)',error)}});
+  return out;
 }
 
 // Documentos para leer y firmar. Sin la función en el servidor, la tarjeta no aparece.
@@ -888,6 +899,7 @@ function vacHtml(m){
 
 function sheetHtml(m){
   const map={form:['Nueva solicitud',()=>formHtml(m)],menu:['Mi cuenta',()=>menuHtml(m)],vac:['Tus vacaciones',()=>vacHtml(m)],take:['¿Tomas este turno?',()=>takeHtml(m)],sign:['Para leer y firmar',()=>signHtml()],qc:['Conteo rápido',()=>qcHtml()]};
+  (window.WorkerPortalExtras||[]).forEach(x=>{const sh=x.sheets?.[S.sheet];if(sh&&!map[S.sheet])map[S.sheet]=[sh[0],()=>{try{return sh[1](extApi(),m)}catch(error){console.error(error);return ''}}]});
   const [title,body]=map[S.sheet]||[];
   if(!body)return '';
   return `<div class="wp-sheet-bg" data-wp-close></div><div class="wp-sheet sh-${S.sheet}" role="dialog" aria-modal="true" aria-label="${esc(title)}" tabindex="-1" data-wp-sheet="${esc(S.sheet)}">
@@ -940,7 +952,7 @@ function render(){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
     m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m)+signedCard():signCard()+qcCard(m)+offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m)+signedCard():signCard()+qcCard(m)+ext('card',m).join('')+offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
   }
   const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';
@@ -1005,6 +1017,7 @@ function onClick(event){
   const t=event.target.closest('button,[data-wp-close]');
   if(!t||!root.contains(t))return;
   const ds=t.dataset;
+  if(ext('click',ds,t).some(Boolean))return;
   if(ds.wpTab){S.tab=ds.wpTab;S.sheet=null;if(S.tab==='mine'&&(!S.mine||Date.now()-S.mineAt>5*60000))loadMine();render();root.querySelector('.wp-main')?.scrollTo(0,0);return}
   if(ds.wpMineRetry!==undefined){loadMine();return}
   if(ds.wpMineAll!==undefined){S.mineAll=!S.mineAll;render();return}
@@ -1038,6 +1051,7 @@ function onClick(event){
 }
 
 function onInput(event){
+  if(ext('input',event).some(Boolean))return;
   const qcId=event.target.dataset?.wpQc;
   if(qcId){
     S.qcForm[qcId]=event.target.value;
@@ -1071,7 +1085,7 @@ function boot(){
     root.addEventListener('input',onInput);
     root.addEventListener('change',onInput);
     document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.sheet)closeSheet()});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();else if(!document.hidden&&S.booted&&S.openState==='ok'){loadOpen();if(S.signState==='ok')loadSign();if(S.qcState==='ok')loadQc()}if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.booted&&Date.now()-S.loadedAt>5*60000)load();else if(!document.hidden&&S.booted&&S.openState==='ok'){loadOpen();if(S.signState==='ok')loadSign();if(S.qcState==='ok')loadQc();ext('load')}if(!document.hidden&&S.tab==='mine'&&Date.now()-S.mineAt>5*60000)loadMine()});
     darkQuery?.addEventListener?.('change',()=>{if(S.prefs.follow)render()});
     setInterval(tick,30000);
   }

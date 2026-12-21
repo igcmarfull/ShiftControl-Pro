@@ -1,0 +1,34 @@
+/* Agregados del portal (worker-portal-extras.js): hoja «Ronda» y reposición antes del peak. */
+#workerPortal .sh-ronda .wp-offer-b>:only-child,#workerPortal .sh-restock .wp-offer-b>:only-child{grid-column:1/-1}
+#workerPortal .wp-xr-pt{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;margin:2px 0 6px}
+#workerPortal .wp-xr-pt b{display:block;font-size:18px;line-height:1.2}
+#workerPortal .wp-xr-pt small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+#workerPortal .wp-xr-q{margin:14px 0 8px;font-weight:700;font-size:14.5px}
+#workerPortal .wp-xr-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#workerPortal .wp-xr-opts button{min-height:48px;border:1px solid var(--line);border-radius:14px;background:transparent;color:inherit;font:inherit;font-size:14.5px;font-weight:650;cursor:pointer}
+#workerPortal .wp-xr-opts button.on{border-color:var(--wp-accent,#2f6fe0);background:color-mix(in srgb,var(--wp-accent,#2f6fe0) 14%,transparent);color:var(--wp-accent,#2f6fe0)}
+#workerPortal .wp-xr-note{display:grid;gap:6px;margin:14px 0 14px;font-size:13px;color:var(--muted)}
+#workerPortal .wp-xr-note input{height:44px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:transparent;color:inherit;font:inherit;font-size:15px}
+#workerPortal .wp-xr-err{margin:6px 0 16px;font-size:14.5px;line-height:1.45}
+#workerPortal .wp-xr-ok{display:grid;justify-items:center;text-align:center;gap:4px;padding:12px 0 18px}
+#workerPortal .wp-xr-ok>span{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;background:color-mix(in srgb,#16a34a 16%,transparent);color:#16a34a;margin-bottom:6px}
+#workerPortal .wp-xr-ok>span svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
+#workerPortal .wp-xr-ok b{font-size:18px}
+#workerPortal .wp-xr-ok small{color:var(--muted);font-size:13.5px}
+#workerPortal .wp-xr-ok em{font-style:normal;font-weight:700;margin-top:6px;font-size:14px}
+#workerPortal .wp-xp .wp-sign-i svg,#workerPortal .wp-xr-pt .wp-sign-i svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#workerPortal .wp-xp .wp-primary svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#workerPortal .wp-xp-bar{height:6px;border-radius:99px;background:color-mix(in srgb,currentColor 10%,transparent);overflow:hidden}
+#workerPortal .wp-xp-bar i{display:block;height:100%;border-radius:99px;background:var(--wp-accent,#2f6fe0)}
+#workerPortal .wp-xp-g{margin:12px 0 4px}
+#workerPortal .wp-xp-g>small{display:block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+#workerPortal .wp-xp-row{width:100%;display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;text-align:left;padding:11px 10px;margin:0 0 6px;border:1px solid var(--line);border-radius:14px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+#workerPortal .wp-xp-row>i{width:26px;height:26px;border-radius:9px;border:2px solid var(--line);display:grid;place-items:center;color:transparent}
+#workerPortal .wp-xp-row>i svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round}
+#workerPortal .wp-xp-row b{display:block;font-size:14.5px;line-height:1.25}
+#workerPortal .wp-xp-row small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+#workerPortal .wp-xp-row em{font-style:normal;font-size:12.5px;font-weight:700;color:var(--wp-accent,#2f6fe0);white-space:nowrap}
+#workerPortal .wp-xp-row.on>i{background:#16a34a;border-color:#16a34a;color:#fff}
+#workerPortal .wp-xp-row.on em{color:#16a34a}
+#workerPortal .wp-xp-row.on b{text-decoration:line-through;text-decoration-thickness:1px;opacity:.75}
+#workerPortal .wp-xp-row:disabled{opacity:.6}
