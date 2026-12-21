@@ -161,7 +161,7 @@ export function pushPrefs(settings: Record<string, unknown>): Prefs {
   const ev = (raw.events || {}) as Record<string, unknown>;
   const on = (k: string) => ev[k] !== false;
   return {
-    events: { requests: on("requests"), answers: on("answers"), shifts: on("shifts"), swaps: on("swaps"), reminders: on("reminders"), expiries: on("expiries"), fuel: on("fuel") },
+    events: { requests: on("requests"), answers: on("answers"), shifts: on("shifts"), swaps: on("swaps"), reminders: on("reminders"), expiries: on("expiries"), fuel: on("fuel"), notices: on("notices"), spills: on("spills"), todos: on("todos") },
     quietFrom: typeof raw.quietFrom === "string" ? raw.quietFrom : "22:00",
     quietTo: typeof raw.quietTo === "string" ? raw.quietTo : "07:00",
   };
@@ -175,6 +175,30 @@ const recent = (iso: unknown, minutes = 30) => {
   const t = Date.parse(String(iso || ""));
   return Number.isFinite(t) && Date.now() - t < minutes * 60000 && t - Date.now() < 5 * 60000;
 };
+
+// Comunicados: a quién le llega (activas del área del aviso o de una persona) sin contar a las que ya lo leyeron.
+export function noticeTargets(state: Record<string, unknown>, item: { area?: string | null; employee_id?: string | null }, acked: string[]): string[] {
+  const done = new Set(acked.map(String));
+  const employees = (Array.isArray(state.employees) ? state.employees : []) as Record<string, unknown>[];
+  return employees
+    .filter((e) => e && e.active !== false && String(e.active) !== "false")
+    .filter((e) => item.employee_id ? String(e.id) === String(item.employee_id) : !item.area || areaOfEmployee(e) === item.area)
+    .map((e) => String(e.id))
+    .filter((id) => !done.has(id));
+}
+
+// Mis pendientes (state.todos): el aviso de las 08:00 con los de hoy y los atrasados.
+export function todoMorning(state: Record<string, unknown>, today: string): { title: string; body: string } | null {
+  const list = ((Array.isArray(state.todos) ? state.todos : []) as Record<string, unknown>[])
+    .filter((t) => t && !t.doneAt && String(t.text || "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(String(t.date || "")));
+  const hoy = list.filter((t) => t.date === today).map((t) => String(t.text).trim()).sort((a, b) => a.localeCompare(b, "es"));
+  const late = list.filter((t) => String(t.date) < today).length;
+  if (!hoy.length && !late) return null;
+  const s = (n: number) => (n === 1 ? "" : "s");
+  const title = hoy.length ? `Hoy tienes ${hoy.length} pendiente${s(hoy.length)}` : `Tienes ${late} pendiente${s(late)} atrasado${s(late)}`;
+  const body = [hoy.slice(0, 3).join(" · "), hoy.length && late ? `Y ${late} atrasado${s(late)}.` : ""].filter(Boolean).join(". ");
+  return { title, body: body || "Revísalos en Mis pendientes." };
+}
 
 // Documentos de la ficha con fecha de vencimiento: los que vencen en 30, 7, 1 o 0 días.
 export function expiringDocs(state: Record<string, unknown>, today: string): { name: string; doc: string; date: string; days: number }[] {
@@ -491,6 +515,14 @@ async function runDay(db: Db, vapid: Vapid) {
       const msg = error ? null : restockText(list as Parameters<typeof restockText>[0], hour);
       if (msg) sent += (await deliver(db, vapid, company, await staffUsers(db, company, "TIENDA"), { ...msg, url: "./?view=reposicion", tag: `reposicion-${now.date}` })).sent;
     } catch (_e) { /* sigue con el resumen del día */ }
+    // Mis pendientes: a las 08:00, a la administración.
+    if (hour === 8 && pushPrefs(settings).events.todos) {
+      const msg = todoMorning(state, now.date);
+      if (msg) {
+        const { data: adminRows } = await db.from("company_memberships").select("user_id").eq("company_id", company).eq("active", true).eq("role", "ADMIN");
+        sent += (await deliver(db, vapid, company, ((adminRows || []) as { user_id: string }[]).map((m) => m.user_id), { ...msg, url: "./?view=pendientes", tag: `pendientes-${now.date}` })).sent;
+      }
+    }
     if (!remind && !summary) continue;
     const safe = async (q: Promise<{ data: unknown; error: unknown }>) => { try { const r = await q; return r.error ? null : (r.data || []) as Record<string, unknown>[]; } catch (_e) { return null; } };
     const [sales, coffee, imps, brinks] = await Promise.all([
@@ -720,6 +752,39 @@ async function handle(req: Request): Promise<Response> {
     const to = (await staffUsers(db, caller.companyId, "ISLA")).filter((id) => id !== caller.userId);
     return jsonResponse(await deliver(db, vapid, caller.companyId, to, {
       title: alert.title, body: alert.body.slice(0, 300), url: "./?view=tanks", tag: `combustible-${alert.report.date}`, silent,
+    }));
+  }
+
+  if (event === "notice") {
+    if (!prefs.events.notices) return skip("apagado");
+    if (caller.role !== "ADMIN") return jsonResponse({ error: "No autorizado." }, 403);
+    const { data: item } = await db.from("portal_items").select("id, kind, title, body, area, employee_id, active, created_at").eq("company_id", caller.companyId).eq("id", String(body.itemId || "")).maybeSingle();
+    if (!item || item.kind !== "notice" || !item.active) return skip("sin comunicado vigente");
+    const remind = body.remind === true;
+    if (!remind && !recent(item.created_at)) return skip("comunicado antiguo");
+    const { data: acks } = await db.from("portal_acks").select("employee_id").eq("item_id", item.id);
+    const ids = noticeTargets(state, item, ((acks || []) as { employee_id: string }[]).map((a) => a.employee_id));
+    const to = [...(await workerUsers(db, caller.companyId, ids)).values()];
+    const text = String(item.body || "").replace(/\s+/g, " ").trim();
+    return jsonResponse(await deliver(db, vapid, caller.companyId, to, {
+      title: remind ? `Recordatorio: ${String(item.title).slice(0, 80)}` : String(item.title).slice(0, 100),
+      body: remind ? "Ábrelo en tu portal y toca «Entendido»." : (text.slice(0, 180) || "Ábrelo en tu portal."), url: "./", tag: `aviso-${item.id}`, silent,
+    }));
+  }
+
+  if (event === "spill") {
+    if (!prefs.events.spills) return skip("apagado");
+    const { data: rep } = await db.from("portal_reports").select("id, kind, employee_id, employee_name, data, created_at").eq("company_id", caller.companyId).eq("id", String(body.reportId || "")).maybeSingle();
+    if (!rep || rep.kind !== "spill") return skip("sin derrame");
+    if (caller.role === "WORKER" && String(rep.employee_id) !== caller.employeeId) return jsonResponse({ error: "No autorizado." }, 403);
+    if (!recent(rep.created_at)) return skip("derrame antiguo");
+    const d = (rep.data || {}) as Record<string, unknown>;
+    const liters = Number(String(d.liters || "").replace(",", "."));
+    if (!(liters > 20)) return skip("derrame menor");
+    const to = (await staffUsers(db, caller.companyId, "ISLA")).filter((id) => id !== caller.userId);
+    return jsonResponse(await deliver(db, vapid, caller.companyId, to, {
+      title: `Derrame de ${liters.toLocaleString("es-CL")} litros`, body: `${String(d.place || "Sin lugar").slice(0, 80)} · lo registró ${String(rep.employee_name || "una trabajadora").slice(0, 60)}.${d.action ? ` ${String(d.action).slice(0, 120)}` : ""}`,
+      url: "./?view=residuos", tag: `derrame-${rep.id}`, silent: false,
     }));
   }
 

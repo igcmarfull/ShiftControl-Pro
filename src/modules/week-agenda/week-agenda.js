@@ -18,7 +18,7 @@ const money=v=>`$${Math.round(Number(v)||0).toLocaleString('es-CL')}`;
 const dm=iso=>`${iso.slice(8,10)}-${iso.slice(5,7)}`;
 const WD=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 const wd=iso=>WD[new Date(`${iso}T12:00:00`).getDay()];
-const LEGEND=[['fuel','Combustible'],['pay','Pagos'],['due','Vencimientos y feriados'],['people','Personas']];
+const LEGEND=[['todo','Mis pendientes'],['fuel','Combustible'],['pay','Pagos'],['due','Vencimientos y feriados'],['people','Personas']];
 
 function gather(){
   const st=appState()||{},t=today();
@@ -33,7 +33,9 @@ function gather(){
       fuel=W().fuelOrderDates(au.tanks.filter(x=>x.product!=='KERO'&&x.days!==null).map(x=>({label:FR.productName?.(x.product)||x.label,days:x.days})),au.date,orderDays);
     }
   }catch(_e){}
-  return W().build({state:st,today:t,payments,docs,fuel});
+  let todos=[];
+  try{todos=window.TodosUI?.forWeek?.()||[]}catch(_e){}
+  return W().build({state:st,today:t,payments,docs,fuel,todos});
 }
 
 function dayHtml(d){

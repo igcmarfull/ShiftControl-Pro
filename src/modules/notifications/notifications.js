@@ -30,7 +30,10 @@ const EVENTS=[
   ['swaps','Cambio entre compañeras','Ofrecimiento, respuesta y aviso a la jefatura para aprobar','Las dos y la jefatura'],
   ['reminders','Recordatorio del turno','Una vez al día: «Mañana a las 07:00: turno B»','La trabajadora'],
   ['expiries','Documento por vencer','Contratos y documentos con fecha de vencimiento: a 30, 7, 1 y 0 días','Administración'],
-  ['fuel','Combustible','Al subir el informe del controlador: agua en un estanque o un combustible que alcanza para pocos días','Administración y jefa de isla']
+  ['fuel','Combustible','Al subir el informe del controlador: agua en un estanque o un combustible que alcanza para pocos días','Administración y jefa de isla'],
+  ['notices','Comunicados','Al publicar un comunicado y al recordar a las que no lo han leído','Las trabajadoras'],
+  ['spills','Derrame grande','Cuando se registra en el portal un derrame de más de 20 litros','Administración y jefa de isla'],
+  ['todos','Mis pendientes','A las 08:00: «Hoy tienes 2 pendientes»','Administración']
 ];
 const S={device:null,busy:false,devices:null,devicesError:'',missing:false,test:null};
 

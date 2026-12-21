@@ -4910,6 +4910,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/inspections/inspections.css?v=20270101-operacion">
 <link rel="stylesheet" href="src/modules/week-agenda/week-agenda.css?v=20270101-operacion">
 <link rel="stylesheet" href="src/modules/cases/cases.css?v=20270101-operacion">
+<link rel="stylesheet" href="src/modules/ops-common/ops-common.css?v=20270102-operacion9">
 <link rel="stylesheet" href="src/modules/open-shifts/open-shifts.css?v=20261229-turnos">
 <link rel="stylesheet" href="src/modules/month-summary/month-summary.css?v=20261230-cuatro">
 <link rel="stylesheet" href="src/modules/extra-cost/extra-cost.css?v=20261230-cuatro">
@@ -5900,6 +5901,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/ui-temas.css?v=20261218-temas">
 <link rel="stylesheet" href="src/modules/worker-portal/worker-portal.css?v=20261231-tienda">
 <link rel="stylesheet" href="src/modules/worker-portal/worker-portal-extras.css?v=20270101-operacion">
+<link rel="stylesheet" href="src/modules/worker-portal/worker-portal-ops.css?v=20270102-operacion9">
 <link rel="stylesheet" href="src/ui-control.css?v=20261224-control">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261219-auditoria">
@@ -6044,6 +6046,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible" data-view="dia"><span>⇪</span>Mi día</button>
     <button class="nav-btn role-admin-visible" data-view="semana"><span>▤</span>La semana</button>
     <button class="nav-btn role-admin-visible" data-view="casos"><span>⌕</span>Casos para revisar</button>
+    <button class="nav-btn role-admin-visible" data-view="pendientes"><span>☐</span>Mis pendientes</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="today"><span>◉</span>Operación del día</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="dashboard"><span>◫</span>Centro ejecutivo</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="workcenter"><span>▣</span>Centro de trabajo <span id="workcenterNavBadge" class="v52-nav-badge">0</span></button>
@@ -6078,6 +6081,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="evaluations"><span>★</span>Evaluaciones mensuales</button>
     <button class="nav-btn role-admin-visible" data-view="documents"><span>🗎</span>Documentos</button>
     <button class="nav-btn role-admin-visible" data-view="signDocs"><span>✍</span>Para leer y firmar</button>
+    <button class="nav-btn role-admin-visible" data-view="comunicados"><span>✉</span>Comunicados</button>
+    <button class="nav-btn role-admin-visible" data-view="capacitaciones"><span>✓</span>Inducción y capacitaciones</button>
+    <button class="nav-btn role-admin-visible" data-view="uniformes"><span>⛑</span>Uniformes y EPP</button>
     <button class="nav-btn role-admin-visible" data-view="expiries"><span>⌛</span>Vencimientos</button>
   </div>
 
@@ -6088,10 +6094,13 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible" data-view="extraCost"><span>＋</span>Costo de turnos extra</button>
     <button class="nav-btn role-admin-visible" data-view="weekSummary"><span>▤</span>Resumen de la semana</button>
     <button class="nav-btn role-admin-visible" data-view="payments"><span>▦</span>Calendario de pagos</button>
+    <button class="nav-btn role-admin-visible" data-view="anticipos"><span>$</span>Anticipos y préstamos</button>
     <button class="nav-btn role-admin-visible" data-view="sales"><span>$</span>Ventas</button>
     <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
     <button class="nav-btn role-admin-visible" data-view="fuel"><span>%</span>Comisiones</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="tanks"><span>▥</span>Estanques</button>
+    <button class="nav-btn role-admin-visible" data-view="recepcion"><span>⛟</span>Recepción del camión</button>
+    <button class="nav-btn role-admin-visible" data-view="residuos"><span>◌</span>Residuos y derrames</button>
     <button class="nav-btn role-admin-visible" data-view="codiva"><span>▦</span>Codiva</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="reports"><span>↗</span>Reportes</button>
     <button class="nav-btn role-admin-visible" data-view="monthClose"><span>✓</span>Cierre de mes</button>
@@ -6101,6 +6110,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <div class="nav-group-title">Tienda y compras</div>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="inventory"><span>▦</span>Inventarios</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="coffee"><span>☕</span>Máquinas de café</button>
+    <button class="nav-btn role-admin-visible" data-view="mermas"><span>⌛</span>Vencimientos y mermas</button>
+    <button class="nav-btn role-admin-visible" data-view="produccion"><span>◔</span>Producción del día</button>
     <button class="nav-btn role-admin-visible" data-view="invoices"><span>🧾</span>Facturas y compras</button>
     <button class="nav-btn role-admin-visible" data-view="invcost"><span>🧮</span>Costo de facturas</button>
     <button class="nav-btn role-admin-visible" data-view="suppliers"><span>🚚</span>Proveedores</button>
@@ -6733,6 +6744,15 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="inspections" class="view"><div id="inspectionsRoot"></div></section>
     <section id="rondas" class="view"><div id="rondasRoot"></div></section>
     <section id="reposicion" class="view"><div id="reposicionRoot"></div></section>
+    <section id="pendientes" class="view"><div id="pendientesRoot"></div></section>
+    <section id="recepcion" class="view"><div id="recepcionRoot"></div></section>
+    <section id="residuos" class="view"><div id="residuosRoot"></div></section>
+    <section id="mermas" class="view"><div id="mermasRoot"></div></section>
+    <section id="produccion" class="view"><div id="produccionRoot"></div></section>
+    <section id="uniformes" class="view"><div id="uniformesRoot"></div></section>
+    <section id="comunicados" class="view"><div id="comunicadosRoot"></div></section>
+    <section id="capacitaciones" class="view"><div id="capacitacionesRoot"></div></section>
+    <section id="anticipos" class="view"><div id="anticiposRoot"></div></section>
     <section id="monthClose" class="view"><div id="monthCloseRoot"></div></section>
     <section id="payments" class="view"><div id="paymentsRoot"></div></section>
     <section id="monthResult" class="view"><div id="monthResultRoot"></div></section>
@@ -18995,6 +19015,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/worker-portal/worker-portal-calc.js?v=20261228-mimes"></script>
 <script src="src/modules/worker-portal/worker-portal.js?v=20270101-operacion"></script>
 <script src="src/modules/worker-portal/worker-portal-extras.js?v=20270101-operacion"></script>
+<script src="src/modules/worker-portal/worker-portal-ops.js?v=20270102-operacion9"></script>
 <script src="src/vendor/qrcode-generator.js?v=1.4.4"></script>
 <script src="src/modules/worker-portal/worker-access.js?v=20261223-temas"></script>
 <script src="src/modules/history/history-calc.js?v=20261224-control"></script>
@@ -19040,6 +19061,25 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/week-agenda/week-agenda.js?v=20270101-operacion"></script>
 <script src="src/modules/cases/cases-calc.js?v=20270101-operacion"></script>
 <script src="src/modules/cases/cases.js?v=20270101-operacion"></script>
+<script src="src/modules/ops-common/ops-common.js?v=20270102-operacion9"></script>
+<script src="src/modules/todos/todos-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/truck-reception/reception-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/waste/waste-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/shrink/shrink-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/production/production-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/uniforms/uniforms-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/notices/notices-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/training/training-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/advances/advances-calc.js?v=20270102-operacion9"></script>
+<script src="src/modules/todos/todos.js?v=20270102-operacion9"></script>
+<script src="src/modules/truck-reception/reception.js?v=20270102-operacion9"></script>
+<script src="src/modules/waste/waste.js?v=20270102-operacion9"></script>
+<script src="src/modules/shrink/shrink.js?v=20270102-operacion9"></script>
+<script src="src/modules/production/production.js?v=20270102-operacion9"></script>
+<script src="src/modules/uniforms/uniforms.js?v=20270102-operacion9"></script>
+<script src="src/modules/notices/notices.js?v=20270102-operacion9"></script>
+<script src="src/modules/training/training.js?v=20270102-operacion9"></script>
+<script src="src/modules/advances/advances.js?v=20270102-operacion9"></script>
 <script src="src/v20-interface.js?v=20270101-operacion"></script>
 <script src="src/ui-papel.js?v=20270101-operacion"></script>
 <script src="src/ui-workcenter.js"></script>

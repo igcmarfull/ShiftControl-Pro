@@ -952,7 +952,7 @@ function render(){
     body=`<section class="wp-card wp-error"><b>No pudimos abrir tu portal</b><p>${esc(S.error||'Inténtalo de nuevo.')}</p><div><button type="button" class="wp-primary" data-wp-retry>${svg('refresh')}Reintentar</button><button type="button" class="wp-ghost" data-wp-logout>Cerrar sesión</button></div></section>`;
   }else{
     m=model();
-    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m)+signedCard():signCard()+qcCard(m)+ext('card',m).join('')+offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
+    body=S.tab==='shifts'?shiftsHtml(m):S.tab==='requests'?offersCard(m)+openCard(m)+requestsHtml(m):S.tab==='mine'?mineHtml(m)+ext('mine',m).join('')+signedCard():signCard()+qcCard(m)+ext('card',m).join('')+offersCard(m)+openCard(m)+(HOME[th]||homeB)(m);
     if(S.error)body=`<div class="wp-warn">${esc(S.error)}</div>${body}`;
   }
   const sky=m&&th==='f'?(m.next?C.skyOf(m.next.shift):'rest'):'';

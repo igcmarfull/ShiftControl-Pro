@@ -98,6 +98,34 @@ function docs(m){
   return `<div class="ep-docs">${m.documents.map(d=>`<div class="ep-doc"><span class="sx-ico">${ic('doc')}</span><div><b>${esc(d.name||'Documento')}</b><small>${esc(d.type||'Archivo')}${d.date?` · ${dmy(d.date)}`:''}${d.expires&&!d.done?` · vence ${dmy(d.expires)}`:''}</small></div></div>`).join('')}</div>`;
 }
 
+/* Capacitaciones, uniformes y préstamos de la persona (Inducción y capacitaciones, Uniformes, Anticipos y
+   préstamos). Solo administración; si los módulos no están cargados, no aparece. */
+function opsCard(e,admin){
+  if(!admin)return '';
+  const st=window.ShiftControlState?.get?.()||{},t=localToday(),rows=[];
+  try{
+    const T=window.TrainingCalc;
+    if(T)T.courses(st).forEach(c=>{const x=T.status(st,e,c,t);if(x.status==='na')return;
+      const tone=x.status==='ok'?'ok':x.status==='soon'?'warn':x.status==='expired'?'bad':'';
+      const text=x.status==='ok'?`vigente${x.expires?` hasta ${dmy(x.expires)}`:''}`:x.status==='soon'?`vence ${dmy(x.expires)}`:x.status==='expired'?`venció ${dmy(x.expires)}`:x.status==='induction'?'en inducción':'pendiente';
+      rows.push(`<div class="ep-doc"><span class="sx-ico">${ic('doc')}</span><div><b>${esc(c.name)}</b><small>Capacitación</small></div><span class="sx-chip ${tone}">${esc(text)}</span></div>`)});
+    const ind=T?.openInduction?.(st,e.id);
+    if(ind){const p=T.progress(ind,t);rows.unshift(`<div class="ep-doc"><span class="sx-ico">${ic('doc')}</span><div><b>Inducción</b><small>desde el ${dmy(ind.start)}</small></div><span class="sx-chip info">${p.done} de ${p.total}</span></div>`)}
+  }catch(_e){}
+  try{
+    const U=window.UniformsCalc;
+    if(U)U.items(st).forEach(i=>{const c=U.cell(st,e,i,t);if(c.status==='na'||c.status==='none')return;
+      rows.push(`<div class="ep-doc"><span class="sx-ico">${ic('doc')}</span><div><b>${esc(i.name)}</b><small>Entregada el ${dmy(c.date)}</small></div><span class="sx-chip ${c.status==='ok'?'ok':c.status==='due'?'bad':'warn'}">${c.status==='ok'?'al día':c.status==='due'?'reponer':'sin firmar'}</span></div>`)});
+  }catch(_e){}
+  try{
+    const A=window.AdvancesCalc,ym=t.slice(0,7);
+    if(A)(st.advances||[]).filter(a=>a&&!a.cancelledAt&&String(a.employeeId)===String(e.id)).forEach(a=>{const x=A.inMonth(a,ym);if(a.type==='anticipo'&&!x.deduct)return;if(a.type==='prestamo'&&!x.balance&&!x.deduct)return;
+      rows.push(`<div class="ep-doc"><span class="sx-ico">${ic('doc')}</span><div><b>${a.type==='prestamo'?'Préstamo':'Anticipo'} $${Math.round(a.amount).toLocaleString('es-CL')}</b><small>${a.type==='prestamo'?`${x.paid} de ${x.count} cuotas`:'se descuenta este mes'}</small></div><span class="sx-chip ${x.signed?'':'warn'}">${x.signed?`saldo $${Math.round(x.balance).toLocaleString('es-CL')}`:'sin firmar'}</span></div>`)});
+  }catch(_e){}
+  if(!rows.length)return '';
+  return `<div class="sx-card ep-docs-card"><div class="sx-ph"><div><h3>Capacitaciones, uniformes y préstamos</h3><p class="sx-sub">De Inducción y capacitaciones, Uniformes y Anticipos</p></div></div><div class="ep-docs">${rows.join('')}</div></div>`;
+}
+
 function render(){
   const root=$('profileRoot');if(!root)return;
   const m=model();
@@ -119,7 +147,7 @@ function render(){
     <div class="ep-sum">${kpis(m,admin)}</div>
     <div class="ep-grid"><div class="ep-col">
       <div class="sx-card ep-sum"><div class="sx-ph"><div><h3>Asistencia del último año</h3><p class="sx-sub">Cada cuadro es un día · ${m.worked} jornada${m.worked===1?'':'s'} trabajada${m.worked===1?'':'s'}</p></div></div>${heat(m)}${turns(m)}</div>
-      <div class="sx-card ep-docs-card"><div class="sx-ph"><div><h3>Documentos</h3><p class="sx-sub">${m.documents.length} en la ficha</p></div></div>${docs(m)}</div>
+      <div class="sx-card ep-docs-card"><div class="sx-ph"><div><h3>Documentos</h3><p class="sx-sub">${m.documents.length} en la ficha</p></div></div>${docs(m)}</div>${opsCard(e,admin)}
     </div>
     <div class="sx-card ep-hist"><div class="sx-ph"><div><h3>Historial</h3><p class="sx-sub">Lo que pasó con ${esc(e.name.split(' ')[0])} en la app</p></div>${seg}</div>${timeline(m,admin,25)}</div></div>
   </div>`;

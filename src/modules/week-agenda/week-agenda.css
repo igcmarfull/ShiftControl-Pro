@@ -1,11 +1,11 @@
 /* La semana (week-agenda.js). Colores por tipo; cada evento lleva también su texto (no solo el color). */
-.wk{--wk-fuel:#4f86e8;--wk-pay:#9a6bd6;--wk-due:#d9822b;--wk-people:#2a9d8f}
-body.light .wk{--wk-fuel:#2f63c4;--wk-pay:#7b4cbf;--wk-due:#b4621a;--wk-people:#1f7f74}
+.wk{--wk-fuel:#4f86e8;--wk-pay:#9a6bd6;--wk-due:#d9822b;--wk-people:#2a9d8f;--wk-todo:#d6537a}
+body.light .wk{--wk-fuel:#2f63c4;--wk-pay:#7b4cbf;--wk-due:#b4621a;--wk-people:#1f7f74;--wk-todo:#b8325c}
 .wk-leg{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted)}
 .wk-leg span{display:inline-flex;align-items:center;gap:7px}
 .wk-leg b{color:var(--text);font-variant-numeric:tabular-nums}
 .wk-k{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
-.wk-k.fuel{background:var(--wk-fuel)}.wk-k.pay{background:var(--wk-pay)}.wk-k.due{background:var(--wk-due)}.wk-k.people{background:var(--wk-people)}
+.wk-k.fuel{background:var(--wk-fuel)}.wk-k.pay{background:var(--wk-pay)}.wk-k.due{background:var(--wk-due)}.wk-k.people{background:var(--wk-people)}.wk-k.todo{background:var(--wk-todo)}
 .wk-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
 .wk-day{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 8px;min-width:0;min-height:170px;display:flex;flex-direction:column;gap:8px}
 .wk-day.today{border-color:color-mix(in srgb,var(--sx-info) 55%,var(--line));box-shadow:inset 0 2px 0 var(--sx-info)}
@@ -17,7 +17,7 @@ body.light .wk{--wk-fuel:#2f63c4;--wk-pay:#7b4cbf;--wk-due:#b4621a;--wk-people:#
 .wk-ev:hover{background:color-mix(in srgb,var(--sx-soft2) 60%,var(--line))}
 .wk-ev b{display:block;font-size:12.5px;line-height:1.25;overflow-wrap:anywhere}
 .wk-ev small{display:block;font-size:11px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
-.wk-ev.fuel{border-left-color:var(--wk-fuel)}.wk-ev.pay{border-left-color:var(--wk-pay)}.wk-ev.due{border-left-color:var(--wk-due)}.wk-ev.people{border-left-color:var(--wk-people)}
+.wk-ev.fuel{border-left-color:var(--wk-fuel)}.wk-ev.pay{border-left-color:var(--wk-pay)}.wk-ev.due{border-left-color:var(--wk-due)}.wk-ev.people{border-left-color:var(--wk-people)}.wk-ev.todo{border-left-color:var(--wk-todo)}
 .wk-none{margin:0;font-size:12px;color:var(--muted);padding:0 4px}
 .wk-cards{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:16px;align-items:start}
 .wk-cards h3{margin:0 0 10px}

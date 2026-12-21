@@ -69,6 +69,9 @@ function collect(input){
       advice:type==='Licencia'?`Vuelve el ${dmy(addDays(end,1))} si no presenta otra licencia. Revisa que esté en el rol.`:`Vuelve el ${dmy(addDays(end,1))}. Revisa que esté en el rol.`,
       actions:['rol']});
   });
+  // Capacitaciones que vencen (Inducción y capacitaciones, training-calc.js), si el módulo está cargado.
+  try{(root.TrainingCalc?.expiring?.(st,today,horizon)||[]).forEach(c=>items.push({key:c.key,kind:'capacitacion',employeeId:c.employeeId,name:c.name,title:c.title,type:'Capacitación',
+    date:c.date,days:c.days,bucket:bucket(c.days),advice:c.days<0?'Ya venció: agenda la renovación.':'Agenda la renovación antes de que venza.',actions:['capacitacion']}))}catch(_e){}
   items.sort((a,b)=>a.days-b.days||String(a.name).localeCompare(String(b.name),'es'));
   const counts={vencido:0,semana:0,mes:0,luego:0,total:items.length};
   items.forEach(i=>{counts[i.bucket]++});

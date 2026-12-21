@@ -25,7 +25,7 @@ const ICON={
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
 const GROUPS=[['vencido','Vencidos','bad'],['semana','Esta semana','warn'],['mes','Próximos 30 días',''],['luego','Hasta 90 días','']];
-const FILTERS=[['todo','Todo'],['contrato','Contratos'],['documento','Documentos'],['ausencia','Licencias']];
+const FILTERS=[['todo','Todo'],['contrato','Contratos'],['documento','Documentos'],['ausencia','Licencias'],['capacitacion','Capacitaciones']];
 
 const S={filter:'todo',renewing:null};
 
@@ -42,7 +42,7 @@ function initials(name){return String(name||'?').trim().split(/\s+/).slice(0,2).
 function row(it){
   const tone=it.bucket==='vencido'?'bad':it.bucket==='semana'?'warn':'';
   const chips=[
-    it.kind==='contrato'?`<span class="sx-chip ${it.fixed?'warn':''}">${it.fixed?'Plazo fijo':'Contrato'}</span>`:it.kind==='ausencia'?`<span class="sx-chip info">${esc(it.type)}</span>`:`<span class="sx-chip">${esc(it.type||'Documento')}</span>`,
+    it.kind==='contrato'?`<span class="sx-chip ${it.fixed?'warn':''}">${it.fixed?'Plazo fijo':'Contrato'}</span>`:it.kind==='ausencia'?`<span class="sx-chip info">${esc(it.type)}</span>`:it.kind==='capacitacion'?'<span class="sx-chip info">Capacitación</span>':`<span class="sx-chip">${esc(it.type||'Documento')}</span>`,
     it.renewals?`<span class="sx-chip">Renovado ${it.renewals} vez</span>`:''
   ].join('');
   const acts=S.renewing===it.key
@@ -50,7 +50,8 @@ function row(it){
     :`<div class="dc-acts">${it.actions.map(a=>a==='renovar'?`<button type="button" class="btn" data-dc-act="renovar" data-key="${esc(it.key)}">Renovar</button>`
       :a==='indefinido'?`<button type="button" class="btn" data-dc-act="indefinido" data-key="${esc(it.key)}">Pasar a indefinido</button>`
       :a==='listo'?`<button type="button" class="btn ghost" data-dc-act="listo" data-key="${esc(it.key)}">Listo</button>`
-      :a==='rol'?`<button type="button" class="btn" data-dc-act="rol" data-key="${esc(it.key)}">Ver rol</button>`:'').join('')}</div>`;
+      :a==='rol'?`<button type="button" class="btn" data-dc-act="rol" data-key="${esc(it.key)}">Ver rol</button>`
+      :a==='capacitacion'?'<button type="button" class="btn" data-dc-go="capacitaciones">Ver capacitaciones</button>':'').join('')}</div>`;
   return `<div class="dc-row ${tone}" data-key="${esc(it.key)}">
     <div class="dc-date ${tone}"><b>${Number(it.date.slice(8,10))}</b><small>${MON[Number(it.date.slice(5,7))-1]}</small></div>
     <div class="dc-main"><div class="dc-t"><b>${esc(it.title)}</b>${chips}</div>
@@ -157,6 +158,7 @@ function saveRenewal(key){
 function onClick(event){
   const t=event.target.closest('button');if(!t)return;
   if(t.dataset.dcFilter){S.filter=t.dataset.dcFilter;render();return}
+  if(t.dataset.dcGo){if(typeof window.showView==='function')window.showView(t.dataset.dcGo);return}
   if(t.dataset.dcAct){act(t.dataset.dcAct,t.dataset.key);return}
   if(t.dataset.dcSave){saveRenewal(t.dataset.dcSave);return}
   if(t.hasAttribute('data-dc-cancel')){S.renewing=null;render();return}

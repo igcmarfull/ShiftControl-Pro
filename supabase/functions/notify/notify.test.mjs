@@ -174,4 +174,18 @@ await ok('reposición: avisa a la hora límite solo si falta algo', () => {
   assert.match(N.restockText({ active: true, ready_by: 9, items: many }, 9).body, /P0, P1, P2, P3 y 2 más/);
 });
 
+await ok('comunicados: a quién le llega y el aviso de pendientes de las 08:00', async () => {
+  const st = { employees: [{ id: 'e0', area: 'Isla' }, { id: 'e1', area: 'Isla' }, { id: 'e8', area: 'Tienda' }, { id: 'e9', area: 'Tienda', active: false }] };
+  assert.deepStrictEqual(N.noticeTargets(st, { area: 'ISLA' }, ['e1']), ['e0']);
+  assert.deepStrictEqual(N.noticeTargets(st, { area: null }, []), ['e0', 'e1', 'e8']);
+  assert.deepStrictEqual(N.noticeTargets(st, { employee_id: 'e8' }, []), ['e8']);
+  assert.strictEqual(N.todoMorning({ todos: [] }, '2026-12-20'), null);
+  const m = N.todoMorning({ todos: [{ id: 1, text: 'Uno', date: '2026-12-20' }, { id: 2, text: 'Dos', date: '2026-12-20' }, { id: 3, text: 'Viejo', date: '2026-12-18' }, { id: 4, text: 'Hecho', date: '2026-12-20', doneAt: 'x' }] }, '2026-12-20');
+  assert.strictEqual(m.title, 'Hoy tienes 2 pendientes');
+  assert.strictEqual(m.body, 'Dos · Uno. Y 1 atrasado.');
+  assert.strictEqual(N.todoMorning({ todos: [{ id: 3, text: 'Viejo', date: '2026-12-18' }] }, '2026-12-20').title, 'Tienes 1 pendiente atrasado');
+  assert.strictEqual(N.pushPrefs({}).events.notices, true);
+  assert.strictEqual(N.pushPrefs({ push: { events: { spills: false } } }).events.spills, false);
+});
+
 console.log(`notify: ${n} pruebas OK`);

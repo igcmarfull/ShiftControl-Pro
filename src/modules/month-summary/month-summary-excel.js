@@ -89,7 +89,7 @@ async function download(month){
     wb.creator='Prosercom · Operaciones';wb.created=now;
     const logo=await k.loadLogo(wb);
     summarySheet(wb,data,subtitle,logo);
-    const used=new Set(['resumen','faltantes','adicionales']);
+    const used=new Set(['resumen','faltantes','adicionales','anticipos']);
     data.rows.forEach(r=>personSheet(wb,st,month,r,sheetName(r.name,used),label,logo));
     listSheet(wb,'Faltantes','Faltantes de caja',[
       {header:'Fecha',width:12},{header:'Trabajador',width:24,align:'left'},{header:'Turno',width:8},
@@ -100,6 +100,14 @@ async function download(month){
       {header:'Detalle',width:36,align:'left'},{header:'Reemplaza a',width:20,align:'left'},
       {header:'Monto',width:13,align:'right',total:true,numFmt:k.CLP},{header:'Pago',width:11}],
       C.additionalOf(st,month).map(x=>[dmy(x.date),x.name,x.shift,x.motive,x.reason,x.replaced,x.amount,x.paid]),subtitle,logo,'Sin jornadas adicionales en el mes.');
+    // Anticipos y préstamos (advances-calc.js): lo que se descuenta a cada persona en el mes.
+    const AC=window.AdvancesCalc;
+    if(AC&&Array.isArray(st.advances)&&st.advances.length){
+      listSheet(wb,'Anticipos','Anticipos y préstamos',[
+        {header:'Trabajador',width:26,align:'left'},{header:'Anticipo',width:14,align:'right',total:true,numFmt:k.CLP},
+        {header:'Cuota de préstamo',width:16,align:'right',total:true,numFmt:k.CLP},{header:'Total a descontar',width:16,align:'right',total:true,numFmt:k.CLP}],
+        AC.monthDeductions(st,month).map(x=>[x.name,x.anticipo,x.cuota,x.total]),subtitle,logo,'Sin anticipos ni cuotas de préstamo en el mes.');
+    }
     const buffer=await wb.xlsx.writeBuffer();
     const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const url=URL.createObjectURL(blob),link=document.createElement('a');

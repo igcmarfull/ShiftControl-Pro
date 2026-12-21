@@ -1,0 +1,106 @@
+# Operación 2: pendientes, camión, residuos, mermas, producción, uniformes, comunicados, capacitaciones y anticipos
+
+Nueve pantallas, todas **solo para administración**. Guardan en el estado de la app (`app_state`), así que funcionan
+sin migración. Lo que llega al portal de las trabajadoras (comunicados, entregas de uniforme, préstamos, inducción,
+producción y los registros de derrames y productos por vencer) usa la migración
+`supabase/migrations/20270102120000_portal_operacion.sql` (rollback en `supabase/rollback/`). Sin ella, cada
+pantalla avisa que el portal todavía no tiene activa esa parte, se puede marcar «firmó en papel» y el portal queda
+igual que antes.
+
+| Pantalla | Vista | Datos | Portal |
+| --- | --- | --- | --- |
+| Mis pendientes | `pendientes` | `state.todos` + los automáticos de otros módulos | — |
+| Recepción del camión | `recepcion` | `state.truckReceptions`; reclamo en `state.fuelClaims` (folio `REC-año-nnn`); fotos en `maintenance/RECEPCIONES/<año>` | — |
+| Residuos y derrames | `residuos` | `state.spills`, `state.wasteRemovals`, `state.wasteLevels`, `state.wasteStreams` | registrar un derrame |
+| Vencimientos y mermas | `mermas` | `state.expiryItems`, `state.shrinkLog` | anotar un producto por vencer (tienda) |
+| Producción del día | `produccion` | `state.production` (productos, factor y registro por día) | qué preparar y «Listo, preparado» (tienda) |
+| Uniformes y EPP | `uniformes` | `state.uniformItems`, `uniformSizes`, `uniformDeliveries`, `uniformStock` | «Confirmo que la recibí» |
+| Comunicados | `comunicados` | `state.notices` | «Entendido» y aviso al celular |
+| Inducción y capacitaciones | `capacitaciones` | `state.inductions`, `trainingRecords`, `trainingCourses`, `inductionTemplates`; certificados en `maintenance/CAPACITACIONES/<año>` | su lista y la firma del término |
+| Anticipos y préstamos | `anticipos` | `state.advances` | «Acepto el préstamo» y el saldo en «Mi mes» |
+
+## Migración `20270102120000_portal_operacion.sql`
+
+- `portal_items`: lo que la administración publica (`notice`, `uniform`, `advance`, `induction`, `production`),
+  para un área (`ISLA`, `TIENDA` o todas) o para una persona. Se guarda con `portal_item_save` (solo administración).
+- `portal_acks`: quién confirmó cada cosa y a qué hora (`worker_portal_ack`; repetir no cambia nada).
+- `portal_reports`: lo que registra la trabajadora (`spill`, `expiry`, `production`) con `worker_portal_report`;
+  cada registro lleva un id propio, así que un reintento no lo duplica. La administración lo importa al abrir la
+  pantalla y lo marca revisado (`portal_report_handle`).
+- La trabajadora lee lo suyo con `worker_portal_items` (comunicados de los últimos 60 días). Ninguna trabajadora
+  puede leer las tablas directo.
+
+## Mis pendientes
+
+`src/modules/todos/`. Lista con fecha: atrasados, hoy, esta semana y más adelante. Salen en La semana (color
+propio). Llegan solos: diferencias del camión de la última semana sin reclamo, contenedores de residuos sobre el
+80 %, prendas sin stock para lo que toca entregar y productos vencidos de tienda sin marcar «Vendido» o «Se botó». Con el aviso «Mis pendientes»
+activo, a las 08:00 llega «Hoy tienes N pendientes» (los anotados a mano).
+
+## Recepción del camión
+
+`src/modules/truck-reception/`. Patente, guía, sellos de cada compartimento contra la guía y la varilla antes y
+después de cada estanque (tolerancia de Estanques). Si un sello no coincide o la diferencia pasa la tolerancia,
+«Crear reclamo al distribuidor» arma el texto para el correo y lo deja en los reclamos de Estanques › Descargas.
+
+## Residuos y derrames
+
+`src/modules/waste/`. Cada derrame con litros, lugar, qué pasó, qué se hizo y fotos; cada retiro con empresa, guía y
+kilos. Muestra cuánto se acumuló de cada residuo (aceite usado, paños y arena, filtros, envases) contra la capacidad
+del contenedor. Desde el portal se registra un derrame en el momento; si pasa de 20 litros avisa al celular.
+
+## Vencimientos y mermas
+
+`src/modules/shrink/`. Productos por vencer con lo que conviene hacer según los días que faltan (dejar adelante, ofrecer con el café,
+bajar el precio, combo, retirar), «Vendido» o
+«Se botó» (pasa a merma). Las mermas del mes por motivo y en plata, y el % sobre la venta de tienda del mes.
+
+## Producción del día
+
+`src/modules/production/`. Para cada producto preparado (con su código del POS) calcula cuánto se vende ese día de
+la semana (últimas 9 semanas de `sales_history`) y lo reparte en 4 tramos (06, 10, 14 y 18 h) según las ventas por
+hora. Se anota lo preparado, lo que sobró (pasa a Mermas como «preparado que sobró») y la hora si se agotó. La
+tienda ve el tramo que viene en su portal y marca «Listo, preparado».
+
+## Uniformes y EPP
+
+`src/modules/uniforms/`. Prendas con su tiempo de uso y a quién aplican, tallas de cada persona, entregas (se
+descuentan del stock por talla) y la firma de recepción en el portal o en papel. Pide comprar solo lo vencido o lo
+de quien ya tiene tallas anotadas.
+
+## Comunicados
+
+`src/modules/notices/`. Título, mensaje, para quién (todas, isla o tienda), si pide «Entendido» y si avisa al
+celular. Muestra cuántas lo leyeron y quién falta (y si está con licencia o vacaciones), con «Recordar» a las que
+faltan. Los documentos formales siguen en «Para leer y firmar».
+
+## Inducción y capacitaciones
+
+`src/modules/training/`. Inducción con la plantilla de isla o tienda (día 1, semana 1 y mes 1); al terminar, la
+trabajadora firma el término en su portal. Matriz de capacitaciones por persona con vencimiento (extintores 12
+meses, primeros auxilios y manejo de combustible 24): las que vencen en 60 días salen en Vencimientos y en la ficha.
+
+## Anticipos y préstamos
+
+`src/modules/advances/`. Anticipo (se descuenta entero) o préstamo en cuotas. Un préstamo no se descuenta hasta que
+la trabajadora lo acepte en el portal (o firme en papel). Cada cuota se puede postergar un mes con una nota. Va a la
+hoja «Anticipos» del resumen para contabilidad en Excel.
+
+## Avisos al celular
+
+La función `notify` tiene tres avisos nuevos (cada uno se apaga en «Avisos al celular»):
+
+- `notice` (Comunicados): al publicar y al recordar, a las trabajadoras del área que no lo han leído.
+- `spill` (Derrame grande): cuando se registra en el portal un derrame de más de 20 litros, a la administración y
+  la jefa de isla.
+- `todos` (Mis pendientes): a las 08:00, dentro del evento `day` que ya corre cada hora.
+
+Hay que volver a publicar `notify` con la versión nueva; ver `docs/avisos-celular.md`.
+
+## Pruebas
+
+- Cálculo: `todos-calc`, `reception-calc`, `waste-calc`, `shrink-calc`, `production-calc`, `uniforms-calc`,
+  `training-calc`, `advances-calc` y `notices-calc` (`*.test.js`), más las de comunicados y pendientes en
+  `supabase/functions/notify/notify.test.mjs` (todo con `node herramientas/verificar-app.js`).
+- Navegador: `herramientas/pruebas-navegador/operacion9.prueba.js` (las nueve pantallas, el portal de isla y de
+  tienda, y todo sin la migración).

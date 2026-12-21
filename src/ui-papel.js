@@ -49,6 +49,15 @@
     inspect:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
     qr:'<rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path d="M14 14h3v3h-3zM20.5 14v.01M14 20.5h.01M17 20.5h3.5V17"/>',
     restock:'<path d="M3 7.5 12 3l9 4.5-9 4.5z"/><path d="M3 7.5V17l9 4.5 9-4.5V7.5M12 12v9.5"/>',
+    todo:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+    truckseal:'<path d="M2.5 6.5h11v9h-11zM13.5 10h4l3 3v2.5h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/><path d="m6 11 1.5 1.5L10.5 9"/>',
+    waste:'<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13"/><path d="M12 11s-2.2 2.5-2.2 4a2.2 2.2 0 0 0 4.4 0c0-1.5-2.2-4-2.2-4z"/>',
+    shrink:'<path d="M7 3h10v4a5 5 0 0 1-10 0z"/><path d="M12 12v4M8 21h8M10 16h4l1 5H9z"/>',
+    oven:'<rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M3 9h18M7 7h.01M10 7h.01"/><rect x="7" y="12" width="10" height="5" rx="1"/>',
+    vest:'<path d="M8 3 4 6v14h6v-6h4v6h6V6l-4-3-2 3h-4z"/><path d="M4 12h6M14 12h6"/>',
+    megaphone:'<path d="M4 10v4h3l7 4V6L7 10z"/><path d="M17 9a3.5 3.5 0 0 1 0 6M7 14l1 5h2.5l-1-5"/>',
+    grad:'<path d="m2.5 9 9.5-4.5L21.5 9 12 13.5z"/><path d="M6.5 11v4.5c1.5 1.5 3.5 2 5.5 2s4-.5 5.5-2V11M21.5 9v5"/>',
+    advance:'<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5h.01M17.5 14.5h.01"/>',
     hourglass:'<path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9"/>',
     weeksum:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 9h16M8 3v4M16 3v4M8 17v-3M12 17v-5M16 17v-2"/>',
     sign:'<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/><path d="M13 20h7"/>',
@@ -56,7 +65,7 @@
     portal:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/><circle cx="12" cy="9" r="2"/><path d="M9.5 14a2.5 2.5 0 0 1 5 0"/>',
     paycal:'<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 12.5v5M13.6 13.4h-2.3a1 1 0 0 0 0 2h1.4a1 1 0 0 1 0 2h-2.3"/>'
   };
-  const MAP={'operational-home':'home','admin-inbox':'inbox','daily-summary':'moon','today':'sun','dashboard':'layout','workcenter':'work','actual':'clock','execution':'check','absences':'userx','incidents':'alert','checklists':'list','handoff':'swap','planning':'cal','weekly':'week','employees':'users','evaluations':'star','additional':'clockplus','finance':'dollar','team':'team','reports':'report','audit':'history','settings':'gear','invoices':'receipt','invcost':'calc','documents':'doc','salesAnalysis':'trend','rolPlanning':'repeat','suppliers':'truck','coffee':'cup','sales':'bag','inventory':'box','fuel':'drop','tanks':'tank','maintenance':'wrench','requests':'request','monthClose':'lock','payments':'paycal','monthResult':'result','signDocs':'sign','extraCost':'chart','workerAccess':'portal','history':'restore','legal':'shield','pushAlerts':'bell','weekSummary':'weeksum','expiries':'hourglass','codiva':'sheet','dia':'upday','semana':'agenda','casos':'cases','inspections':'inspect','rondas':'qr','reposicion':'restock'};
+  const MAP={'operational-home':'home','admin-inbox':'inbox','daily-summary':'moon','today':'sun','dashboard':'layout','workcenter':'work','actual':'clock','execution':'check','absences':'userx','incidents':'alert','checklists':'list','handoff':'swap','planning':'cal','weekly':'week','employees':'users','evaluations':'star','additional':'clockplus','finance':'dollar','team':'team','reports':'report','audit':'history','settings':'gear','invoices':'receipt','invcost':'calc','documents':'doc','salesAnalysis':'trend','rolPlanning':'repeat','suppliers':'truck','coffee':'cup','sales':'bag','inventory':'box','fuel':'drop','tanks':'tank','maintenance':'wrench','requests':'request','monthClose':'lock','payments':'paycal','monthResult':'result','signDocs':'sign','extraCost':'chart','workerAccess':'portal','history':'restore','legal':'shield','pushAlerts':'bell','weekSummary':'weeksum','expiries':'hourglass','codiva':'sheet','dia':'upday','semana':'agenda','casos':'cases','inspections':'inspect','rondas':'qr','reposicion':'restock','pendientes':'todo','recepcion':'truckseal','residuos':'waste','mermas':'shrink','produccion':'oven','uniformes':'vest','comunicados':'megaphone','capacitaciones':'grad','anticipos':'advance'};
   const SVG_ATTR='viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
   const FAV_KEY='shiftcontrol.nav.favorites';
   const STAR='<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>';

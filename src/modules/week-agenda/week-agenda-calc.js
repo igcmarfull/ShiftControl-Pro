@@ -8,7 +8,7 @@
 (function(root){
 'use strict';
 
-const KINDS={fuel:'Combustible',pay:'Pagos',due:'Vencimientos y feriados',people:'Personas'};
+const KINDS={fuel:'Combustible',pay:'Pagos',due:'Vencimientos y feriados',people:'Personas',todo:'Mis pendientes'};
 const OFF=new Set(['D','P','L','V','X']);
 const WD=['dom','lun','mar','mié','jue','vie','sáb'];
 const isIso=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''));
@@ -37,7 +37,8 @@ function staffOf(state,date){
 }
 
 /* input: {state, today, payments:[{id,date,name,detail,amount,status,source,kind}], docs:[{key,date,name,title,kind}],
-           fuel:[{label,date,days}] (día en que conviene pedir cada producto), orderDays} */
+           fuel:[{label,date,days}] (día en que conviene pedir cada producto), orderDays,
+           todos:[{title,date,detail,view}] (Mis pendientes abiertos; TodosUI.forWeek)} */
 function build(input){
   const st=input.state||{},today=input.today;
   const end=addDays(today,6);
@@ -94,11 +95,17 @@ function build(input){
     add(date,{kind:'fuel',title:`Pedir ${f.label}`,detail:`alcanza para ${Math.max(0,Math.round(num(f.days)*10)/10).toLocaleString('es-CL')} días`,view:'tanks'});
     if(date<=addDays(today,1))urgent.push({rank:0,kind:'fuel',title:`Pedir ${f.label}`,detail:date===today?'hoy':'mañana',view:'tanks'});
   });
+  // Mis pendientes: los atrasados suben a «Lo más urgente».
+  (input.todos||[]).forEach(x=>{
+    if(!x||!isIso(x.date))return;
+    if(x.date<today){urgent.push({rank:0,kind:'todo',title:x.title,detail:`atrasado desde el ${dm(x.date)}`,view:x.view||'pendientes'});return}
+    if(inRange(x.date))add(x.date,{kind:'todo',title:x.title,detail:x.detail||'',view:x.view||'pendientes'});
+  });
   // Reclamos al distribuidor sin enviar.
   const claims=(st.fuelClaims||[]).filter(c=>c&&!c.sentAt);
   if(claims.length)urgent.push({rank:1,kind:'fuel',title:`${claims.length===1?'Un reclamo':`${claims.length} reclamos`} al distribuidor sin enviar`,detail:claims.map(c=>c.folio||c.guide).filter(Boolean).join(' · '),view:'tanks'});
 
-  const order={fuel:0,pay:1,due:2,people:3};
+  const order={todo:0,fuel:1,pay:2,due:3,people:4};
   days.forEach(d=>d.events.sort((a,b)=>order[a.kind]-order[b.kind]));
   urgent.sort((a,b)=>a.rank-b.rank);
   const withStaff=days.filter(d=>d.staff.total>0);

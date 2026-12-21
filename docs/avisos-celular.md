@@ -100,6 +100,17 @@ El mismo evento `day` revisa la reposición antes del peak: a la hora límite, s
 avisa a la jefa de tienda y a la administración. Necesita la migración `20270101120000_rondas_reposicion.sql`;
 ver `docs/operacion.md`.
 
+## 5d. Comunicados, derrame grande y Mis pendientes
+
+- `notice`: lo manda la administración al publicar un comunicado o al tocar «Recordar»; llega a las trabajadoras
+  del área que no lo han leído.
+- `spill`: lo manda el portal cuando se registra un derrame de más de 20 litros; llega a la administración y a la
+  jefa de isla.
+- `todos`: a las 08:00, dentro del evento `day`, «Hoy tienes N pendientes» a la administración.
+
+Necesitan la migración `20270102120000_portal_operacion.sql` (los dos primeros) y la función `notify` publicada con
+esta versión. Cada uno se apaga en «Avisos al celular». Ver `docs/operacion-2.md`.
+
 ## 6. Probar
 
 1. Administración abre «Avisos al celular».

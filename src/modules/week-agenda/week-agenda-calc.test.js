@@ -50,7 +50,7 @@ t('agenda: cada cosa en su día, lo vencido arriba y la plata de la semana',()=>
   assert.ok(!titles.some(x=>/permiso/i.test(x)),'la solicitud que ya pasó no aparece');
   assert.deepStrictEqual(w.money.map(m=>m.name),['Arriendo','Extintores']);
   assert.strictEqual(w.moneyTotal,1585000);
-  assert.deepStrictEqual(w.counts,{fuel:1,pay:1,due:4,people:2});
+  assert.deepStrictEqual(w.counts,{fuel:1,pay:1,due:4,people:2,todo:0});
   assert.strictEqual(w.staff.unplanned.length,7);
 });
 
