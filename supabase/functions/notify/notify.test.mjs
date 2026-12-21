@@ -141,4 +141,24 @@ await ok('combustible: agua y cuándo pedir con el informe más nuevo', async ()
   assert.strictEqual(N.pushPrefs({ push: { events: { fuel: false } } }).events.fuel, false);
 });
 
+
+await ok('mi día: jornada, horas, lo que falta y el texto del resumen', async () => {
+  assert.strictEqual(N.dayJornada({ date: '2026-12-20', minutes: 11 * 60 }), '2026-12-19');
+  assert.strictEqual(N.dayJornada({ date: '2026-12-20', minutes: 23 * 60 + 5 }), '2026-12-20');
+  assert.deepStrictEqual(N.dayPrefs({}), { remind: true, remindHour: 11, summary: true, summaryHour: 21 });
+  assert.deepStrictEqual(N.dayPrefs({ dayPush: { remind: false, remindHour: 25, summaryHour: 22 } }), { remind: false, remindHour: 11, summary: true, summaryHour: 22 });
+  const rep = (date, period, total, cash) => ({ id: `inf-${period}`, kind: 'informe', date, to: `${date}T23:00`, period, total, pay: [{ name: 'Efectivo', amount: cash }, { name: 'Tarjeta', amount: 100 }], tanks: [] });
+  const state = { settings: { codivaCopiedUntil: '2026-12-18' }, tankReadings: [rep('2026-12-19', '7733', 15000, 7807924), rep('2026-12-12', '7726', 12000, 6000000)] };
+  assert.deepStrictEqual(N.dayMissing(state, '2026-12-19', { posLines: 0, itamCount: 1, brinksLast: '2026-12-17' }), ['Ventas del POS', "Brink's", 'Codiva']);
+  assert.deepStrictEqual(N.dayMissing(state, '2026-12-19', { posLines: null, itamCount: null, brinksLast: undefined }), ['Codiva'], 'lo que no se pudo leer no falta');
+  assert.deepStrictEqual(N.dayMissing({ settings: { dayChecklist: ['informe', 'varillaje'] } }, '2026-12-19', { posLines: 0, itamCount: 0 }), ['Informe del controlador', 'Varillaje']);
+  assert.strictEqual(N.dayCash(state, '2026-12-19'), 7807924);
+  assert.strictEqual(N.dayCash(state, '2026-12-18'), null);
+  const t = N.dayText({ date: '2026-12-19', fuel: { liters: 15000, prev: 12000 }, pos: { amount: 1250000 }, coffee: { qty: 40 }, cash: { controller: 7807924, itam: 7807000 }, missing: ['Codiva'] });
+  assert.strictEqual(t.title, 'Resumen del sábado 19-12');
+  assert.strictEqual(t.body, 'Combustible 15.000 L (+25 % vs sáb. pasado) · POS $1.250.000 · café 40 vasos · efectivo cuadra con iTam · falta: codiva.');
+  assert.match(N.dayText({ date: '2026-12-19', cash: { controller: 100000, itam: 150000 } }).body, /efectivo −\$50\.000 vs iTam/);
+  assert.strictEqual(N.dayText({ date: '2026-12-19' }).body, 'Todavía no se ha subido nada de esta jornada.');
+});
+
 console.log(`notify: ${n} pruebas OK`);

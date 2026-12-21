@@ -18,6 +18,8 @@
 //   swap_offer        {requestId}  cambio de turno ofrecido → la compañera.
 //   swap_answered     {requestId}  la compañera aceptó o no → quien lo pidió (y la jefatura si aceptó).
 //   daily             (cron, cabecera x-cron-secret) recordatorio del próximo turno y documentos por vencer.
+//   day               (cron cada hora, cabecera x-cron-secret) Mi día: a la hora de settings.dayPush avisa a
+//                     administración lo que falta subir de la jornada y manda el resumen del día.
 //
 // Secretos (Edge Functions → Secrets): VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY,
 // VAPID_SUBJECT (mailto: o https:) y, para el aviso diario, CRON_SECRET.
@@ -303,6 +305,73 @@ export function nextShift(state: Record<string, unknown>, employeeId: string, no
   return { ...best, text: `${when} a las ${best.label.slice(0, 5)}: turno ${best.code} (${best.label}).` };
 }
 
+
+/* ------------------------------------------------------------------ Mi día (evento «day»)
+   Misma regla que src/modules/daily/daily-calc.js: hasta las 23:00 se completa la jornada de ayer; desde las 23:00,
+   la de hoy (el informe del controlador cierra cerca de las 23:00). */
+export type DayPrefs = { remind: boolean; remindHour: number; summary: boolean; summaryHour: number };
+export function dayPrefs(settings: Record<string, unknown>): DayPrefs {
+  const p = (settings.dayPush || {}) as Record<string, unknown>;
+  const hour = (v: unknown, d: number) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 23 ? Number(v) : d;
+  return { remind: p.remind !== false, remindHour: hour(p.remindHour, 11), summary: p.summary !== false, summaryHour: hour(p.summaryHour, 21) };
+}
+export function dayJornada(now: { date: string; minutes: number }): string {
+  return now.minutes >= 23 * 60 ? now.date : addDays(now.date, -1);
+}
+const DAY_ITEMS: Record<string, string> = { informe: "Informe del controlador", pos: "Ventas del POS", itam: "Conciliaciones iTam", brinks: "Brink's", codiva: "Codiva", varillaje: "Varillaje" };
+const DAY_DEFAULT = ["informe", "pos", "itam", "brinks", "codiva"];
+type DayReport = { kind: string; date: string; to: string; period?: string; total?: number; pay?: { name: string; amount: number }[] };
+export function dayReports(state: Record<string, unknown>, date: string): DayReport[] {
+  return ((Array.isArray(state.tankReadings) ? state.tankReadings : []) as DayReport[])
+    .filter((r) => r && r.kind === "informe" && r.date === date).sort((a, b) => String(a.to).localeCompare(String(b.to)));
+}
+// Lo que falta de la jornada. Lo que no se pudo leer (null / undefined) no se cuenta como falta.
+export function dayMissing(state: Record<string, unknown>, date: string, remote: { posLines: number | null; itamCount: number | null; brinksLast?: string | null }): string[] {
+  const settings = (state.settings || {}) as Record<string, unknown>;
+  const list = Array.isArray(settings.dayChecklist) ? (settings.dayChecklist as string[]).filter((k) => DAY_ITEMS[k]) : [];
+  const enabled = list.length ? list : DAY_DEFAULT;
+  const reps = dayReports(state, date);
+  const codiva = typeof settings.codivaCopiedUntil === "string" ? settings.codivaCopiedUntil : "";
+  const readings = (Array.isArray(state.tankReadings) ? state.tankReadings : []) as { kind: string; date: string }[];
+  return enabled.filter((k) => {
+    if (k === "informe") return !reps.length;
+    if (k === "pos") return remote.posLines === 0;
+    if (k === "itam") return remote.itamCount === 0;
+    if (k === "brinks") return remote.brinksLast !== undefined && !(remote.brinksLast && remote.brinksLast >= date);
+    if (k === "codiva") return !(codiva && codiva >= date);
+    return !readings.some((r) => r && r.kind === "varillaje" && r.date === date);
+  }).map((k) => DAY_ITEMS[k]);
+}
+export function dayCash(state: Record<string, unknown>, date: string): number | null {
+  const reps = dayReports(state, date);
+  if (!reps.length) return null;
+  return reps.reduce((s, r) => s + (r.pay || []).filter((p) => /^efectivo$/i.test(String(p?.name || "").trim())).reduce((a, p) => a + (Number(p.amount) || 0), 0), 0);
+}
+const WEEKDAY_LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const money = (n: number) => `$${Math.round(Number(n) || 0).toLocaleString("es-CL")}`;
+// Igual que pushText de daily-calc.js (la vista previa de Mi día muestra este mismo texto).
+export function dayText(s: { date: string; fuel?: { liters: number | null; prev?: number | null }; pos?: { amount: number }; coffee?: { qty: number };
+  cash?: { controller: number | null; itam: number | null }; low?: string[]; water?: string[]; missing?: string[] }): { title: string; body: string } {
+  const wd = WEEKDAY_LONG[new Date(`${s.date}T12:00:00Z`).getUTCDay()];
+  const dm = `${s.date.slice(8, 10)}-${s.date.slice(5, 7)}`;
+  const parts: string[] = [];
+  if (s.fuel && s.fuel.liters !== null && s.fuel.liters !== undefined) {
+    const c = s.fuel.prev ? (s.fuel.liters - s.fuel.prev) / s.fuel.prev * 100 : null;
+    const pc = c === null ? "" : ` (${c > 0 ? "+" : c < 0 ? "−" : ""}${Math.abs(c).toLocaleString("es-CL", { maximumFractionDigits: 0 })} % vs ${wd.slice(0, 3)}. pasado)`;
+    parts.push(`Combustible ${Math.round(s.fuel.liters).toLocaleString("es-CL")} L${pc}`);
+  }
+  if (s.pos && s.pos.amount) parts.push(`POS ${money(s.pos.amount)}`);
+  if (s.coffee && s.coffee.qty) parts.push(`café ${s.coffee.qty} vasos`);
+  if (s.cash && s.cash.controller !== null && s.cash.itam !== null) {
+    const d = Math.round(s.cash.controller - s.cash.itam);
+    parts.push(Math.abs(d) <= 1000 ? "efectivo cuadra con iTam" : `efectivo ${d > 0 ? "+" : "−"}${money(Math.abs(d))} vs iTam`);
+  }
+  (s.low || []).slice(0, 1).forEach((t) => parts.push(t));
+  (s.water || []).slice(0, 1).forEach((t) => parts.push(t));
+  if (s.missing && s.missing.length) parts.push(`falta: ${s.missing.join(", ").toLowerCase()}`);
+  return { title: `Resumen del ${wd} ${dm}`, body: parts.length ? `${parts.join(" · ")}.` : "Todavía no se ha subido nada de esta jornada." };
+}
+
 /* ------------------------------------------------------------------ servidor */
 type Caller = { userId: string; companyId: string; role: "ADMIN" | "CHIEF" | "WORKER"; area: string | null; employeeId: string | null };
 
@@ -392,6 +461,64 @@ async function runDaily(db: Db, vapid: Vapid) {
   return { ok: true, sent };
 }
 
+// Mi día: corre cada hora; solo hace algo en la hora que eligió cada empresa (Santiago).
+async function runDay(db: Db, vapid: Vapid) {
+  const now = santiagoNow();
+  const hour = Math.floor(now.minutes / 60);
+  const date = dayJornada(now);
+  const prev = addDays(date, -7);
+  const { data: rows } = await db.from("app_state").select("company_id, data").eq("key", "main");
+  let sent = 0;
+  for (const row of (rows || []) as { company_id: string; data: Record<string, unknown> }[]) {
+    const state = row.data || {};
+    const settings = (state.settings || {}) as Record<string, unknown>;
+    const p = dayPrefs(settings);
+    const remind = p.remind && hour === p.remindHour, summary = p.summary && hour === p.summaryHour;
+    if (!remind && !summary) continue;
+    const company = row.company_id;
+    const safe = async (q: Promise<{ data: unknown; error: unknown }>) => { try { const r = await q; return r.error ? null : (r.data || []) as Record<string, unknown>[]; } catch (_e) { return null; } };
+    const [sales, coffee, imps, brinks] = await Promise.all([
+      safe(db.from("sales_history").select("sold_on, amount").eq("company_id", company).in("sold_on", [date, prev]).range(0, 9999)),
+      safe(db.from("coffee_sales").select("sold_on, qty").eq("company_id", company).eq("sold_on", date).range(0, 4999)),
+      safe(db.from("cash_imports").select("id").eq("company_id", company).eq("kind", "itam").eq("operational_date", date).is("voided_at", null)),
+      safe(db.from("cash_brinks_tx").select("operational_date").eq("company_id", company).is("voided_at", null).order("operational_date", { ascending: false }).limit(1)),
+    ]);
+    const missing = dayMissing(state, date, {
+      posLines: sales ? sales.filter((r) => r.sold_on === date).length : null,
+      itamCount: imps ? imps.length : null,
+      brinksLast: brinks ? (brinks[0]?.operational_date as string) || null : undefined,
+    });
+    const { data: adminRows } = await db.from("company_memberships").select("user_id").eq("company_id", company).eq("active", true).eq("role", "ADMIN");
+    const admins = ((adminRows || []) as { user_id: string }[]).map((m) => m.user_id);
+    if (remind && missing.length) {
+      sent += (await deliver(db, vapid, company, admins, { title: `Falta subir lo del ${dayLabel(date)}`, body: `${missing.join(", ")}. Súbelo todo junto en Mi día.`, url: "./?view=dia", tag: `dia-falta-${date}` })).sent;
+    }
+    if (summary) {
+      // Efectivo iTam de isla (tienda no pasa por el controlador).
+      let itam: number | null = null;
+      if (imps && imps.length) {
+        const lines = await safe(db.from("cash_itam_lines").select("employee_id, cash").eq("company_id", company).in("import_id", imps.map((i) => i.id)).range(0, 4999));
+        const employees = (Array.isArray(state.employees) ? state.employees : []) as Record<string, unknown>[];
+        const tienda = new Set(employees.filter((e) => /tienda/i.test(String(e?.area || ""))).map((e) => String(e.id)));
+        if (lines) itam = lines.filter((l) => !tienda.has(String(l.employee_id))).reduce((s, l) => s + (Number(l.cash) || 0), 0);
+      }
+      const reps = dayReports(state, date), before = dayReports(state, prev);
+      const all = ((Array.isArray(state.tankReadings) ? state.tankReadings : []) as { id: string; kind: string; to: string }[]).filter((r) => r && r.kind === "informe").sort((a, b) => String(a.to).localeCompare(String(b.to)));
+      const alerts = reps.length && all.length ? fuelAlerts(state, all[all.length - 1].id) : null;
+      const text = dayText({
+        date,
+        fuel: reps.length ? { liters: reps.reduce((s, r) => s + (Number(r.total) || 0), 0), prev: before.length ? before.reduce((s, r) => s + (Number(r.total) || 0), 0) : null } : undefined,
+        pos: sales ? { amount: sales.filter((r) => r.sold_on === date).reduce((s, r) => s + (Number(r.amount) || 0), 0) } : undefined,
+        coffee: coffee ? { qty: coffee.reduce((s, r) => s + (Number(r.qty) || 0), 0) } : undefined,
+        cash: { controller: dayCash(state, date), itam },
+        low: alerts?.order, water: alerts?.water, missing,
+      });
+      sent += (await deliver(db, vapid, company, admins, { title: text.title, body: text.body.slice(0, 300), url: "./?view=dia", tag: `dia-${date}` })).sent;
+    }
+  }
+  return { ok: true, sent, jornada: date, hour };
+}
+
 async function handle(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ error: "Método no permitido." }, 405);
@@ -405,10 +532,10 @@ async function handle(req: Request): Promise<Response> {
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const event = String(body.event || "");
 
-  if (event === "daily") {
+  if (event === "daily" || event === "day") {
     const secret = env("CRON_SECRET");
     if (!secret || req.headers.get("x-cron-secret") !== secret) return jsonResponse({ error: "No autorizado." }, 401);
-    return jsonResponse(await runDaily(db, vapid));
+    return jsonResponse(event === "day" ? await runDay(db, vapid) : await runDaily(db, vapid));
   }
 
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();

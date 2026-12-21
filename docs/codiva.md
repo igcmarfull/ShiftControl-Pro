@@ -24,6 +24,8 @@ Módulo `src/modules/codiva/` (vista `codiva`, menú Dinero y reportes → Codiv
 - Día 1: también «Inicio de mes» para la columna C (final del último día del mes anterior o, si no está, inicial del día 1).
 - Tabla: código, producto, surtidor · manguera, numeral del día anterior, numeral que se pega y litros vendidos.
 
+Al copiar un día o un tramo se guarda `state.settings.codivaCopiedUntil` (solo avanza), que usa «¿Qué me falta hoy?» de Mi día (`docs/mi-dia.md`).
+
 ## Hojas TK (pestaña Estanques)
 
 - Una hoja por estanque, con el mismo número del controlador (en la planilla de ejemplo TK 1 = GAS93, TK 2 = GAS97, TK 3 = DIESEL, TK 4 = KEROSENE, según NUMERALES A46:B49). Fila = 10 + día (día 17 → fila 27).

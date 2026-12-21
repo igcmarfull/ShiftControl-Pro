@@ -664,9 +664,9 @@ function render(){
   const m=monthRange(),monthName=MONTHS[+m.from.slice(5,7)-1];
   const inR=d=>d>=x.r.from&&d<=x.r.to;
   const nTx=S.data.txs.filter(t=>inR(t.operational_date)).length,nEnv=S.data.envelopes.filter(e=>inR(e.operational_date)&&inArea(e.employee_id)).length;
-  const hideTab=k=>S.area==='tienda'&&(k==='depositos'||k==='aramco');
+  const hideTab=k=>(S.area==='tienda'&&(k==='depositos'||k==='aramco'||k==='controlador'))||(k==='controlador'&&!X.controladorView);
   if(hideTab(S.tab))S.tab='resumen';
-  const tabs=[['resumen','Resumen'],['analisis','Análisis'],['trabajadoras','Trabajadoras',x.res.rows.length],['depositos','Depósitos Brink\'s',nTx],['sobres','Sobres y custodia',nEnv],['banco',S.area==='isla'?'Banco':'Banco y Klap'],['aramco','Aramco'],['historial','Historial']]
+  const tabs=[['resumen','Resumen'],['analisis','Análisis'],['trabajadoras','Trabajadoras',x.res.rows.length],['depositos','Depósitos Brink\'s',nTx],['sobres','Sobres y custodia',nEnv],['banco',S.area==='isla'?'Banco':'Banco y Klap'],['aramco','Aramco'],['controlador','Controlador'],['historial','Historial']]
     .filter(([k])=>!hideTab(k));
   const tabBar=`<div class="cc-tabs" role="tablist">${tabs.map(([k,l,n])=>`<button role="tab" aria-selected="${S.tab===k}" class="${S.tab===k?'on':''}" data-cc="tab" data-tab="${k}">${l}${n?`<span>${n}</span>`:''}</button>`).join('')}</div>`;
   const t=x.res.totals,pend=x.res.status!=='cuadrada';
@@ -684,6 +684,7 @@ function render(){
     `<span class="cc-fl">${pendingTransfers().length?'<button class="cc-btn sm" data-cc="links">Enlazar sobres</button>':''}<select class="cc-in sm" data-cc="shift" aria-label="Turno"><option value="">Todos los turnos</option>${['A','B','C'].map(s=>`<option value="${s}" ${S.shift===s?'selected':''}>Turno ${s}</option>`).join('')}</select></span>`);
   else if(S.tab==='sobres')body=sobresView(x);
   else if(S.tab==='aramco')body=aramcoView();
+  else if(S.tab==='controlador')body=X.controladorView();
   else if(S.tab==='banco')body=bankView();
   else body=`${card('Historial','Todo lo que se hizo, quién y cuándo. Nada se borra: lo anulado queda con su motivo.',auditList())}
     ${card('Importaciones','Un mismo archivo no se importa dos veces. Anular deja el registro y su motivo.',importsTable())}`;
@@ -1010,7 +1011,8 @@ function onClick(ev){
     'voidbank-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_bank_deposit_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Depósito anulado.')},
     'morning-done':morningDone,'morning-retry':morningRetry
   }[a];
-  if(act){ev.preventDefault();act()}
+  if(act){ev.preventDefault();act();return}
+  if(X.ctlClick&&X.ctlClick(el))ev.preventDefault();
 }
 function onChange(ev){
   const el=ev.target;
@@ -1095,7 +1097,20 @@ try{
     bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
     morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify}=X);
 }catch(e){partsError=e;console.error('Control de efectivo: falta la sección',e.message)}
+// Pestaña «Controlador» (efectivo del controlador contra iTam): opcional, si no cargó no aparece.
+try{const f=window.CashControlParts?.controlador;if(!partsError&&typeof f==='function')Object.assign(X,f(X))}catch(e){console.error('Control de efectivo: pestaña Controlador',e.message)}
 // La ficha de la trabajadora (index.html) pide el efectivo del mes por aquí.
-window.CashControlUI={init,load,render,state:S,workerMonth:m=>partsError?Promise.resolve(null):X.workerMonth(m)};
+// «Subir lo del día» abre aquí la importación de un archivo ya elegido (iTam, Brink's, Aramco o Klap): se revisa y
+// confirma igual que desde este módulo.
+async function importFile(kind,file){
+  if(partsError||!isAdmin()||!IMPORT_KINDS.includes(kind)||!file)return false;
+  if(!S.data)await load();
+  if(!S.data)return false;
+  openImport(kind);
+  await readImport(file);
+  return true;
+}
+const IMPORT_KINDS=['itam','brinks','aramco','klap'];
+window.CashControlUI={init,load,render,state:S,importFile,workerMonth:m=>partsError?Promise.resolve(null):X.workerMonth(m)};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

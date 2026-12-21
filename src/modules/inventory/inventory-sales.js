@@ -365,5 +365,7 @@ document.addEventListener('input',event=>{
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.open&&!S.busy)close()});
 
-window.InventorySales={open,readFile,state:S};
+// «Subir lo del día»: abre la importación con el archivo ya elegido y muestra la vista previa de siempre.
+function openWith(file){open();if(S.open&&file)onFile(file)}
+window.InventorySales={open,openWith,readFile,state:S};
 })();

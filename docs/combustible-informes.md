@@ -59,6 +59,15 @@ El día del informe es el día en que termina el período: el controlador cierra
    después. Sobre la tolerancia se marca «Reclamar»; una descarga sin guía queda como «Falta guía».
    Desde el celular, la jefa de isla usa «Subir guía».
 
+   **Reclamos al distribuidor** (solo administrador): las guías marcadas «Reclamar» aparecen en su
+   tarjeta con «Armar reclamo». La carta sale armada con el detalle del controlador (stock, descarga
+   de la sonda, vendido, agua y lo que entró de verdad); se elige el distribuidor, se copia el texto
+   para el correo o se descarga en PDF, y «Marcar como enviado» la deja registrada. Se guarda en
+   `state.fuelClaims` con folio `REC-AAAA-NNN` (el folio se asigna al copiar, descargar o enviar).
+
+   El informe también guarda el efectivo por surtidor (`cash`), que usa la pestaña Controlador de
+   Control de efectivo.
+
 **Comisiones** (`fuel.js`, solo administrador) muestra «Informe del controlador vs. POS» cuando hay
 informes del mes. Litros que cuentan = total − flota (también «FLEET») − kerosene. Se comparan día a
 día con lo cargado del POS: bajo 0,5 % en total, «Cuadra». Es solo «modo prueba»: no cambia la

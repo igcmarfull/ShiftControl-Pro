@@ -684,3 +684,18 @@ body.cc-tab-on .finance-topbar .finance-actions,body.cc-tab-on #finance .finance
 .cc-rail .cc-cd em{display:none}
 .cc-main .cc-k>b{font-size:22px}
 .cc-sk2 text{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+
+/* Pestaña «Controlador»: efectivo del controlador contra iTam */
+.cc-ctl-up{color:var(--cc-warn)}
+.cc-ctl-down{color:var(--cc-s1)}
+.cc-ctl-bad td{background:color-mix(in srgb,var(--cc-warn) 7%,transparent)}
+.cc-cpb{display:flex;flex-direction:column;gap:8px}
+.cc-cpr{display:grid;grid-template-columns:92px minmax(0,1fr) 110px;gap:10px;align-items:center;font-size:13px}
+.cc-cpr span{color:var(--muted);font-weight:650}
+.cc-cpr i{display:block;height:10px;border-radius:99px;background:var(--cc-soft);overflow:hidden}
+.cc-cpr i b{display:block;height:100%;border-radius:4px;background:var(--cc-s1)}
+.cc-cpr em{font-style:normal;font-weight:750;text-align:right}
+@media (max-width:640px){
+  .cc-hide-m{display:none}
+  .cc-cpr{grid-template-columns:78px minmax(0,1fr) 92px;gap:8px}
+}

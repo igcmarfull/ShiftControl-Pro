@@ -140,3 +140,28 @@ body.light .fr-test{color:#a45f00}
   .fr-pg .s{font-size:0}
   .fr-pg .s::after{content:attr(data-n);font-size:11.5px}
 }
+
+/* Reclamo al distribuidor */
+.fr-cla{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.sx-mod.fr-claim{width:min(980px,100%)}
+.fr-claimg{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:14px;margin-top:14px;align-items:start}
+.fr-cds{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fr-cd{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--sx-soft)}
+.fr-cd>small{display:block;font-size:11px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.fr-cd>div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+.fr-cd>div:nth-child(2){border-top:0}
+.fr-cd span{color:var(--muted)}
+.fr-cd em{font-style:normal;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fr-letter{background:#fbfcfe;color:#141b26;border-radius:14px;padding:18px 20px;font-size:13px;line-height:1.55;min-width:0}
+.fr-letter p{margin:0 0 10px}
+.fr-lh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:12px}
+.fr-lh h4{margin:0;font-size:16px}
+.fr-lh small{color:#5b6675;font-size:12px}
+.fr-letter table{width:100%;min-width:0;border-collapse:collapse;margin:4px 0 12px;font-variant-numeric:tabular-nums;background:none}
+.fr-letter th{position:static;background:none;box-shadow:none;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#5b6675;text-align:left;border-bottom:1px solid #cdd4de;padding:6px 4px}
+.fr-letter td{border-bottom:1px solid #e3e8ef;padding:7px 4px;color:#141b26;background:none}
+.fr-letter .n{text-align:right}
+@media (max-width:760px){
+  .fr-claimg{grid-template-columns:minmax(0,1fr)}
+  .fr-letter{padding:14px}
+}

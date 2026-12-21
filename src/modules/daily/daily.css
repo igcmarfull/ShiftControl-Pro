@@ -1,0 +1,81 @@
+/* Mi día: ¿Qué me falta hoy?, Subir lo del día y Resumen del día (daily.js). Usa las piezas sx-* de ui-estacion.css. */
+.dy .sx-head{align-items:center}
+.dy-nav{display:inline-flex;align-items:center;gap:6px}
+.dy-nav span{min-width:52px;text-align:center;font-weight:750;font-variant-numeric:tabular-nums}
+.dy-nav .btn{padding:7px 9px}
+.dy-nav .btn svg,.dy-acts .btn svg,.dy-mini svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.dy-acts .btn svg{margin-right:6px}
+
+.dy-cg{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.6fr);gap:20px;align-items:center}
+.dy-check.compact .dy-cg{grid-template-columns:minmax(240px,.8fr) minmax(0,1.6fr)}
+.dy-ringc{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:6px 4px}
+.dy-ringc h3{margin:0;font-size:17px}
+.dy-ringc p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.dy-mini{display:flex;gap:6px;align-items:center;justify-content:center}
+.dy-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+.dy-ring{position:relative;width:132px;height:132px}
+.dy-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.dy-ring circle{fill:none;stroke-width:10;stroke-linecap:round}
+.dy-ring .bg{stroke:var(--sx-soft2)}
+.dy-ring .fg{stroke:var(--sx-warn);transition:stroke-dashoffset .5s ease}
+.dy-ring .fg.full{stroke:var(--sx-ok)}
+.dy-ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+
+.dy-list{display:flex;flex-direction:column;min-width:0}
+.dy-it{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 2px;border-top:1px solid var(--line)}
+.dy-it:first-child{border-top:0}
+.dy-it b{display:block;font-size:14px}
+.dy-it small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.4}
+.dy-it .btn{white-space:nowrap}
+.dy-bar{display:block;height:8px;border-radius:99px;background:var(--sx-soft2);margin-top:8px;max-width:360px;overflow:hidden}
+.dy-bar b{display:block;height:100%;border-radius:99px;background:var(--sx-ok)}
+.dy-bar.bad b{background:var(--sx-warn)}
+
+.dy-kpis .sx-kpi b{font-size:24px}
+.dy-kpis .sx-chip{margin-top:2px}
+.dy-chg{font-style:normal;font-weight:750}
+.dy-chg.up{color:var(--sx-ok)}
+.dy-chg.down{color:var(--sx-warn)}
+.dy-sg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,.9fr);gap:16px;align-items:start}
+.dy-phone{border-radius:16px;padding:12px 14px;background:linear-gradient(160deg,color-mix(in srgb,var(--sx-info) 16%,transparent),var(--sx-soft2));border:1px solid var(--line);margin-bottom:12px}
+.dy-phone small{display:block;font-size:10.5px;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.dy-phone b{display:block;margin-top:4px;font-size:14px}
+.dy-phone span{display:block;margin-top:3px;font-size:13px;line-height:1.45}
+.dy-sw{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:13px;flex-wrap:wrap}
+.dy-sw input{width:18px;height:18px;accent-color:var(--sx-info,#4f8cff)}
+.dy-sw span{flex:1;min-width:140px}
+.dy-sw select{border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--sx-soft);color:var(--text);font:inherit}
+
+/* Subir lo del día */
+.sx-mod.dy-up{width:min(760px,100%);max-height:calc(100vh - 32px);overflow:auto}
+.dy-drop{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;border:2px dashed color-mix(in srgb,var(--sx-info) 55%,var(--line));border-radius:18px;padding:22px 16px;cursor:pointer;background:color-mix(in srgb,var(--sx-info) 6%,transparent);transition:background .15s,border-color .15s}
+.dy-drop.on,.dy-drop:hover{background:color-mix(in srgb,var(--sx-info) 13%,transparent);border-color:var(--sx-info)}
+.dy-drop b{font-size:15px}
+.dy-drop small{color:var(--muted);font-size:12.5px;max-width:520px}
+.dy-fl{margin-top:14px}
+.dy-cap{display:block;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.dy-f{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 0;border-top:1px solid var(--line)}
+.dy-f b{display:block;font-size:14px}
+.dy-f small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.4}
+.dy-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.dy-tags span{font-size:11.5px;font-weight:650;padding:3px 8px;border-radius:8px;background:var(--sx-soft2);border:1px solid var(--line)}
+.dy-fe{display:flex;align-items:center;gap:6px}
+.dy-rm{border:0;background:none;color:var(--muted);padding:4px;border-radius:8px;cursor:pointer}
+.dy-rm:hover{background:var(--sx-soft2);color:var(--text)}
+.dy-rm svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.dy-f.skip b,.dy-f.error b{color:var(--muted)}
+#dayInboxCard:empty{display:none}
+#dayInboxCard{margin:0 0 16px}
+#dayInboxCard .sx.dy-inbox{padding:0}
+
+@media (max-width:900px){
+  .dy-cg,.dy-check.compact .dy-cg,.dy-sg{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .dy-it{grid-template-columns:30px minmax(0,1fr);gap:10px}
+  .dy-it>.btn,.dy-it>.sx-chip{grid-column:2;justify-self:start}
+  .dy-f{grid-template-columns:30px minmax(0,1fr)}
+  .dy-fe{grid-column:2}
+  .dy-ring{width:112px;height:112px}
+  .dy-kpis .sx-kpi b{font-size:21px}
+}

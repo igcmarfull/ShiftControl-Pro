@@ -180,6 +180,16 @@ async function writeClipboard(text){
   area.remove();
   return ok;
 }
+// Último día de numerales copiado a la planilla: lo mira «¿Qué me falta hoy?» (Mi día). Solo avanza.
+function markCopied(iso){
+  const st=window.ShiftControlState?.get?.()||window.state;
+  if(!st||!/^\d{4}-\d{2}-\d{2}$/.test(iso))return;
+  const prev=String(st.settings?.codivaCopiedUntil||'');
+  if(prev>=iso)return;
+  st.settings={...(st.settings||{}),codivaCopiedUntil:iso};
+  window.save?.();
+  try{window.dispatchEvent(new CustomEvent('codiva:copied',{detail:{date:iso}}))}catch(_e){}
+}
 async function copy(kind){
   const m=X().month(readings(),S.ym);
   const d=m.days[S.day-1];
@@ -208,7 +218,9 @@ async function copy(kind){
   window.__CODIVA_COPY=text;
   const ok=await writeClipboard(text);
   if(!ok){notify('No se pudo copiar. Inténtalo de nuevo.');return}
-  S.copied=kind;render();notify(msg);
+  S.copied=kind;
+  if(kind==='day'||kind==='run')markCopied(`${S.ym}-${String(kind==='day'?d.day:X().runEnding(m,S.day).to).padStart(2,'0')}`);
+  render();notify(msg);
   clearTimeout(copy.t);copy.t=setTimeout(()=>{S.copied='';if($('codiva')?.classList.contains('active'))render()},4000);
 }
 

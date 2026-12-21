@@ -89,6 +89,11 @@ invierno. A esa hora:
 select cron.unschedule('shiftcontrol-aviso-diario');
 ```
 
+## 5b. Mi día (resumen y lo que falta, cada hora)
+
+El evento `day` corre cada hora y solo manda algo a la hora elegida en Mi día. El SQL para programarlo
+está en `docs/mi-dia.md`.
+
 ## 6. Probar
 
 1. Administración abre «Avisos al celular».

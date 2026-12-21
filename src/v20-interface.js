@@ -20,7 +20,7 @@
   // Menú del Centro (celular): mismos grupos que la barra lateral. El estado de los grupos y de la búsqueda
   // se guarda aquí porque render() se ejecuta cada 1,5 s y no debe perderlo.
   const MENU_GROUPS=[
-    ['Hoy',[['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['handoff','Entrega de turno'],['incidents','Incidencias'],['checklists','Checklist operativo'],['maintenance','Mantenciones'],['daily-summary','Cierre del día']]],
+    ['Hoy',[['dia','Mi día'],['today','Operación del día'],['dashboard','Centro ejecutivo'],['workcenter','Centro de trabajo'],['handoff','Entrega de turno'],['incidents','Incidencias'],['checklists','Checklist operativo'],['maintenance','Mantenciones'],['daily-summary','Cierre del día']]],
     ['Turnos y asistencia',[['planning','Planificación'],['weekly','Vista semanal'],['rolPlanning','Planificación rol'],['legal','Control legal'],['absences','Ausencias y cobertura'],['requests','Solicitudes'],['actual','Registro real'],['execution','Ejecución diaria'],['additional','Jornadas adicionales']]],
     ['Personas',[['employees','Trabajadores'],['team','Equipo de estación'],['workerAccess','Portal de trabajadoras'],['evaluations','Evaluaciones'],['documents','Documentos'],['signDocs','Para leer y firmar'],['expiries','Vencimientos']]],
     ['Dinero y reportes',[['finance','Finanzas'],['monthResult','Resultado del mes'],['extraCost','Costo de turnos extra'],['weekSummary','Resumen de la semana'],['payments','Calendario de pagos'],['sales','Ventas'],['salesAnalysis','Análisis de ventas'],['fuel','Comisiones'],['tanks','Estanques'],['codiva','Codiva'],['reports','Reportes'],['monthClose','Cierre de mes']]],
@@ -48,7 +48,7 @@
     }).join('');
     return `
       <label class="mm-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="v19MenuSearch" placeholder="Buscar módulo…" autocomplete="off" value="${esc(menuState.query)}" oninput="v19MenuSearch(this.value)"></label>
-      <div class="mm-home">${homeTile(home.view,home.label,home.view==='admin-inbox'?'Pendientes y decisiones':'Estado del turno',true)}${showOperationalHome?homeTile('operational-home','Inicio operativo','Estado del turno',false):''}</div>
+      <div class="mm-home">${homeTile(home.view,home.label,home.view==='admin-inbox'?'Pendientes y decisiones':'Estado del turno',true)}${showOperationalHome?homeTile('operational-home','Inicio operativo','Estado del turno',false):''}${canOpen('dia')&&home.view==='admin-inbox'?homeTile('dia','Mi día','Subir lo del día y qué falta',false):''}</div>
       ${groups}
       <div class="mm-empty" id="v19MenuEmpty" hidden>No hay módulos que coincidan.</div>`;
   }

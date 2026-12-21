@@ -33,7 +33,10 @@ const ICON={
   pump:'<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M4 21h12M8 8h4"/><path d="M15 9h2l2 2v6a1.5 1.5 0 0 1-3 0v-3h-1"/>',
   alert:'<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18h.01"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
-  x:'<path d="M6 6l12 12M18 6 6 18"/>'
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  copy:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  check:'<path d="m5 12 5 5 9-10"/>'
 };
 const VIEWS=[['informe','Informe diario'],['agua','Agua'],['pedir','Cuándo pedir'],['surtidores','Surtidores'],['descargas','Descargas y guías']];
 const KEEP=400; // informes guardados (algo más de un año)
@@ -48,7 +51,7 @@ const waterLimit=()=>{const n=Number(settings().fuelWaterLimit);return n>0?n:40}
 const orderDays=()=>{const n=Number(settings().fuelOrderDays);return n>0?n:2.5};
 const has=()=>all().some(r=>r&&(r.kind==='informe'||r.kind==='guia'));
 
-const S={report:null,tank:null,basis:3,layer:null,files:[],busy:false,error:''};
+const S={report:null,tank:null,basis:3,layer:null,files:[],busy:false,error:'',claim:null,claimTo:null};
 
 /* --------------------------------------------------------- piezas */
 const kpi=(label,value,note,tone='')=>`<div class="sx-kpi ${tone}"><small>${esc(label)}</small><b>${value}</b><span>${note}</span></div>`;
@@ -242,7 +245,8 @@ function dischargeView(list){
   const glist=g.slice().sort((a,b)=>String(b.issued).localeCompare(String(a.issued))).slice(0,8).map(x=>`<tr><td><b>N° ${esc(x.number)}</b><small>${esc(x.supplier||'')}</small></td><td>${dm(x.issued)}</td><td class="sx-hide-m">${(x.lines||[]).map(l=>`${name(l.product)} ${num(l.liters)}`).join(' · ')}</td><td class="n">${L((x.lines||[]).reduce((s,l)=>s+l.liters,0))}</td>${isAdmin()?`<td><button type="button" class="btn tk-del" data-fr-del="${esc(x.id)}" title="Eliminar guía" aria-label="Eliminar guía ${esc(x.number)}">${svg(ICON.x)}</button></td>`:''}</tr>`).join('');
   const gcard=g.length?card('Guías cargadas',`${g.length} en total`,`<div class="sx-tw"><table class="sx-table"><thead><tr><th>Guía</th><th>Emitida</th><th class="sx-hide-m">Productos</th><th class="n">Litros</th>${isAdmin()?'<th></th>':''}</tr></thead><tbody>${glist}</tbody></table></div>`):'';
   const phone=canRecord()?`<div class="sx-card fr-up"><span class="sx-ico info">${svg(ICON.truck)}</span><div><b>¿Llegó camión?</b><small>Sube la guía de despacho en PDF: la app lee el número, la fecha y los litros, y la junta con la descarga.</small></div><button type="button" class="btn primary" data-fr-upload="guia">${svg(ICON.doc)}Subir guía</button></div>`:'';
-  return `${kpis}${phone}${card('Descargas',`«Entró de verdad» = lo que midió la sonda + lo que no cuadró ese día (o, sin informe, lo que vendieron los surtidores − lo que bajó el estanque) · sobre ${num(tol,1)} % se marca para reclamar`,`${table}${cmp}${lost}${note('La guía mide a 15 °C y el estanque a la temperatura del día, así que unos litros de diferencia son normales.')}`)}${gcard}`;
+  const claimCard=isAdmin()?claimsCard(res):'';
+  return `${kpis}${phone}${claimCard}${card('Descargas',`«Entró de verdad» = lo que midió la sonda + lo que no cuadró ese día (o, sin informe, lo que vendieron los surtidores − lo que bajó el estanque) · sobre ${num(tol,1)} % se marca para reclamar`,`${table}${cmp}${lost}${note('La guía mide a 15 °C y el estanque a la temperatura del día, así que unos litros de diferencia son normales.')}`)}${gcard}`;
 }
 const MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const monthName=ym=>MONTHS[Number(ym.slice(5,7))-1]||ym;
@@ -291,6 +295,146 @@ function html(view){
   const body=view==='descargas'&&!list.length&&!guides().length?emptyState(view):!list.length?emptyState(view):
     view==='agua'?waterView(list):view==='pedir'?orderView(list):view==='surtidores'?pumpsView(list):view==='descargas'?dischargeView(list):reportView(list);
   return `<div class="fr">${body}</div>`;
+}
+
+/* --------------------------------------------------------- reclamo */
+/* Reclamo al distribuidor: cuando lo que entró al estanque no calza con la guía más allá de la tolerancia, se arma la
+   carta con los datos del controlador. Se guarda en state.fuelClaims (solo administración) con su folio y si se envió. */
+const claims=()=>{const s=state();return Array.isArray(s?.fuelClaims)?s.fuelClaims:[]};
+const claimOf=number=>claims().find(c=>String(c.guide)===String(number))||null;
+const dmyFull=iso=>iso?`${String(iso).slice(8,10)}-${String(iso).slice(5,7)}-${String(iso).slice(0,4)}`:'—';
+const station=()=>window.AuthContext?.get?.()?.companyName||settings().stationName||'la estación';
+function claimData(number){
+  const C=Calc(),tol=tolerance();
+  const res=C.discharges(reports(),guides(),{tolerance:tol});
+  const g=res.guides.find(x=>String(x.number)===String(number));
+  if(!g)return null;
+  const guide=guides().find(x=>String(x.number)===String(number))||{};
+  const reps=reports();
+  const parts=g.parts.map(p=>{
+    const rep=p.source==='report'?reps.find(r=>String(r.period)===String(p.period)):null;
+    return {...p,tank:rep?(rep.tanks||[]).find(t=>t.n===p.n)||null:null};
+  });
+  return {number:String(g.number),guide:g.guide,real:g.real,diff:g.diff,pct:g.pct,status:g.status,issued:guide.issued||null,supplier:guide.supplier||'',parts,tolerance:tol};
+}
+function nextFolio(year){
+  const used=claims().map(c=>String(c.folio||'')).filter(f=>f.startsWith(`REC-${year}-`)).map(f=>Number(f.slice(9))||0);
+  return `REC-${year}-${String((used.length?Math.max(...used):0)+1).padStart(3,'0')}`;
+}
+function claimsCard(res){
+  const list=res.guides.filter(g=>g.status==='claim'||claimOf(g.number)).slice().reverse();
+  if(!list.length)return '';
+  const rows=list.map(g=>{
+    const c=claimOf(g.number);
+    const st=c&&c.sentAt?chip('ok',`Enviado ${dm(c.sentAt.slice(0,10))}`):c?chip('warn',`${c.folio} · sin enviar`):chip('bad','Reclamar');
+    return `<div class="fr-f"><div><b>Guía ${esc(g.number)} · ${signed(g.diff)} L (${pct(g.pct)})</b><small>${esc(g.parts.map(p=>`${name(p.product)} ${dm(p.date)}`).join(' · '))} · guía ${L(g.guide)}, entró ${L(g.real)}</small></div><div class="fr-cla">${st}<button type="button" class="btn" data-fr-claim="${esc(g.number)}">${svg(ICON.mail)}${c?'Ver reclamo':'Armar reclamo'}</button></div></div>`;
+  }).join('');
+  return card('Reclamos al distribuidor','La carta sale armada con los datos del controlador: la revisas, la descargas en PDF o copias el texto para el correo.',rows);
+}
+function claimLines(d){
+  const by={};
+  d.parts.forEach(p=>{const k=p.product;const x=by[k]=by[k]||{product:k,guide:0,real:0};x.guide+=p.guide.liters;x.real+=p.real});
+  return Object.values(by).map(x=>({...x,diff:Math.round(x.real-x.guide),pct:(x.real-x.guide)/x.guide*100}));
+}
+function claimTexts(d,c,to){
+  const lines=claimLines(d);
+  const days=[...new Set(d.parts.map(p=>dmyFull(p.date)))].join(' y ');
+  const tanks=[...new Set(d.parts.map(p=>`el estanque ${p.n} (${name(p.product).toLowerCase()})`))].join(' y ');
+  const periods=[...new Set(d.parts.filter(p=>p.source==='report').map(p=>p.period))];
+  const gap=d.parts.some(p=>p.source==='gap');
+  const probe=d.parts.filter(p=>p.probe!==null&&p.probe!==undefined).reduce((s,p)=>s+p.probe,0);
+  const adj=d.parts.filter(p=>p.source==='report').reduce((s,p)=>s+(p.real-p.probe),0);
+  const short=d.diff<0;
+  const how=[periods.length?`El volumen recibido sale del informe del controlador del período ${periods.join(', ')}: lo que midió la sonda en la descarga (${num(probe,1)} L) más lo que no cuadró ese día entre lo que bajó el estanque y lo que vendieron los surtidores (${signed(adj,1)} L).`:'',
+    gap?'Para el día sin informe del controlador, el volumen recibido se calcula con los totalizadores de los surtidores y el stock de los estanques antes y después.':''].filter(Boolean).join(' ');
+  const ask=short?`Solicitamos la nota de crédito por ${num(Math.abs(d.diff))} litros${lines.length>1?' en total':''} o la reposición del producto.`:'Lo informamos para su revisión.';
+  const fecha=dmyFull(new Date().toISOString().slice(0,10));
+  const intro=`Informamos una diferencia en la descarga de la guía de despacho electrónica N° ${d.number}${d.issued?`, emitida el ${dmyFull(d.issued)}`:''}, recibida el ${days} en ${tanks}.`;
+  const total=`La diferencia total es de ${signed(d.diff)} L (${pct(d.pct)}), sobre la tolerancia de ${num(d.tolerance,1)} %.`;
+  const text=[`Reclamo por diferencia en descarga${c?` · Folio ${c.folio}`:''}`,`${station()} · ${fecha}`,'',`Señores ${to||'distribuidor'}:`,'',intro,'',
+    ...lines.map(l=>`${name(l.product)}: guía ${num(l.guide)} L, recibido ${num(l.real)} L, diferencia ${signed(l.diff)} L (${pct(l.pct)})`),'',how,total,'',ask,'','Atentamente,',`Administración ${station()}`].join('\n');
+  const rows=lines.map(l=>`<tr><td>${esc(name(l.product))}</td><td class="n">${L(l.guide)}</td><td class="n">${L(l.real)}</td><td class="n"><b>${signed(l.diff)} L (${pct(l.pct)})</b></td></tr>`).join('');
+  const html=`<div class="fr-letter"><div class="fr-lh"><div><h4>Reclamo por diferencia en descarga</h4><small>${esc(station())} · ${fecha}</small></div><small>${c?`Folio ${esc(c.folio)}`:'Folio al descargar o enviar'}</small></div>
+    <p>Señores ${esc(to||'distribuidor')}:</p><p>${esc(intro)}</p>
+    <table><thead><tr><th>Producto</th><th class="n">Guía</th><th class="n">Recibido</th><th class="n">Diferencia</th></tr></thead><tbody>${rows}</tbody></table>
+    <p>${esc(how)}</p><p>${esc(total)}</p><p>${esc(ask)}</p><p>Atentamente,<br><b>Administración ${esc(station())}</b></p></div>`;
+  return {text,html};
+}
+function claimLayer(){
+  const d=claimData(S.claim);
+  if(!d)return `<div class="sx-mod" role="dialog" aria-modal="true" aria-label="Reclamo"><h3>Reclamo</h3><p>No encontré la guía ${esc(S.claim)}.</p><div class="sx-mod-acts"><button type="button" class="btn" data-fr-close>Cerrar</button></div></div>`;
+  const c=claimOf(d.number);
+  if(S.claimTo===null)S.claimTo=c?.to||d.supplier||'';
+  const det=d.parts.map(p=>{
+    const t=p.tank;
+    const rows=[[`Guía · ${name(p.product)}`,L(p.guide.liters)],
+      ...(t?[[`Stock al empezar el período ${p.period}`,L(t.start,1)],['Descarga medida por la sonda',L(t.disch,1)],[`Stock al terminar el período`,L(t.end,1)],['Vendido por los surtidores en el período',L(t.byPump,1)],
+        ['Lo que no cuadró ese día (se suma a la descarga)',`${signed((t.byPump||0)-(t.byStock||0),1)} L`],['Agua al empezar / al terminar',`${num(t.waterMmStart,1)} mm / ${num(t.waterMmEnd,1)} mm`]]
+        :[['Sin informe del día','reconstruido con los totalizadores']]),
+      [`Entró de verdad al estanque ${p.n}`,`<b>${L(p.real)}</b>`],['Diferencia',`<b class="${p.status==='claim'?'fr-bad':''}">${signed(p.diff)} L (${pct(p.pct)})</b>`]];
+    return `<div class="fr-cd"><small>${dm(p.date)} · estanque ${p.n} · ${esc(name(p.product))}${p.period?` · informe ${esc(p.period)}`:''}</small>${rows.map(([a,b])=>`<div><span>${esc(a)}</span><em>${b}</em></div>`).join('')}</div>`;
+  }).join('');
+  const short=d.diff<0;
+  return `<div class="sx-mod wide fr-claim" role="dialog" aria-modal="true" aria-label="Reclamo al distribuidor"><h3>Reclamo · guía N° ${esc(d.number)}</h3>
+    <p>${short?`Faltan ${num(Math.abs(d.diff))} L`:`Llegaron ${num(d.diff)} L de más`} (${pct(d.pct)}). La tolerancia es ${num(d.tolerance,1)} %.${c?` Folio ${esc(c.folio)}${c.sentAt?` · enviado el ${dm(c.sentAt.slice(0,10))}`:''}.`:''}</p>
+    <label class="sx-f">Para (distribuidor)<input id="frClaimTo" maxlength="80" value="${esc(S.claimTo)}" placeholder="Nombre del distribuidor"></label>
+    <div class="fr-claimg"><div class="fr-cds">${det}</div><div id="frClaimPrev">${claimTexts(d,c,S.claimTo).html}</div></div>
+    <div class="sx-err" id="frErr">${esc(S.error)}</div>
+    <div class="sx-mod-acts"><button type="button" class="btn" data-fr-close>Cerrar</button><button type="button" class="btn" data-fr-claim-copy>${svg(ICON.copy)}Copiar texto para el correo</button><button type="button" class="btn" data-fr-claim-pdf>${svg(ICON.doc)}Descargar PDF</button>${c&&c.sentAt?'':`<button type="button" class="btn primary" data-fr-claim-sent>${svg(ICON.check)}Marcar como enviado</button>`}</div></div>`;
+}
+function ensureClaim(d,{sent=false}={}){
+  const s=state();if(!s||!isAdmin())return claimOf(d.number);
+  let c=claimOf(d.number);
+  if(c&&c.to===S.claimTo&&(!sent||c.sentAt))return c;
+  window.snapshot?.();
+  if(!Array.isArray(s.fuelClaims))s.fuelClaims=[];
+  const now=new Date().toISOString();
+  const fresh=!c;
+  if(!c){c={id:`rec-${d.number}`,guide:d.number,folio:nextFolio(now.slice(0,4)),createdAt:now,createdBy:who(),diff:d.diff,pct:Math.round(d.pct*100)/100,products:claimLines(d).map(l=>l.product)};s.fuelClaims.push(c)}
+  c.to=S.claimTo;
+  const sending=sent&&!c.sentAt;
+  if(sending){c.sentAt=now;c.sentBy=who()}
+  if(fresh||sending)window.log?.(sending?`Reclamo ${c.folio} marcado como enviado (guía ${d.number})`:`Reclamo ${c.folio} armado (guía ${d.number})`);
+  window.save?.();
+  return c;
+}
+async function claimCopy(){
+  const d=claimData(S.claim);if(!d)return;
+  const c=ensureClaim(d);
+  const {text}=claimTexts(d,c,S.claimTo);
+  let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch(_e){
+    const ta=document.createElement('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();
+    try{ok=document.execCommand('copy')}catch(_x){}ta.remove();
+  }
+  window.__FR_CLAIM_COPY=text;
+  renderLayer();
+  notify(ok?'Texto del reclamo copiado: pégalo en el correo':'No se pudo copiar el texto');
+}
+function claimPdf(){
+  const d=claimData(S.claim);if(!d)return;
+  const c=ensureClaim(d);
+  const {html}=claimTexts(d,c,S.claimTo);
+  const page=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reclamo ${esc(c?.folio||d.number)}</title><style>
+    @page{size:letter;margin:22mm}body{font:12pt/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111}
+    .fr-lh{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}.fr-lh h4{font-size:17pt;margin:0}.fr-lh small{color:#555}
+    table{width:100%;border-collapse:collapse;margin:12px 0}th{font-size:9pt;text-transform:uppercase;letter-spacing:.06em;color:#555;text-align:left;border-bottom:1px solid #999;padding:6px 4px}
+    td{border-bottom:1px solid #ddd;padding:7px 4px}.n{text-align:right}</style></head><body>${html}</body></html>`;
+  const frame=document.createElement('iframe');
+  frame.setAttribute('aria-hidden','true');
+  frame.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0';
+  document.body.appendChild(frame);
+  const win=frame.contentWindow;
+  win.document.open();win.document.write(page);win.document.close();
+  window.__FR_CLAIM_PDF=page;
+  setTimeout(()=>{try{win.focus();win.print()}finally{setTimeout(()=>frame.remove(),60000)}},60);
+  renderLayer();
+}
+function claimSent(){
+  const d=claimData(S.claim);if(!d)return;
+  const c=ensureClaim(d,{sent:true});
+  renderLayer();rerender();
+  notify(`Reclamo ${c?.folio||''} marcado como enviado`);
 }
 
 /* ----------------------------------------------------------- subir */
@@ -342,6 +486,7 @@ function fileRow(f){
     <div class="fr-gl">${d.lines.map(l=>`<div><span>${esc(name(l.product))}<small>${num(l.liters/1000,3)} m³</small></span><b>${L(l.liters)}</b></div>`).join('')}</div>${f.dup?'<small><b>Ya estaba: se reemplaza</b></small>':''}</div></div>`;
 }
 function layerHtml(){
+  if(S.layer==='claim')return claimLayer();
   if(S.layer==='read'){
     const ok=S.files.filter(f=>f.status==='ok'),busy=S.files.some(f=>f.status==='reading');
     return `<div class="sx-mod wide" role="dialog" aria-modal="true" aria-label="Lo que leí"><h3>${busy?'Leyendo…':'Lo que leí'}</h3><p>Revisa que esté bien antes de guardar. Nada se guarda hasta que aprietes «Guardar».</p>
@@ -363,15 +508,12 @@ function renderLayer(){
   if(!ov){ov=document.createElement('div');ov.className='sx-ov fr-ov';document.body.appendChild(ov)}
   ov.innerHTML=layerHtml();
 }
-function closeLayer(){S.layer=null;S.files=[];S.error='';S.busy=false;renderLayer()}
+function closeLayer(){S.layer=null;S.files=[];S.error='';S.busy=false;S.claim=null;S.claimTo=null;renderLayer()}
 const rerender=()=>window.TanksUI?.render?.();
 
-function save(){
-  if(!canRecord()||S.busy)return;
-  const C=Calc(),s=state();if(!s)return;
-  const ok=S.files.filter(f=>f.status==='ok');
-  if(!ok.length)return;
-  S.busy=true;
+/* Guarda informes y guías ya leídos ([{kind:'informe'|'guia', data}]): lo usa «Guardar» de aquí y «Subir lo del día». */
+function store(ok){
+  const C=Calc(),s=state();if(!s||!ok.length)return null;
   window.snapshot?.();
   if(!Array.isArray(s.tankReadings))s.tankReadings=[];
   const stamp=new Date().toISOString(),by=who();
@@ -384,17 +526,37 @@ function save(){
   const reps=items.filter(i=>i.kind==='informe'),gs=items.filter(i=>i.kind==='guia');
   window.log?.([reps.length?`Informe${reps.length>1?'s':''} del controlador: ${reps.map(r=>dm(r.date)).join(', ')}`:'',gs.length?`Guía${gs.length>1?'s':''} ${gs.map(g=>g.number).join(', ')}`:''].filter(Boolean).join(' · '));
   window.save?.();
+  return {items,reps,gs};
+}
+function afterStore(res){
+  try{window.dispatchEvent(new CustomEvent('fuel-reports:saved'))}catch(_e){}
+  // Aviso al celular (agua y cuándo pedir) solo por el informe más nuevo; si la función no está, no pasa nada.
+  const newest=reports().slice(-1)[0];
+  if(newest&&res.reps.some(r=>r.id===newest.id))Promise.resolve(window.ShiftControlPush?.sendAfterSave?.('fuel_report',{reportId:newest.id})).catch(()=>{});
+  if(role()==='CHIEF'){const id=res.items[0].id;setTimeout(()=>{if(!all().some(r=>r.id===id)&&navigator.onLine!==false)alert('El informe no quedó guardado en el servidor. Avísale al administrador.')},9000)}
+}
+function storeParsed(list){
+  if(!canRecord())return null;
+  const res=store((list||[]).filter(f=>f&&(f.kind==='informe'||f.kind==='guia')&&f.data));
+  if(!res)return null;
+  S.report=null;rerender();afterStore(res);
+  return {reports:res.reps.length,guides:res.gs.length};
+}
+function save(){
+  if(!canRecord()||S.busy)return;
+  const ok=S.files.filter(f=>f.status==='ok');
+  if(!ok.length)return;
+  S.busy=true;
+  const res=store(ok);
+  if(!res){S.busy=false;return}
+  const {reps,gs}=res;
   closeLayer();
   if(reps.length&&window.TanksUI?.state)window.TanksUI.state.view=window.TanksUI.state.view==='varillaje'?'informe':window.TanksUI.state.view;
   if(gs.length&&!reps.length&&window.TanksUI?.state)window.TanksUI.state.view='descargas';
   S.report=null;
   rerender();
-  try{window.dispatchEvent(new CustomEvent('fuel-reports:saved'))}catch(_e){}
   notify([reps.length?`${reps.length===1?'Informe':`${reps.length} informes`} guardado${reps.length>1?'s':''}`:'',gs.length?`${gs.length===1?'guía':`${gs.length} guías`} guardada${gs.length>1?'s':''}`:''].filter(Boolean).join(' y ').replace(/^./,c=>c.toUpperCase()));
-  // Aviso al celular (agua y cuándo pedir) solo por el informe más nuevo; si la función no está, no pasa nada.
-  const newest=reports().slice(-1)[0];
-  if(newest&&reps.some(r=>r.id===newest.id))Promise.resolve(window.ShiftControlPush?.sendAfterSave?.('fuel_report',{reportId:newest.id})).catch(()=>{});
-  if(role()==='CHIEF'){const id=items[0].id;setTimeout(()=>{if(!all().some(r=>r.id===id)&&navigator.onLine!==false)alert('El informe no quedó guardado en el servidor. Avísale al administrador.')},9000)}
+  afterStore(res);
 }
 function saveSettings(){
   if(!isAdmin())return;
@@ -433,9 +595,20 @@ function onClick(event){
   if(t.hasAttribute('data-fr-close'))return closeLayer();
   if(t.hasAttribute('data-fr-save'))return save();
   if(t.hasAttribute('data-fr-save-settings'))return saveSettings();
+  if(t.dataset.frClaim&&isAdmin()){S.layer='claim';S.claim=t.dataset.frClaim;S.claimTo=null;S.error='';return renderLayer()}
+  if(t.hasAttribute('data-fr-claim-copy'))return claimCopy();
+  if(t.hasAttribute('data-fr-claim-pdf'))return claimPdf();
+  if(t.hasAttribute('data-fr-claim-sent'))return claimSent();
 }
 document.addEventListener('click',event=>{if(event.target.closest('#tanks,.fr-ov'))onClick(event)});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&S.layer&&!S.busy)closeLayer()});
+// El destinatario del reclamo se escribe y la carta se actualiza sin perder el foco.
+document.addEventListener('input',event=>{
+  if(event.target?.id!=='frClaimTo'||S.layer!=='claim')return;
+  S.claimTo=event.target.value;
+  const d=claimData(S.claim),box=$('frClaimPrev');
+  if(d&&box)box.innerHTML=claimTexts(d,claimOf(d.number),S.claimTo).html;
+});
 
-window.FuelReportsUI={html,uploadButtons,views:VIEWS,has,state:S,pick,read,commissionHtml,commissionDay};
+window.FuelReportsUI={html,uploadButtons,views:VIEWS,has,state:S,pick,read,commissionHtml,commissionDay,storeParsed,canRecord};
 })();

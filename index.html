@@ -4902,13 +4902,14 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/coffee/coffee.css">
 <link rel="stylesheet" href="src/modules/fuel/fuel.css">
 <link rel="stylesheet" href="src/ui-estacion.css?v=20261223-temas">
-<link rel="stylesheet" href="src/modules/tanks/fuel-reports.css?v=20261231-combustible">
+<link rel="stylesheet" href="src/modules/tanks/fuel-reports.css?v=20261221-dia">
 <link rel="stylesheet" href="src/modules/codiva/codiva.css?v=20261221-codiva-tk2">
+<link rel="stylesheet" href="src/modules/daily/daily.css?v=20261221-dia">
 <link rel="stylesheet" href="src/modules/open-shifts/open-shifts.css?v=20261229-turnos">
 <link rel="stylesheet" href="src/modules/month-summary/month-summary.css?v=20261230-cuatro">
 <link rel="stylesheet" href="src/modules/extra-cost/extra-cost.css?v=20261230-cuatro">
 <link rel="stylesheet" href="src/modules/sign-docs/sign-docs.css?v=20261230-cuatro">
-<link rel="stylesheet" href="src/modules/cash-control/cash-control.css?v=20261218b-ident">
+<link rel="stylesheet" href="src/modules/cash-control/cash-control.css?v=20261221-dia">
 <link rel="stylesheet" href="src/modules/invoice-cost/invoice-cost.css?v=20261231-tienda">
 <link rel="stylesheet" href="src/modules/documents/documents.css">
 <link rel="stylesheet" href="src/modules/sales-analysis/sales-analysis.css">
@@ -6034,6 +6035,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <div class="nav-group-title">Hoy</div>
     <button class="nav-btn active role-chief-visible" data-view="operational-home"><span>◆</span>Inicio operativo</button>
     <button class="nav-btn role-admin-visible" data-view="admin-inbox"><span>▧</span>Bandeja ADMIN</button>
+    <button class="nav-btn role-admin-visible" data-view="dia"><span>⇪</span>Mi día</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="today"><span>◉</span>Operación del día</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="dashboard"><span>◫</span>Centro ejecutivo</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="workcenter"><span>▣</span>Centro de trabajo <span id="workcenterNavBadge" class="v52-nav-badge">0</span></button>
@@ -6133,6 +6135,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
         </div>
       </div>
 
+      <div id="dayInboxCard"></div>
       <div id="adminInboxRoot" class="v14-shell">
         <div class="ops-empty">Cargando bandeja administrativa…</div>
       </div>
@@ -6713,6 +6716,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="fuel" class="view"><div id="fuelRoot"></div></section>
     <section id="tanks" class="view"><div id="tanksRoot"></div></section>
     <section id="codiva" class="view"><div id="codivaRoot"></div></section>
+    <section id="dia" class="view"><div id="diaRoot"></div></section>
     <section id="monthClose" class="view"><div id="monthCloseRoot"></div></section>
     <section id="payments" class="view"><div id="paymentsRoot"></div></section>
     <section id="monthResult" class="view"><div id="monthResultRoot"></div></section>
@@ -18926,7 +18930,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/inventory/inventory-api.js"></script>
 <script src="src/modules/inventory/inventory.js?v=20261231-tienda"></script>
 <script src="src/modules/inventory/inventory-sales-calc.js?v=20261231-categorias"></script>
-<script src="src/modules/inventory/inventory-sales.js?v=20261231-categorias"></script>
+<script src="src/modules/inventory/inventory-sales.js?v=20261221-dia"></script>
 <script src="src/modules/inventory/inventory-order-calc.js?v=20261222-pedido"></script>
 <script src="src/modules/inventory/inventory-order.js?v=20261231-tienda"></script>
 <script src="src/modules/inventory/inventory-insights-calc.js?v=20261231-tienda"></script>
@@ -18944,10 +18948,12 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/maintenance/maintenance-calc.js?v=20261219-estacion"></script>
 <script src="src/modules/maintenance/maintenance.js?v=20261219-estacion"></script>
 <script src="src/modules/tanks/tanks-calc.js?v=20261220-saldos"></script>
-<script src="src/modules/tanks/fuel-report-calc.js?v=20261231-combustible"></script>
-<script src="src/modules/tanks/fuel-reports.js?v=20261221-codiva"></script>
+<script src="src/modules/tanks/fuel-report-calc.js?v=20261221-dia"></script>
+<script src="src/modules/tanks/fuel-reports.js?v=20261221-dia"></script>
 <script src="src/modules/codiva/codiva-calc.js?v=20261221-codiva-tk2"></script>
-<script src="src/modules/codiva/codiva.js?v=20261221-codiva-tk2"></script>
+<script src="src/modules/codiva/codiva.js?v=20261221-dia"></script>
+<script src="src/modules/daily/daily-calc.js?v=20261221-dia"></script>
+<script src="src/modules/daily/daily.js?v=20261221-dia"></script>
 <script src="src/modules/tanks/tanks.js?v=20261231-combustible2"></script>
 <script src="src/modules/monthly-report/monthly-report-calc.js?v=20261220-informe"></script>
 <script src="src/modules/monthly-report/monthly-report.js?v=20261220-informe"></script>
@@ -18988,7 +18994,9 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/cash-control/cash-control-hoy.js?v=20261216a-efectivo"></script>
 <script src="src/modules/cash-control/cash-control-importar.js?v=20261218b-ident"></script>
 <script src="src/modules/cash-control/cash-control-ficha.js?v=20261218c-ficha"></script>
-<script src="src/modules/cash-control/cash-control.js?v=20261219b-iconos"></script>
+<script src="src/modules/cash-control/cash-controller-calc.js?v=20261221-dia"></script>
+<script src="src/modules/cash-control/cash-control-controlador.js?v=20261221-dia"></script>
+<script src="src/modules/cash-control/cash-control.js?v=20261221-dia"></script>
 <script src="src/modules/invoice-cost/invoice-cost-calc.js"></script>
 <script src="src/modules/invoice-cost/invoice-cost.js?v=20261231-tienda"></script>
 <script src="src/modules/documents/documents-data.js"></script>
@@ -19006,8 +19014,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
 <script src="src/modules/invoices/invoice-pdf.js?v=20261231-combustible"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
-<script src="src/v20-interface.js?v=20261221-codiva"></script>
-<script src="src/ui-papel.js?v=20261221-codiva"></script>
+<script src="src/v20-interface.js?v=20261221-dia"></script>
+<script src="src/ui-papel.js?v=20261221-dia"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>

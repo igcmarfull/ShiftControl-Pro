@@ -111,12 +111,21 @@ function parseReport(text){
       return {pump:m?+m[1]:null,hose:m?m[2]:'',liters:v?num(v[1]):null,text:l.slice(0,120)};
     });
   };
+  // Efectivo por surtidor («Informe de ventas por venta y pago»: surtidor, manguera, combustible, tipo de venta y de pago).
+  const cashBy={};
+  (section(all,'Informe de ventas por venta y pago')||[]).forEach(l=>{
+    const m=l.match(new RegExp(`^(\\d+)\\s+(\\d+)\\s+(.+?)\\s+${LTR}\\s+\\$\\s*([\\d.]+)$`));
+    if(!m||!/\befectivo\b/i.test(m[3]))return;
+    const c=cashBy[m[1]]=cashBy[m[1]]||{pump:+m[1],liters:0,amount:0};
+    c.liters=r3(c.liters+num(m[4]));c.amount+=num(m[5])||0;
+  });
+  const cash=Object.values(cashBy).sort((a,b)=>a.pump-b.pump);
   const noControl=records('Ventas Sin Control por Surtidor');
   const tests=[...records('Pruebas de Surtidor'),...records('Pruebas del surtidor con Retorno')];
   if(!tanks.length)warnings.push('No se encontró la reconciliación por estanque.');
   if(!hoses.length)warnings.push('No se encontraron los totalizadores.');
   const total=totalM?num(totalM[1]):r3(pay.reduce((s,p)=>s+p.liters,0));
-  return {ok:tanks.length>0,warnings,period,from,to,date,total,amount:totalM?num(totalM[2]):null,pay,products,hoses,tanks,noControl,tests};
+  return {ok:tanks.length>0,warnings,period,from,to,date,total,amount:totalM?num(totalM[2]):null,pay,products,hoses,tanks,cash,noControl,tests};
 }
 
 // Guía de despacho electrónica del distribuidor (m³ por producto).
@@ -320,13 +329,21 @@ function compact(report,{id,createdBy,createdAt}={}){
     total:report.total,amount:report.amount,pay:report.pay.map(p=>({name:p.name.slice(0,60),liters:p.liters,amount:p.amount})),
     products:report.products.map(p=>({name:p.name.slice(0,40),key:p.key,liters:p.liters,amount:p.amount})),
     hoses:report.hoses.map(h=>[h.pump,h.hose,h.product,h.start,h.end,h.sold]),
-    tanks:report.tanks.map(({tempStart,tempEnd,...t})=>t),noControl:report.noControl,tests:report.tests,createdBy:createdBy||'',createdAt:createdAt||''};
+    tanks:report.tanks.map(({tempStart,tempEnd,...t})=>t),...(report.cash&&report.cash.length?{cash:report.cash.map(c=>[c.pump,c.amount])}:{}),
+    noControl:report.noControl,tests:report.tests,createdBy:createdBy||'',createdAt:createdAt||''};
 }
+// Efectivo de un informe según el controlador: la línea «Efectivo» de las ventas por pago (null si no viene).
+function cashOf(report){
+  const p=(report&&report.pay||[]).filter(x=>/^efectivo$/i.test(String(x.name||'').trim()));
+  return p.length?p.reduce((s,x)=>s+(Number(x.amount)||0),0):null;
+}
+// Efectivo por surtidor de un informe guardado ([[surtidor, monto]]) o recién leído ([{pump, amount}]).
+const cashByPump=report=>(report&&report.cash||[]).map(c=>Array.isArray(c)?{pump:c[0],amount:c[1]}:{pump:c.pump,amount:c.amount});
 function compactGuide(g,{id,createdBy,createdAt}={}){
   return {id:id||`guia-${g.number}`,kind:'guia',area:'ISLA',number:g.number,issued:g.issued,supplier:g.supplier,lines:g.lines,net:g.net,createdBy:createdBy||'',createdAt:createdAt||''};
 }
 
-const api={num,productKey,productName,parseReport,parseGuide,reconcile,timeline,water,autonomy,commissionLiters,pumps,discharges,compact,compactGuide,sortReports,addDays};
+const api={num,productKey,productName,parseReport,parseGuide,reconcile,timeline,water,autonomy,commissionLiters,pumps,discharges,compact,compactGuide,sortReports,addDays,cashOf,cashByPump};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.FuelReportCalc=api;
 })(typeof window!=='undefined'?window:globalThis);
