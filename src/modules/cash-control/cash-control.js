@@ -418,6 +418,7 @@ function analysis(){
   return `<div class="cc-anl"><p class="cc-sub">${lbl}. Solo datos importados; las jornadas sin cerrar se marcan como preliminares.</p>
       <div class="cc-seg sm" role="group" aria-label="Rango">${ranges.map(([dd,l])=>`<button type="button" class="${dd===S.trendDays?'on':''}" aria-pressed="${dd===S.trendDays}" data-cc="trend" data-days="${dd}">${l}</button>`).join('')}</div></div>
     ${card('Quién y cuándo','Diferencia de cada trabajadora en cada jornada; más rojo, más faltó. A la derecha, lo acumulado en el período.',G().heatmap(days,nameOf))}
+    ${card('Ventas por persona','Lo que vendió cada una según iTam, con todos los medios de pago. El autoservicio PES va en otro color: es el surtidor, no una persona.',G().bars(salesByPerson(tr)))}
     <div class="cc-g2">
       ${card('Diferencia acumulada por persona',`Cómo se fue sumando lo de cada una en ${info.length} jornada(s) con iTam${pre?'; incluye jornadas sin cerrar (preliminar)':''}. La que sube sin parar es la que hay que mirar.`,G().sparkRows(sparks))}
       ${card('Turno contra turno','Turno según los depósitos y sobres de cada trabajadora ese día. Sirve para ver dónde se pierde la plata, no para culpar a alguien por la hora.',G().shiftCols(shiftList))}
@@ -463,9 +464,9 @@ function workersTable(x){
   const cols=[{k:'n',l:'Trabajadora',v:r=>nameOf(r.employeeId)},{k:'e',l:'Esperado',num:1,v:r=>r.expected},
     {k:'b',l:'Brink\'s',num:1,v:r=>r.brinks},{k:'s',l:'Sobres',num:1,v:r=>r.envelopes+r.adjustments},{k:'d',l:'Resultado',num:1,v:r=>r.difference}];
   const def={k:'d',dir:-1};
-  const rows=sortRows('workers',x.res.rows,cols,def);
-  if(!rows.length)return '<div class="cc-empty">Sin trabajadoras en el período.</div>';
-  const common=rows[0].reasons.filter(m=>rows.every(r=>r.reasons.includes(m)));
+  const rows=sortRows('workers',x.res.rows,cols,def),self=selfRow(x);
+  if(!rows.length&&!self)return '<div class="cc-empty">Sin trabajadoras en el período.</div>';
+  const common=rows.length?rows[0].reasons.filter(m=>rows.every(r=>r.reasons.includes(m))):[];
   const inR=d=>d>=x.r.from&&d<=x.r.to,many=x.r.from!==x.r.to;
   const detail=r=>{const id=r.employeeId;
     const txs=S.data.txs.filter(t=>t.employee_id===id&&t.kind==='trabajadora'&&inR(t.operational_date)).sort((a,b)=>String(a.started_at).localeCompare(String(b.started_at)));
@@ -480,7 +481,57 @@ function workersTable(x){
       const dash=v=>v?money(v):'<span class="cc-faint">—</span>';
       return `<tr class="cc-wrow${open?' on':''}" data-cc="wopen" data-id="${esc(r.employeeId)}" tabindex="0" aria-expanded="${open}"><td><b>${open?'▾':'▸'} ${esc(nameOf(r.employeeId))}</b></td>
         <td class="n">${e?money(e):'<small>Sin venta en iTam</small>'}</td><td class="n">${dash(r.brinks)}</td><td class="n">${dash(r.envelopes)}${r.adjustments?`<small>+ ajustes ${money(r.adjustments)}</small>`:''}${r.envelopesPending?`<small>+${money(r.envelopesPending)} sin contar</small>`:''}</td>
-        <td class="n">${diffChip(r.difference)}${own.length?`<small>◷ ${own.map(esc).join(' · ')}</small>`:''}</td></tr>${open?detail(r):''}`}).join('')}</tbody></table></div>`;
+        <td class="n">${diffChip(r.difference)}${own.length?`<small>◷ ${own.map(esc).join(' · ')}</small>`:''}</td></tr>${open?detail(r):''}`}).join('')}${self}</tbody></table></div>`;
+}
+/* Autoservicio (PES): el surtidor que cobra solo con tarjeta en su propio Klap. En Control de efectivo se muestra como
+   una atendedora más (fila, ficha y ventas), pero no es una trabajadora: no tiene efectivo que rendir ni sobres, y no
+   entra en Personal, el rol, el portal ni en las diferencias por persona. */
+const isSelf=l=>!!I()?.isSelfService?.(l.worker_name,l.method);
+function selfInfo(r){
+  const inR=d=>d>=r.from&&d<=r.to;
+  const ls=(S.data?.lines||[]).filter(l=>inR(l.operational_date)&&isSelf(l)&&inArea(l.employee_id));
+  if(!ls.length)return null;
+  const byDay={};ls.forEach(l=>{byDay[l.operational_date]=(byDay[l.operational_date]||0)+(+l.sales||0)});
+  const sales=ls.reduce((s,l)=>s+(+l.sales||0),0);
+  const isla=(S.data.lines||[]).filter(l=>inR(l.operational_date)&&areaOf(l.employee_id)==='isla').reduce((s,l)=>s+(+l.sales||0),0);
+  return {sales,byDay,days:Object.keys(byDay).sort(),share:isla?sales/isla:0};
+}
+function selfRow(x){
+  const s=selfInfo(x.r);if(!s)return '';
+  return `<tr class="cc-wrow cc-self" data-cc="self" tabindex="0"><td><b>⛽ Autoservicio PES</b><small>Surtidor · solo tarjeta</small></td>
+    <td class="n">$0<small>vendió ${money(s.sales)}</small></td><td class="n"><span class="cc-faint">—</span></td><td class="n"><small>No rinde sobres</small></td>
+    <td class="n"><span class="cc-st good">✓ Cuadra</span><small>Sin efectivo que rendir</small></td></tr>`;
+}
+function openSelf(){
+  const x=S.last;if(!x)return;
+  const s=selfInfo(x.r);if(!s)return;
+  // Aramco: el medio del autoservicio por día, si el resumen lo trae aparte.
+  const ar=new Map();(S.data.aramco?.days||[]).forEach(r=>{const k=X.pesKey?.(r.medios);if(k)ar.set(r.day,+(r.medios[k]?.venta||0))});
+  const chip=(a,b)=>{const d=a-b;return d===0?'<span class="cc-st good">✓ Igual</span>':`<span class="cc-st warn">${d>0?'Aramco +':'Aramco −'}${money(Math.abs(d))}</span>`};
+  const max=Math.max(1,...s.days.map(d=>s.byDay[d]));
+  layer(`<h3>⛽ Autoservicio PES</h3><p>${esc(periodLabel())} · <span class="cc-st good">✓ Sin efectivo que rendir</span></p>
+    <div class="cc-wk"><div><small>Vendió</small><b>${money(s.sales)}</b></div><div><small>Jornadas</small><b>${s.days.length}</b></div>
+      <div><small>Promedio por jornada</small><b>${money(Math.round(s.sales/s.days.length))}</b></div><div><small>De la venta de isla</small><b>${(s.share*100).toLocaleString('es-CL',{maximumFractionDigits:1})} %</b></div>
+      <div><small>Efectivo esperado</small><b>$0</b></div></div>
+    <div class="cc-note">Se paga solo con tarjeta (débito, crédito o prepago) en el Klap del surtidor: no hay efectivo que rendir ni sobres. La estación no devuelve efectivo por el autoservicio; las diferencias se le devuelven al cliente en su cuenta.</div>
+    <h4>Ventas por jornada</h4><div class="cc-self-days">${s.days.slice().reverse().map(d=>{const v=s.byDay[d],a=ar.get(d);
+      return `<div class="cc-li"><span>${dmy(d)}</span><span class="cc-mtb"><i class="self" style="width:${v/max*100}%"></i></span><b>${money(v)}</b><em>${a!=null?`Aramco ${money(a)} · ${chip(a,v)}`:''}</em></div>`}).join('')}</div>
+    <p class="cc-mini">${ar.size?'Aramco: lo que el resumen de estación trae como «PES».':'Aramco todavía no trae el autoservicio aparte; cuando lo traiga, aparece al lado de cada jornada.'} No es una trabajadora: no aparece en Personal, el rol, el portal ni en las diferencias por persona.</p>
+    <div class="cc-err" id="ccErr"></div><div class="cc-mf">${S.data.aramco?.days?.length?'<button class="cc-btn" data-cc="selfcross">Ver cruce con Aramco</button>':''}<button class="cc-btn pri" data-cc="cancel">Cerrar</button></div>`,'wide');
+}
+/* Ventas de cada persona según iTam (todos los medios), con el autoservicio en otro color. */
+function salesByPerson(r){
+  const inR=d=>d>=r.from&&d<=r.to,by=new Map();let self=0;
+  (S.data.lines||[]).filter(l=>inR(l.operational_date)&&inArea(l.employee_id)).forEach(l=>{
+    if(isSelf(l)){self+=+l.sales||0;return}
+    if(!l.employee_id)return;
+    by.set(l.employee_id,(by.get(l.employee_id)||0)+(+l.sales||0));
+  });
+  const total=[...by.values()].reduce((a,b)=>a+b,0)+self;
+  const pct=v=>total?`${Math.round(v/total*100)} %`:'';
+  const items=[...by.entries()].sort((a,b)=>b[1]-a[1]).slice(0,12).map(([id,v])=>({k:nameOf(id),v,sub:pct(v),tip:`${nameOf(id)}: ${money(v)}`}));
+  if(self)items.push({k:'⛽ Autoservicio PES',v:self,sub:pct(self),tone:'self',tip:`Autoservicio PES: ${money(self)} · solo tarjeta, sin efectivo`});
+  return items.sort((a,b)=>b.v-a.v);
 }
 /* Lado de un gráfico: filas etiqueta / monto. */
 const sideRows=rows=>rows.map(r=>r==='-'?'<div class="cc-sidesep"></div>':`<div class="cc-sider"><span>${r[0]}</span><b class="${r[2]||''}">${r[1]}</b></div>`).join('');
@@ -987,7 +1038,7 @@ function onClick(ev){
   const act={
     reload:load,import:()=>openImport(el.dataset.kind),envelope:openEnvelope,cancel:()=>{const back=S.back;closeLayer();if(back)back()},
     mode:()=>{S.mode=el.dataset.mode;load()},prev:()=>shiftPeriod(-1),next:()=>shiftPeriod(1),today:()=>{S.date=todayOp();load()},
-    day:()=>{S.mode='day';S.date=el.dataset.date;load()},worker:()=>openWorker(id),
+    day:()=>{S.mode='day';S.date=el.dataset.date;load()},worker:()=>openWorker(id),self:openSelf,selfcross:()=>{closeLayer();S.cross='pes';S.tab='aramco';render()},
     sort:()=>{const t=el.dataset.t,k=el.dataset.k,cur=S.sort[t];S.sort[t]={k,dir:cur&&cur.k===k?-cur.dir:(k==='n'||k==='f'||k==='u'||k==='h'||k==='j'?1:-1)};render()},
     moretx:()=>{S.showTx=!S.showTx;render()},moreenv:()=>{S.showEnv=!S.showEnv;render()},wopen:()=>{S.openWorker=S.openWorker===id?null:id;render()},csv:exportCsv,
     attr:()=>openAttr(id),attrdot:()=>openAttr(id),envfromtx:()=>openEnvelope(id),refix:()=>openRefix(id),'attr-ok':saveAttr,link,unlink:()=>unlink(id),
@@ -1069,6 +1120,7 @@ function init(){
   document.addEventListener('input',ev=>{if($('ccBankEnvs')&&(ev.target.id==='ccAmt'||ev.target.closest('.cc-pk')))bankSum();if(ev.target.closest?.('#ccPiDeps'))piDepSum();if(ev.target.id==='ccFolio')ev.target.dataset.auto=ev.target.value?'0':'1';if(ev.target.closest('#ccLayer')&&['ccDecl','ccCount'].includes(ev.target.id)&&$('ccFolio'))envHint()});
   document.addEventListener('keydown',ev=>{
     if(ev.key==='Escape'&&$('ccLayer'))closeLayer();
+    if(ev.key==='Enter'&&ev.target.matches?.('#cashRoot tr[data-cc="self"]'))openSelf();
     if(ev.key==='Enter'&&ev.target.matches?.('#cashRoot tr[data-cc="wopen"]')){const id=ev.target.dataset.id;S.openWorker=S.openWorker===id?null:id;render();document.querySelector(`#cashRoot tr[data-cc="wopen"][data-id="${CSS.escape(id)}"]`)?.focus()}
   });
   document.addEventListener('mouseover',onOver);
@@ -1084,7 +1136,7 @@ const X={$,esc,C,I,G,money,toast,client,companyId,userName,isAdmin,pad,dmy,hm,MO
   trendRange,periodLabel,periodShort,shiftPeriod,employees,activeEmployees,nameOf,people,areaOf,inArea,
   AREA_LABEL,withArea,planned,depositTimes,aliases,load,calcInput,storedDay,dayRows,custodyCalc,compute,delta,
   kpi,stateChip,head,alerts,kpis,heroB,pctPoints,side,sideRows,workersMosaic,txTimeline,moneyFlow,finalDay,signOf,cumulative,cumulativeHead,narrowView,trendCard,analysis,card,
-  sortRows,th,diffChip,workersTable,titleName,sameName,txTable,brinksOf,linkedOf,envTable,importsTable,KIND_FILE,AUDIT,auditList,custodyStatus,custodyParts,custodySpark,sobresView,
+  sortRows,th,diffChip,workersTable,selfInfo,openSelf,salesByPerson,titleName,sameName,txTable,brinksOf,linkedOf,envTable,importsTable,KIND_FILE,AUDIT,auditList,custodyStatus,custodyParts,custodySpark,sobresView,
   render,bankSplit,NOT_YET,layer,closeLayer,err,foot,empOptions,run,val,num,initialsOf,suggestFolio,openEnvelope,envHint,
   saveEnvelope,openCount,saveCount,openReason,runBack,misassigned,openRefix,openAttr,attrToggle,saveAttr,link,
   unlink,pendingTransfers,envelopesInCustody,suggestions,openLinks,linkRowChange,saveLinks,openMove,saveMove,

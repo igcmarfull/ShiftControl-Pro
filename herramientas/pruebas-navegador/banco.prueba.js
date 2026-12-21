@@ -158,4 +158,48 @@ module.exports=async function({abrir,prueba}){
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });
+
+  await prueba('Autoservicio PES: fila tipo atendedora en Trabajadoras, su ficha y las ventas por persona',async()=>{
+    const dias=['2026-12-15','2026-12-16','2026-12-17','2026-12-18','2026-12-19'];
+    const imps=dias.map((d,i)=>({id:'it'+i,kind:'itam',closure:(370+i)+'-1',operational_date:d,file_name:`r${i}.xls`,created_at:d+'T23:00:00Z',voided_at:null}));
+    const gente=[['e0','Camila Rojas',820000],['e1','Valentina Muñoz',640000],['e2','Javiera Soto',510000]];
+    const lines=[];
+    dias.forEach((d,i)=>{
+      gente.forEach(([e,n,v],j)=>{lines.push({id:`c${i}${j}`,import_id:'it'+i,operational_date:d,worker_name:n,employee_id:e,method:'Efectivo',sales:v+i*10000,cash:v+i*10000});
+        lines.push({id:`k${i}${j}`,import_id:'it'+i,operational_date:d,worker_name:n,employee_id:e,method:'KLAP',sales:300000+j*50000,cash:0})});
+      lines.push({id:'p'+i,import_id:'it'+i,operational_date:d,worker_name:'PES Autoservicio',employee_id:null,method:'PES',sales:[690000,712500,655000,801000,437][i],cash:0});
+    });
+    // Aramco trae «PES» aparte en dos días: uno igual y otro con diferencia.
+    const AR=(day,pes)=>({id:'a'+day,company_id:'c1',import_id:'ar1',day,local:'Estación Demo',venta_consignada:5000000,venta_electronica:0,propina_vuelto:0,venta_efectivo:2000000,
+      efectivo_depositado:0,ingresos_manuales:0,pago_itam:0,deuda_efectivo:0,venta_efectivo_pos:2000000,medios:{klap:{venta:1050000},PES:{venta:pes}}});
+    const t=pesTablas({cash_imports:[...tablas.cash_imports,...imps],cash_itam_lines:lines,cash_envelopes:[],cash_aramco_days:[AR('2026-12-17',655000),AR('2026-12-18',795000)]});
+    const p=await abrirPes(abrir,t);
+    await p.click('#cashRoot [data-cc="mode"][data-mode="month"]');await p.waitForTimeout(500);
+    await p.click('#cashRoot [data-tab="trabajadoras"]');await p.waitForTimeout(400);
+    const fila=p.locator('#cashRoot tr[data-cc="self"]');
+    assert.strictEqual(await fila.count(),1,'falta la fila del autoservicio');
+    const ft=await fila.innerText();
+    assert.ok(/Autoservicio PES/.test(ft)&&/vendió \$2\.858\.937/.test(ft)&&/No rinde sobres/.test(ft)&&/Cuadra/.test(ft),ft);
+    // no cuenta como trabajadora: la pestaña sigue diciendo 3
+    assert.ok(/Trabajadoras\s*3/.test(await p.locator('#cashRoot [data-tab="trabajadoras"]').innerText()));
+    await foto(p,'7-trabajadoras-pes.png','#cashRoot .cc-card:has(tr[data-cc="self"])');
+    await fila.click();await p.waitForSelector('#ccLayer .cc-self-days',{timeout:3000});
+    const ly=await p.locator('#ccLayer').innerText();
+    assert.ok(/Vendió\s*\$2\.858\.937/.test(ly)&&/Jornadas\s*5/.test(ly)&&/Efectivo esperado\s*\$0/.test(ly),ly.slice(0,600));
+    assert.ok(/no devuelve efectivo/.test(ly));
+    assert.strictEqual(await p.locator('#ccLayer .cc-self-days .cc-li').count(),5);
+    assert.ok(/Aramco \$795\.000/.test(ly)&&/Aramco −\$6\.000/.test(ly)&&/✓ Igual/.test(ly),'falta el cruce con Aramco por jornada');
+    await foto(p,'8-ficha-pes.png','#ccLayer .cc-mod, #ccLayer > *');
+    await p.click('#ccLayer [data-cc="selfcross"]');await p.waitForTimeout(400);
+    assert.ok(/Aramco contra iTam/.test(await p.locator('#cashRoot').innerText()),'no abrió el cruce con Aramco');
+    assert.strictEqual(await p.locator('#cashRoot [data-cc="cross"][data-k="pes"].on').count(),1,'el cruce debe abrir en «Autoservicio PES»');
+    await p.click('#cashRoot [data-tab="analisis"]');await p.waitForTimeout(500);
+    const vc=p.locator('#cashRoot .cc-card').filter({hasText:'Ventas por persona'});
+    const vt=await vc.innerText();
+    assert.ok(/Autoservicio PES/.test(vt)&&/Camila Rojas/.test(vt),vt.slice(0,600));
+    assert.strictEqual(await vc.locator('.cc-mtb i.self').count(),1);
+    await foto(p,'9-ventas-por-persona.png','#cashRoot .cc-card:has(.cc-mtb i.self)');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
 };

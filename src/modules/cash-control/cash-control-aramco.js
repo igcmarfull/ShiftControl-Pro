@@ -122,7 +122,7 @@ function weekTable(rows,{aLabel,bLabel,empty}){
 
 /* ------------------------------------------------------------------ cruce Aramco ↔ iTam (isla) */
 const CROSS={efectivo:['Efectivo','venta en efectivo'],tarjetas:['Tarjetas (Klap)','venta con tarjeta (Klap)'],app:['APP Aramco','venta con APP Aramco'],pes:['Autoservicio PES','venta del autoservicio (PES)']};
-// Medio del autoservicio en el resumen de Aramco, si lo trae (no se sabe aún cómo lo llama).
+// Medio del autoservicio en el resumen de Aramco: Bridge lo llama «PES» (conciliación, medios de pago).
 const pesKey=md=>Object.keys(md||{}).find(k=>/(^|[^a-z])pes([^a-z]|$)|autoserv/i.test(k));
 function crossCard(A){
   const det=A.days.filter(r=>r.venta_efectivo_pos!=null);
@@ -286,7 +286,7 @@ function saveVoidPago(){
   runBack(()=>rpc('cash_pago_itam_explain_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Explicación anulada.');
 }
 
-return {loadAramco,aramcoRows,aramcoView,loadPago,isCardMethod,isAppMethod,itamByDay,weekTable,CROSS,crossCard,
+return {loadAramco,aramcoRows,aramcoView,loadPago,isCardMethod,isAppMethod,itamByDay,weekTable,CROSS,pesKey,crossCard,
   PAGO_KIND,depOf,depLabel,pagoDeposits,pagoItems,pagoCard,openPago,depPicker,piDepPicked,piDepSum,piToggle,piUse,savePago,
   savePagoBanco,voidPago,saveVoidPago};
 };

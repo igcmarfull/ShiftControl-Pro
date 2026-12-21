@@ -2,13 +2,13 @@
    Paleta «Azul Prosercom»: Brink's azul marino, sobres celeste, esperado gris de referencia; rojo solo para faltas.
    Series validadas (CVD) para cada superficie; estados reservados siempre con texto o ícono. */
 .cc-root,.cc-mod,.cc-tip{
-  --cc-s1:#4f8cff;--cc-s2:#2563d0;--cc-s3:#3d9fe0;--cc-exp:#7d889b;
+  --cc-s1:#4f8cff;--cc-s2:#2563d0;--cc-s3:#3d9fe0;--cc-exp:#7d889b;--cc-self:#e0789e;
   --cc-good:#2ac977;--cc-warn:#e5b04a;--cc-serious:#f18a59;--cc-crit:#ff6565;
   --cc-neutral:#3a4658;--cc-grid:rgba(255,255,255,.07);--cc-axis:rgba(255,255,255,.28);
   --cc-soft:color-mix(in srgb,var(--text,#f6f8fb) 5%,transparent);
 }
 body.light .cc-root,body.light .cc-mod,body.light .cc-tip{
-  --cc-s1:#1f5fbf;--cc-s2:#1f5fbf;--cc-s3:#5bb3e6;--cc-exp:#94a0b4;
+  --cc-s1:#1f5fbf;--cc-s2:#1f5fbf;--cc-s3:#5bb3e6;--cc-exp:#94a0b4;--cc-self:#c2507f;
   --cc-good:#1f9d6b;--cc-warn:#e5a93a;--cc-crit:#d64545;
   --cc-neutral:#cfd8e6;--cc-grid:rgba(20,32,51,.07);--cc-axis:rgba(20,32,51,.3);
 }
@@ -699,3 +699,12 @@ body.cc-tab-on .finance-topbar .finance-actions,body.cc-tab-on #finance .finance
   .cc-hide-m{display:none}
   .cc-cpr{grid-template-columns:78px minmax(0,1fr) 92px;gap:8px}
 }
+/* Autoservicio PES: fila tipo atendedora (rosa, validado CVD contra la serie azul) y sus barras. */
+.cc-wrow.cc-self td{border-top:1px dashed var(--line)}
+.cc-wrow.cc-self td:first-child{box-shadow:inset 3px 0 0 var(--cc-self)}
+.cc-wrow.cc-self td small{display:block;color:var(--muted);font-size:11.5px;font-weight:500}
+.cc-mtb i.self{background:var(--cc-self)}
+.cc-self-days{max-height:340px;overflow:auto}
+.cc-self-days .cc-li span:first-child{flex:0 0 86px;min-width:0}
+.cc-self-days .cc-mtb{flex:1;min-width:80px;align-self:center}
+.cc-self-days .cc-li b{min-width:90px;text-align:right}
