@@ -162,4 +162,48 @@ module.exports=async function({abrir,prueba}){
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });
+  await prueba('codiva: numerales del día para pegar, y el día sin informe sale del inicial del siguiente',async()=>{
+    const p=await abrir({antes:stub(),estado:conInformes()});
+    await p.evaluate(()=>{window.showView('codiva');window.scrollTo(0,0)});
+    await p.waitForSelector('#codivaRoot .cv-main',{timeout:5000});
+    const txt=()=>p.locator('#codivaRoot').innerText();
+    let t=await txt();
+    assert.match(t,/Día 19/,t.slice(0,600));
+    assert.match(t,/V13/);
+    assert.match(t,/30101/);
+    await p.click('#codivaRoot [data-cv-copy="day"]');await p.waitForTimeout(200);
+    let col=(await p.evaluate(()=>window.__CODIVA_COPY)).split('\r\n');
+    assert.strictEqual(col.length,26);assert.strictEqual(col[0],'495');assert.strictEqual(col[8],'695595');
+    await p.click('#codivaRoot [data-cv-day="18"]');await p.waitForTimeout(150);
+    t=await txt();
+    assert.match(t,/U13/);assert.match(t,/Falta el informe de este día/);
+    await p.click('#codivaRoot [data-cv-copy="day"]');await p.waitForTimeout(150);
+    col=(await p.evaluate(()=>window.__CODIVA_COPY)).split('\r\n');
+    assert.strictEqual(col[8],'694394');
+    await p.click('#codivaRoot [data-cv-day="19"]');await p.waitForTimeout(150);
+    await p.click('#codivaRoot [data-cv-copy="run"]');await p.waitForTimeout(150);
+    const grid=(await p.evaluate(()=>window.__CODIVA_COPY)).split('\r\n');
+    assert.strictEqual(grid[8],'692498\t693503\t694394\t695595');
+    assert.match(await txt(),/Copiar días 16 al 19/);
+    await p.click('#codivaRoot [data-cv-day="15"]');await p.waitForTimeout(150);
+    assert.ok(await p.locator('#codivaRoot [data-cv-copy="day"][disabled]').count()===1,'día sin informe: botón apagado');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('codiva: sin informes ofrece subirlo y al guardarlo aparecen los numerales',async()=>{
+    const s=require('./semilla.js')();s.tankReadings=[];
+    const p=await abrir({antes:stub(),estado:s});
+    await p.evaluate(()=>{window.showView('codiva');window.scrollTo(0,0)});
+    await p.waitForSelector('#codivaRoot [data-cv-upload]',{timeout:5000});
+    assert.match(await p.locator('#codivaRoot').innerText(),/Todavía no hay informes del controlador/);
+    const leido=await subir(p,'#codivaRoot .sx-empty [data-cv-upload]',['informe 17.pdf']);
+    assert.match(leido,/Informe del 17-12/);
+    await p.click('.fr-ov [data-fr-save]');
+    await p.waitForSelector('#codivaRoot .cv-main',{timeout:5000});
+    const t=await p.locator('#codivaRoot').innerText();
+    assert.match(t,/Día 17/);assert.match(t,/T13/);assert.match(t,/693\.503/);
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
 };

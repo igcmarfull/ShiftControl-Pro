@@ -1,0 +1,41 @@
+/* Codiva: numerales para pegar en la planilla */
+.cv .sx-acts{align-items:center}
+.cv-month{padding:9px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:650}
+.cv .btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-3px;margin-right:6px}
+.cv-days{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 8px;margin:16px 0 10px;scrollbar-width:thin}
+.cv-days button{flex:none;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:42px;padding:7px 6px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font:inherit;cursor:pointer}
+.cv-days button b{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.cv-days button small{font-size:10.5px;font-weight:600;text-transform:capitalize}
+.cv-days button.has{color:var(--text);border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
+.cv-days button.ini{color:var(--text);border-style:dashed;border-color:color-mix(in srgb,var(--blue) 50%,var(--line))}
+.cv-days button.none{opacity:.55}
+.cv-days button.bad{border-color:var(--orange)}
+.cv-days button.on{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-fg);opacity:1}
+.cv-main{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:start;margin-bottom:14px}
+.cv-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:120px;padding:16px 18px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);text-align:center}
+.cv-cell small,.cv-cell span{font-size:12px;color:var(--muted);font-weight:600}
+.cv-cell b{font-size:38px;letter-spacing:-.03em;font-weight:750;line-height:1.1;margin:2px 0;font-variant-numeric:tabular-nums}
+.cv-what{min-width:0}
+.cv .sx-chip{white-space:normal;line-height:1.4;border-radius:10px}
+.cv-what h2{margin:0;font-size:22px;letter-spacing:-.02em}
+.cv-what h2 span{color:var(--muted);font-weight:600;font-size:16px}
+.cv-what>p{margin:6px 0 10px;color:var(--muted);font-size:13.5px;line-height:1.5;max-width:640px}
+.cv-what .sx-alert{margin-top:4px}
+.cv-steps{margin:12px 0 0;padding-left:20px;font-size:13.5px;line-height:1.7}
+.cv-go{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:220px}
+.cv-big{padding:14px 20px;font-size:15px}
+.cv-extra{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.cv-extra .btn small{display:block;font-size:11.5px;font-weight:600;opacity:.7;margin-top:2px}
+.cv-ok{display:inline-flex;align-items:center;gap:4px;color:var(--green);font-size:12.5px;font-weight:700;justify-content:center}
+.cv-ok svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.cv-table td{font-variant-numeric:tabular-nums}
+.cv-table tr.cv-bad td{background:color-mix(in srgb,var(--orange) 10%,transparent)}
+.cv-foot{margin:10px 4px 0;font-size:12px;color:var(--muted)}
+@media (max-width:900px){
+  .cv-main{grid-template-columns:minmax(0,1fr);gap:14px}
+  .cv-table th:nth-child(3),.cv-table td:nth-child(3){display:none}
+  .cv-table th,.cv-table td{padding-left:8px;padding-right:8px}
+  .cv-cell{flex-direction:row;gap:10px;justify-content:flex-start;padding:12px 14px}
+  .cv-cell b{font-size:28px}
+  .cv-go{min-width:0}
+}

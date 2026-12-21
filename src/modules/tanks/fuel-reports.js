@@ -389,6 +389,7 @@ function save(){
   if(gs.length&&!reps.length&&window.TanksUI?.state)window.TanksUI.state.view='descargas';
   S.report=null;
   rerender();
+  try{window.dispatchEvent(new CustomEvent('fuel-reports:saved'))}catch(_e){}
   notify([reps.length?`${reps.length===1?'Informe':`${reps.length} informes`} guardado${reps.length>1?'s':''}`:'',gs.length?`${gs.length===1?'guía':`${gs.length} guías`} guardada${gs.length>1?'s':''}`:''].filter(Boolean).join(' y ').replace(/^./,c=>c.toUpperCase()));
   // Aviso al celular (agua y cuándo pedir) solo por el informe más nuevo; si la función no está, no pasa nada.
   const newest=reports().slice(-1)[0];

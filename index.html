@@ -4903,6 +4903,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/fuel/fuel.css">
 <link rel="stylesheet" href="src/ui-estacion.css?v=20261223-temas">
 <link rel="stylesheet" href="src/modules/tanks/fuel-reports.css?v=20261231-combustible">
+<link rel="stylesheet" href="src/modules/codiva/codiva.css?v=20261221-codiva">
 <link rel="stylesheet" href="src/modules/open-shifts/open-shifts.css?v=20261229-turnos">
 <link rel="stylesheet" href="src/modules/month-summary/month-summary.css?v=20261230-cuatro">
 <link rel="stylesheet" href="src/modules/extra-cost/extra-cost.css?v=20261230-cuatro">
@@ -6078,6 +6079,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible" data-view="salesAnalysis"><span>📈</span>Análisis de ventas</button>
     <button class="nav-btn role-admin-visible" data-view="fuel"><span>%</span>Comisiones</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="tanks"><span>▥</span>Estanques</button>
+    <button class="nav-btn role-admin-visible" data-view="codiva"><span>▦</span>Codiva</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="reports"><span>↗</span>Reportes</button>
     <button class="nav-btn role-admin-visible" data-view="monthClose"><span>✓</span>Cierre de mes</button>
   </div>
@@ -6710,6 +6712,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="coffee" class="view"><div id="coffeeRoot"></div></section>
     <section id="fuel" class="view"><div id="fuelRoot"></div></section>
     <section id="tanks" class="view"><div id="tanksRoot"></div></section>
+    <section id="codiva" class="view"><div id="codivaRoot"></div></section>
     <section id="monthClose" class="view"><div id="monthCloseRoot"></div></section>
     <section id="payments" class="view"><div id="paymentsRoot"></div></section>
     <section id="monthResult" class="view"><div id="monthResultRoot"></div></section>
@@ -18942,7 +18945,9 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/maintenance/maintenance.js?v=20261219-estacion"></script>
 <script src="src/modules/tanks/tanks-calc.js?v=20261220-saldos"></script>
 <script src="src/modules/tanks/fuel-report-calc.js?v=20261231-combustible"></script>
-<script src="src/modules/tanks/fuel-reports.js?v=20261231-combustible"></script>
+<script src="src/modules/tanks/fuel-reports.js?v=20261221-codiva"></script>
+<script src="src/modules/codiva/codiva-calc.js?v=20261221-codiva"></script>
+<script src="src/modules/codiva/codiva.js?v=20261221-codiva"></script>
 <script src="src/modules/tanks/tanks.js?v=20261231-combustible2"></script>
 <script src="src/modules/monthly-report/monthly-report-calc.js?v=20261220-informe"></script>
 <script src="src/modules/monthly-report/monthly-report.js?v=20261220-informe"></script>
@@ -19001,8 +19006,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/suppliers/suppliers-invoice.js"></script>
 <script src="src/modules/invoices/invoice-pdf.js?v=20261231-combustible"></script>
 <script src="src/modules/invoices/invoice-stock.js"></script>
-<script src="src/v20-interface.js?v=20261230-cuatro"></script>
-<script src="src/ui-papel.js?v=20261230-cuatro"></script>
+<script src="src/v20-interface.js?v=20261221-codiva"></script>
+<script src="src/ui-papel.js?v=20261221-codiva"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>
