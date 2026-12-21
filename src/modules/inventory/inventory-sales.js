@@ -189,7 +189,7 @@ function render(){
     const chosen=c.rows.filter(row=>row.on).length;
     const options=row=>S.inventories.map(inv=>`<option value="${esc(inv.id)}" ${inv.id===row.inv?'selected':''}>${esc(inv.name)}</option>`).join('');
     const cats=[...new Set(['Energéticas','Hot dog',...[...S.products.values()].map(product=>product.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'es'));
-    const rows=c.rows.map((row,i)=>`<div class="sv-r sv-cr${row.on?'':' off'}"><label class="sv-ck"><input type="checkbox" data-cr-on="${i}" ${row.on?'checked':''} ${S.busy?'disabled':''}><span><b>${esc(row.name||'Sin nombre')}</b><small>código ${esc(row.code)} · ${fmt(row.qty)} vendidas</small></span></label>
+    const rows=c.rows.map((row,i)=>`<div class="sv-r sv-cr${row.on?'':' off'}"><label class="sv-ck"><input type="checkbox" data-cr-on="${i}" ${row.on?'checked':''} ${S.busy?'disabled':''}><span><b>${esc(row.name||'Sin nombre')}</b><small>código ${esc(row.code)} · ${fmt(row.qty)} vendidas${row.coffee?' · <em>¿vaso de café? Asócialo a su máquina en Máquinas de café</em>':''}</small></span></label>
       <select class="inv-in" data-cr-inv="${i}" aria-label="Inventario de ${esc(row.name)}" ${S.busy?'disabled':''}>${options(row)}</select>
       <input class="inv-in" data-cr-cat="${i}" list="svCats" value="${esc(row.cat)}" placeholder="Categoría" aria-label="Categoría de ${esc(row.name)}" ${S.busy?'disabled':''}></div>`).join('');
     frame(`<h3>Crear productos del informe</h3>
@@ -287,9 +287,10 @@ function startCreate(){
   if(!S.preview||S.busy)return;
   const G=window.InventorySalesCalc;
   S.message='';
+  const known=[...new Set([...S.products.values()].map(product=>product.category).filter(Boolean))];
   S.create={done:0,total:0,rows:S.preview.others.map(other=>{
-    const g=G&&G.guess?G.guess(other.name,S.inventories):{inventoryId:(S.inventories.find(inv=>inv.code==='tienda')||S.inventories[0]||{}).id,category:''};
-    return {code:other.code,name:String(other.name||'').trim(),qty:other.qty,inv:g.inventoryId,cat:g.category,on:true};
+    const g=G&&G.guess?G.guess(other.name,S.inventories,known):{inventoryId:(S.inventories.find(inv=>inv.code==='tienda')||S.inventories[0]||{}).id,category:''};
+    return {code:other.code,name:String(other.name||'').trim(),qty:other.qty,inv:g.inventoryId,cat:g.category,coffee:Boolean(g.coffee),on:!g.coffee};
   })};
   S.step='create';render();
   const box=document.querySelector('#invSalesRoot .sv-m');if(box)box.scrollTop=0;

@@ -130,18 +130,21 @@ module.exports=async function({abrir,prueba}){
     fila('20/12/2026','214835','RED BULL TRADICIONAL LATA 473ML',2,5980),
     fila('20/12/2026','17242','HOT DOG SALSA',30,54640),
     fila('20/12/2026','DUP','PRODUCTO REPETIDO',1,1000),
-    fila('20/12/2026','77777','CODIGO QUE NO QUIERO',4,4000)];
+    fila('20/12/2026','77777','CODIGO QUE NO QUIERO',4,4000),
+    fila('20/12/2026','88888','MARLEY LATTE 9OZ',6,15000)];
 
   await prueba('ventas: el administrador crea los productos que faltan y sus ventas cuentan',async()=>{
     const p=await importar(abrir,nuevos);
     let t=await texto(p);
     assert.match(t,/1 líneas con producto \(2 unidades\)/,t);
-    assert.match(t,/5 sin producto en Inventarios/,t);
+    assert.match(t,/6 sin producto en Inventarios/,t);
     await p.click('#invSalesRoot [data-sv="create"]');
     await p.waitForSelector('#invSalesRoot [data-sv="create-go"]');
     t=await texto(p);
-    assert.match(t,/5 códigos vendidos no existen en Inventarios/);
-    assert.match(t,/5 de 5 marcados/);
+    assert.match(t,/6 códigos vendidos no existen en Inventarios/);
+    assert.match(t,/5 de 6 marcados/);
+    assert.match(t,/¿vaso de café\? Asócialo a su máquina/);
+    assert.strictEqual(await p.$eval('#invSalesRoot .sv-cr:has(em) input[type=checkbox]',el=>el.checked),false);
     const fila_=code=>p.evaluate(c=>{
       const r=[...document.querySelectorAll('#invSalesRoot .sv-cr')].find(x=>x.innerText.includes('código '+c));
       return {inv:r.querySelector('select').value,cat:r.querySelector('input.inv-in').value,i:r.querySelector('input[type=checkbox]').dataset.crOn};
@@ -151,7 +154,7 @@ module.exports=async function({abrir,prueba}){
     assert.deepStrictEqual([rb.inv,rb.cat],[I1,'Energéticas']);
     assert.strictEqual(hd.cat,'Hot dog');
     await p.click(`#invSalesRoot [data-cr-on="${no.i}"]`);
-    assert.match(await texto(p),/4 de 5 marcados/);
+    assert.match(await texto(p),/4 de 6 marcados/);
     await p.fill(`#invSalesRoot [data-cr-cat="${lucky.i}"]`,'Cigarros');
     await p.click('#invSalesRoot [data-sv="create-go"]');
     await p.waitForSelector('#invSalesRoot [data-sv="apply"]',{timeout:8000});
@@ -165,7 +168,7 @@ module.exports=async function({abrir,prueba}){
     assert.match(t,/No se pudo crear 1 producto: PRODUCTO REPETIDO \(DUP\)/,t);
     assert.match(t,/4 líneas con producto \(35 unidades\)/,t);
     assert.match(t,/recién creado/);assert.doesNotMatch(t,/sin stock suficiente/,t);
-    assert.match(t,/2 sin producto en Inventarios/,t);
+    assert.match(t,/3 sin producto en Inventarios/,t);
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });

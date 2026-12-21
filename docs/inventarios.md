@@ -151,7 +151,11 @@ En la vista previa de «Importar ventas», si el informe trae códigos que no ex
 - Cada código propone un inventario y una categoría según su nombre (`InventorySalesCalc.guess`):
   - Marcas de cigarrillos van a **Cigarrillos**.
   - Aceites, lubricantes y viscosidades como «20W-50» van a **Lubricantes**.
-  - El resto va a **Tienda**: «Hot dog» si el nombre lo dice, «Energéticas» para Red Bull, Monster y similares, y sin categoría para lo demás.
+  - Los Vuse, IQOS y vapes también van a **Cigarrillos**.
+  - El resto va a **Tienda**, con la primera categoría que calce con su nombre, en este orden: Hot dog, Energéticas, Helados, Hielo, Bakery (muffins, brownies, medialunas, sándwiches…), Snacks para galletas, Dulces (chocolates, caramelos, chicles…), Snacks (papas, maní, barras), Bebidas (gaseosas, aguas, jugos, isotónicas o cualquier «PET», «LATA» o «ml») y Accesorios (encendedores, preservativos, pañuelos…). Si no calza ninguna, queda sin categoría.
+  - Si la categoría ya existe en el catálogo con otra forma de escribirla (por ejemplo «bakery»), se usa tal como está.
+  - Los vasos de café («9OZ», «14OZ»…) aparecen **desmarcados**, con el aviso de asociarlos a su máquina en Máquinas de café, porque no son productos con stock.
+  - Probado con los 160 nombres de un informe real: todos quedaron con inventario y categoría, salvo los 5 vasos de café.
   - Todo se puede cambiar antes de crear, y cada código se puede desmarcar (por ejemplo, un café que falta asociar a una máquina).
 - Se crean con `inv_save_product`, de a 4 a la vez, con el código y el nombre del POS y mínimo 0. No hay migración nueva. Si uno falla (por ejemplo, ya existe inactivo con ese código), se informa y se crean los demás.
 - Después vuelve a la vista previa con los productos recargados: sus ventas ya cuentan en esa importación y quedan en Ventas.

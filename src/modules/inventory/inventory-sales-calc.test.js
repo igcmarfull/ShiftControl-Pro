@@ -65,9 +65,31 @@ ok('propone inventario y categoría para crear un producto del POS',()=>{
   assert.deepStrictEqual(C.guess('ACEITE MOTOR 10W-40 1LT',INVS),{inventoryId:'l',category:''});
   assert.deepStrictEqual(C.guess('RED BULL TRADICIONAL LATA 473ML',INVS),{inventoryId:'t',category:'Energéticas'});
   assert.deepStrictEqual(C.guess('HOT DOG SALSA',INVS),{inventoryId:'t',category:'Hot dog'});
-  assert.deepStrictEqual(C.guess('COCA COLA PET 1.5LT',INVS),{inventoryId:'t',category:''});
+  assert.deepStrictEqual(C.guess('COCA COLA PET 1.5LT',INVS),{inventoryId:'t',category:'Bebidas'});
   assert.deepStrictEqual(C.guess('COCA COLA PET 1.5LT',[{id:'c',code:'cigarrillos'}]),{inventoryId:'c',category:''});
+  assert.deepStrictEqual(C.guess('VUSE MINT ICE 1KT',INVS),{inventoryId:'c',category:''});
   assert.deepStrictEqual(C.guess('X',[]),{inventoryId:null,category:''});
+});
+
+ok('propone la categoría por el nombre, en orden',()=>{
+  const cat=name=>C.guess(name,INVS,['bakery','Helados']).category;
+  assert.strictEqual(cat('MUFFIN CHOCO BOMB PANAMAR'),'bakery'); // usa como está escrita en el catálogo
+  assert.strictEqual(cat('HELADO MEGA COOKIESCREAM 90ML'),'Helados');
+  assert.strictEqual(cat('CHOCOLATE SAHNE NUSS 30GR'),'Dulces');
+  assert.strictEqual(cat('CARAMELO MM PEANUT 48GR'),'Dulces');
+  assert.strictEqual(cat('GALLETA TRITON CHOCOLATE MCKAY 116GR'),'Snacks');
+  assert.strictEqual(cat('PAPAS FRITAS AMERICANAS LAYS 100GR'),'Snacks');
+  assert.strictEqual(cat('VITAL SIN GAS PET 600ML'),'Bebidas');
+  assert.strictEqual(cat('VITAMIN WATER ENERGY PET 500ML'),'Bebidas');
+  assert.strictEqual(cat('MONSTER ULTRA LATA 473ML'),'Energéticas');
+  assert.strictEqual(cat('SAND JAMON QUESO PREMIUM DAILY FRESH'),'bakery');
+  assert.strictEqual(cat('HIELO FIESTA 2KG'),'Hielo');
+  assert.strictEqual(cat('ENCENDEDOR BIC J6'),'Accesorios');
+  assert.strictEqual(cat('PRODUCTO RARO'),'');
+});
+ok('los vasos de café se marcan como café de máquina',()=>{
+  assert.deepStrictEqual(C.guess('MARLEY LATTE 9OZ',INVS),{inventoryId:'t',category:'',coffee:true});
+  assert.strictEqual(C.guess('NESCAFE RTD LATTE LATA 240ML',INVS).coffee,undefined);
 });
 
 console.log(`${n} PASS`);

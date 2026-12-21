@@ -83,18 +83,38 @@ function classify(line,rows,kind){
 
 /* Para crear un producto que vende el POS y no existe en Inventarios: en qué inventario y con qué
    categoría proponerlo según su nombre. inventories: [{id, code}] (tienda, cigarrillos, lubricantes).
-   Las pestañas de Ventas usan las categorías «Energéticas» y «Hot dog». */
-const CIG=/\b(CIGARR\w*|LUCKY|PALL MALL|MARLBORO|KENT|BELMONT|VICEROY|CAMEL|DUNHILL|ROTHMANS|CHESTERFIELD|PHILIP MORRIS|MALBORO|WINSTON|L&M)\b/;
+   known: categorías que ya existen en el catálogo; si una coincide (sin importar mayúsculas ni tildes)
+   se usa tal como está escrita allí. Las pestañas de Ventas usan «Energéticas» y «Hot dog». */
+const CIG=/\b(CIGARR\w*|TABACO|LUCKY|PALL MALL|MARLBORO|KENT|BELMONT|VICEROY|CAMEL|DUNHILL|ROTHMANS|CHESTERFIELD|PHILIP MORRIS|MALBORO|WINSTON|L&M|VUSE|IQOS|HEETS|VAPE\w*)\b/;
 const LUB=/\b(ACEITE|LUBRICANTE\w*|REFRIGERANTE|ANTICONGELANTE|LIQUIDO DE FRENOS?|\d{1,2}W-?\d{2})\b/;
-const ENER=/\b(RED ?BULL|MONSTER|ADRENALINE|SCORE|VOLT|BURN|ENERGETIC\w*|ENERGY)\b/;
-function guess(name,inventories){
-  const text=String(name||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+// En orden: la primera que calza gana (un muffin de chocolate es Bakery, un helado de chocolate es Helados).
+const CATEGORIES=[
+  ['Hot dog',/HOT ?DOG|\bCOMPLETO|\bITALIANO\b|\bVIENESA/],
+  ['Energéticas',/\b(RED ?BULL|MONSTER|ADRENALINE|SCORE|VOLT|BURN|SPEED|ENERGETIC\w*)\b/],
+  ['Helados',/\b(HELAD\w*|PALETA|MAGNUM|CASSATA|BRESLER|SAVORY|CONO)\b/],
+  ['Hielo',/\bHIELO\b/],
+  ['Bakery',/\b(MUFFIN|BROWNIE|QUEQUE|CROISSANT|MEDIALUNA|DONA|DONUT|BERLIN|KUCHEN|EMPANADA|SANDWICH|SANDWICHE|SAND|PAN|PANESCO|CIABATTA|COOKIE|HOJA|PIE|TORTA|CHURRO|MAGDALENA|CINNAMON|DANESA|TRENZA|REJITA|BRETZEL|DAILY FRESH)\b/],
+  ['Snacks',/\bGALLETA\w*/],
+  ['Dulces',/\b(CHOCOLATE\w*|CHOCO\w*|CARAMELO\w*|CHICLE\w*|GOMITA\w*|ALFAJOR\w*|BON ?O ?BON|SAHNE|PRESTIGIO|MM|M&M|SNICKERS|TRENCITO|SUPER ?8|KIT ?KAT|TRIUNFO|MENTITA|HALLS|BELDENT|TRIDENT|ROCKLETS|BRAUNICHOC|GANSITO|CUBANITO|COFLER|NEGRITA|CHUBI|MANJAR|BATON|MENTA\w*|DULCE\w*|TOFFEE|MOGUL|AMBROSOLI|NUTELLA|OREO|GALLETON|PINGUINO|CHOCMAN|GOLPE|ALKA|OBLEA|MENTOS|SKITTLES|TWIX)\b/],
+  ['Snacks',/\b(PAPAS?|LAYS|DORITOS|CHEETOS|RAMITAS|MANI|SNACK\w*|GALLETA\w*|KRYZPO|PRINGLES|TAKIS|NACHOS|SUFLE|EVERCRISP|TOSTADITAS|PALITOS|FRUTOS SECOS|ALMENDRAS|BARRA\w*|CEREAL)\b/],
+  ['Bebidas',/\b(COCA ?COLA|COLA|PEPSI|SPRITE|FANTA|BILZ|PAP|KEM|LIMON SODA|SODA|CANADA DRY|GINGER|VITAL|CACHANTUN|BENEDICTINO|AGUA|JUGO|WATTS|NECTAR|ANDINA|POWERADE|GATORADE|SCHWEPPES|LIPTON|NESTEA|ICE TEA|TE|LECHE|YOGU\w*|CHAMYTO|SPORADE|MAS|FUZE|AQUARIUS|PET|LATA|\d+(\.\d+)? ?(ML|CC|LT|L))\b/],
+  ['Accesorios',/\b(ENCENDEDOR\w*|CARGADOR\w*|CABLE|AUDIFONO\w*|PILAS?|AMBIENTADOR\w*|LIMPIA\w*|ESPONJA|PANO|FUNDA|ADAPTADOR|BIC|CLIPPER|PARABRISAS|PLUMILLA\w*|GUANTE\w*|PANAL\w*|TOALLA\w*|PRESERVATIVO\w*|MASCARILLA\w*|PANUELO\w*)\b/]
+];
+const plain=text=>String(text||'').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/Ñ/g,'N').trim();
+// Vasos de café (14OZ, 9OZ…): son de una máquina de café, no un producto con stock.
+const COFFEE=/\b\d+(\.\d+)? ?OZ\b/;
+function guess(name,inventories,known){
+  const text=plain(name);
+  if(COFFEE.test(text))return {inventoryId:((inventories||[]).find(inv=>inv.code==='tienda')||(inventories||[])[0]||{}).id||null,category:'',coffee:true};
   const by=code=>(inventories||[]).find(inv=>inv.code===code);
   const pick=by(CIG.test(text)?'cigarrillos':LUB.test(text)?'lubricantes':'tienda')||by('tienda')||(inventories||[])[0]||null;
   let category='';
   if(pick&&pick.code==='tienda'){
-    if(/HOT ?DOG/.test(text))category='Hot dog';
-    else if(ENER.test(text))category='Energéticas';
+    const hit=CATEGORIES.find(([,re])=>re.test(text));
+    if(hit){
+      const same=(known||[]).find(cat=>plain(cat)===plain(hit[0]));
+      category=same||hit[0];
+    }
   }
   return {inventoryId:pick?pick.id:null,category};
 }
