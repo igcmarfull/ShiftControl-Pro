@@ -1,5 +1,5 @@
 /* Importar el informe de ventas del POS (Excel) y descontar el stock.
-   Lee el .xlsx en el navegador, muestra una vista previa y aplica las ventas
+   Lee el .xlsx (o el .csv del POS) en el navegador, muestra una vista previa y aplica las ventas
    con inv_apply_sales (que evita descontar dos veces el mismo día). */
 (function(){
 'use strict';
@@ -54,30 +54,65 @@ function isoOf(value){
   return iso?iso[0]:'';
 }
 const norm=text=>String(text||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+// Cifra de un CSV chileno: «1.290,00» → 1290, «16.886» → 16886, «0,5» → 0.5. Un número de Excel queda igual.
+function numCl(value){
+  if(typeof value==='number')return value;
+  let t=String(value??'').replace(/[$\s]/g,'');
+  if(!t)return NaN;
+  if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');
+  else if(/^-?\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');
+  return Number(t);
+}
+/* El «Reporte de ventas por artículo» en CSV (separado por «;», fechas dd/mm/aaaa, cifras con punto de miles y coma
+   decimal) se lee aquí y no con el lector de Excel, que toma 01/12/2026 como 12 de enero y 1.290,00 como 1,29. */
+async function csvRows(file){
+  const buf=await file.arrayBuffer();
+  let text=new TextDecoder('utf-8').decode(buf);
+  if(text.includes('\uFFFD'))text=new TextDecoder('windows-1252').decode(buf);
+  text=text.replace(/^\uFEFF/,'');
+  const first=text.split(/\r?\n/,1)[0]||'';
+  const sep=[';','\t',','].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=[];let row=[],cell='',quoted=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(quoted){if(c==='"'){if(text[i+1]==='"'){cell+='"';i++}else quoted=false}else cell+=c}
+    else if(c==='"')quoted=true;
+    else if(c===sep){row.push(cell);cell=''}
+    else if(c==='\n'){row.push(cell.replace(/\r$/,''));rows.push(row);row=[];cell=''}
+    else cell+=c;
+  }
+  if(cell||row.length){row.push(cell.replace(/\r$/,''));rows.push(row)}
+  return rows;
+}
+const isCsv=file=>/\.(csv|txt)$/i.test(file.name||'')||/^text\//.test(file.type||'');
 
 async function readFile(file){
-  const XLSX=await loadLib();
-  const workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-  const sheet=workbook.Sheets[workbook.SheetNames[0]];
-  const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:null});
+  let rows;
+  if(isCsv(file))rows=await csvRows(file);
+  else{
+    const XLSX=await loadLib();
+    const workbook=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+    const sheet=workbook.Sheets[workbook.SheetNames[0]];
+    rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:null});
+  }
   // Busca la fila de títulos del informe de ventas por artículo.
   const headerAt=rows.findIndex(row=>row&&row.some(cell=>norm(cell)==='codigo')&&row.some(cell=>norm(cell)==='cantidad')&&row.some(cell=>norm(cell).startsWith('fecha')));
   if(headerAt<0)throw new Error('No reconozco este archivo. Sube el «Informe de Ventas por Artículos» tal como sale del POS.');
   const head=rows[headerAt].map(norm);
-  const col={date:head.findIndex(cell=>cell.startsWith('fecha')),code:head.indexOf('codigo'),name:head.indexOf('descripcion'),qty:head.indexOf('cantidad'),amount:head.findIndex(cell=>cell.startsWith('$ venta total neta')&&!cell.includes('sin'))};
+  const col={date:head.findIndex(cell=>cell.startsWith('fecha')),code:head.indexOf('codigo'),name:head.indexOf('descripcion'),qty:head.indexOf('cantidad'),amount:head.findIndex(cell=>{const c=cell.replace(/^\$\s*/,'').replace(/[._]+/g,' ');return c.startsWith('venta total neta')&&!c.includes('sin')})};
   const map=new Map();
   let skipped=0;
   rows.slice(headerAt+1).forEach(row=>{
     if(!row)return;
     const code=String(row[col.code]??'').trim();
-    const qty=Number(row[col.qty]);
+    const qty=numCl(row[col.qty]);
     const date=isoOf(row[col.date]);
     if(!code||!date||!Number.isFinite(qty)){if(code||date)skipped++;return}
     if(qty<=0||!Number.isInteger(qty)){skipped++;return}
     const key=`${date}|${code}`;
     const entry=map.get(key)||{date,code,name:col.name>=0?String(row[col.name]??''):'',qty:0,amount:0};
     entry.qty+=qty;
-    if(col.amount>=0){const money=Number(row[col.amount]);if(Number.isFinite(money)&&money>0)entry.amount+=Math.round(money)}
+    if(col.amount>=0){const money=numCl(row[col.amount]);if(Number.isFinite(money)&&money>0)entry.amount+=Math.round(money)}
     map.set(key,entry);
   });
   const lines=[...map.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.code.localeCompare(b.code));
@@ -111,7 +146,18 @@ async function loadMachineCodes(){
 async function loadExisting(from,to){
   S.existing=new Map();
   S.existingMachine=new Map();
-  const read=columns=>client().from('inv_sales_lines').select(columns).eq('company_id',companyId()).gte('sold_on',from).lte('sold_on',to);
+  // El servidor entrega como máximo 1.000 filas por consulta: un archivo de varios días trae más, se piden por tramos.
+  const read=async columns=>{
+    const all=[];
+    for(let at=0;at<100000;at+=1000){
+      const r=await client().from('inv_sales_lines').select(columns).eq('company_id',companyId()).gte('sold_on',from).lte('sold_on',to)
+        .order('sold_on').order('pos_code').range(at,at+999);
+      if(r.error)return r;
+      all.push(...(r.data||[]));
+      if((r.data||[]).length<1000)break;
+    }
+    return {data:all,error:null};
+  };
   // Sin la migración de períodos la columna no existe: se lee como antes y se importa sin período.
   let response=await read('sold_on, pos_code, qty_reported, period');
   S.periodOk=!response.error;
@@ -180,7 +226,7 @@ function render(){
     frame(`<h3>Importar ventas del POS</h3>
       <p class="sv-sub">Sube el «Informe de Ventas por Artículos» en Excel. Se descuenta del stock lo vendido de los productos que ya existen en Inventarios; el resto se ignora.</p>
       ${S.message?`<p class="sv-err">${esc(S.message)}</p>`:''}
-      <label class="sv-drop"><input type="file" id="svFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><b>${S.busy?'Leyendo el archivo…':'Elegir archivo Excel'}</b><small>.xlsx · hasta 8 MB</small></label>
+      <label class="sv-drop"><input type="file" id="svFile" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden><b>${S.busy?'Leyendo el archivo…':'Elegir archivo Excel o CSV'}</b><small>.xlsx o .csv · hasta 8 MB</small></label>
       <div class="sv-f"><span></span><button type="button" class="inv-btn" data-sv="close">Cancelar</button></div>`);
     return;
   }
@@ -233,7 +279,7 @@ function render(){
       ${pv.others.length&&isAdmin()&&S.inventories.length?`<div class="sv-crcta"><div><b>¿Quieres que esas ventas también cuenten?</b><small>Crea en Inventarios los ${fmt(pv.others.length)} ${pv.others.length===1?'código que falta':'códigos que faltan'}, con el nombre del POS, y vuelve a esta vista previa.</small></div><button type="button" class="inv-btn" data-sv="create">Crear productos</button></div>`:''}
       ${openNote}${overlapNote}<p class="sv-note">Se ignoran las ventas hasta el día del saldo inicial de cada producto (ese conteo ya las incluye). Si el stock no alcanza, se descuenta hasta cero y se avisa la diferencia.</p>
       ${S.message?`<p class="sv-err">${esc(S.message)}</p>`:''}
-      <div class="sv-f"><span></span><div class="sv-fa"><button type="button" class="inv-btn" data-sv="close">Cancelar</button><button type="button" class="inv-btn pri" data-sv="apply" ${(pv.matched.length||pv.machine.lines||pv.machineUpdated||pv.machineFilled)&&!S.busy?'':'disabled'}>${S.busy?'Descontando…':(pv.unitsStock?`Descontar ${fmt(pv.unitsStock)} unidades`:'Registrar las ventas')}</button></div></div>`);
+      <div class="sv-f"><span></span><div class="sv-fa"><button type="button" class="inv-btn" data-sv="close">Cancelar</button><button type="button" class="inv-btn pri" data-sv="apply" ${(pv.matched.length||pv.machine.lines||pv.machineUpdated||pv.machineFilled)&&!S.busy?'':'disabled'}>${S.busy?(S.progress||'Descontando…'):(pv.unitsStock?`Descontar ${fmt(pv.unitsStock)} unidades`:'Registrar las ventas')}</button></div></div>`);
     return;
   }
   const r=S.result;
@@ -249,6 +295,25 @@ function render(){
 }
 
 /* ------------------------------------------------------------- acciones */
+const CHUNK=2500;
+// Parte las líneas (ordenadas por fecha) en tramos de hasta «max» sin cortar un día, salvo que un día solo pase el tope.
+function chunkByDay(lines,max){
+  const out=[];let cur=[];
+  const byDay=new Map();lines.forEach(l=>{if(!byDay.has(l.date))byDay.set(l.date,[]);byDay.get(l.date).push(l)});
+  for(const day of byDay.values()){
+    if(cur.length&&cur.length+day.length>max){out.push(cur);cur=[]}
+    for(let i=0;i<day.length;i+=max){const piece=day.slice(i,i+max);if(cur.length+piece.length>max){out.push(cur);cur=[]}cur=cur.concat(piece)}
+  }
+  if(cur.length)out.push(cur);
+  return out;
+}
+// Junta los resultados de los tramos: suma las cifras y une las listas.
+function mergeResult(a,b){
+  if(!a)return b;if(!b)return a;
+  const out={...a};
+  Object.keys(b).forEach(k=>{const x=a[k],y=b[k];out[k]=typeof x==='number'&&typeof y==='number'?x+y:Array.isArray(x)&&Array.isArray(y)?x.concat(y):y??x});
+  return out;
+}
 async function onFile(file){
   if(!file||S.busy)return;
   if(file.size>MAX_BYTES){S.message='El archivo supera los 8 MB.';render();return}
@@ -271,17 +336,26 @@ async function apply(){
   const period=filePeriod();
   const withPeriod=line=>period?{...line,period}:line;
   S.busy=true;S.message='';render();
-  if(!S.requestId)S.requestId=A().uuid();
+  // El servidor recibe hasta 3.000 líneas por vez: un archivo de varios días se manda por tramos de días completos,
+  // cada uno con su propio n° de solicitud (si se reintenta, los tramos ya aplicados no se repiten).
+  const parts=chunkByDay(S.parsed.lines,CHUNK);
+  if(!Array.isArray(S.requestId)||S.requestId.length!==parts.length)S.requestId=parts.map(()=>A().uuid());
   try{
-    S.result=await A().applySales(S.requestId,companyId(),S.parsed.lines.map(line=>withPeriod(S.machineCodes.has(line.code)?{date:line.date,code:line.code,qty:line.qty,amount:line.amount||0,name:line.name||''}:{date:line.date,code:line.code,qty:line.qty})));
+    let result=null;
+    for(let i=0;i<parts.length;i++){
+      if(parts.length>1){S.progress=`Descontando ${i+1} de ${parts.length}…`;render()}
+      const r=await A().applySales(S.requestId[i],companyId(),parts[i].map(line=>withPeriod(S.machineCodes.has(line.code)?{date:line.date,code:line.code,qty:line.qty,amount:line.amount||0,name:line.name||''}:{date:line.date,code:line.code,qty:line.qty})));
+      result=mergeResult(result,r);
+    }
+    S.result=result;
     // Historial para la página de ventas; si falla, el descuento de stock ya quedó aplicado.
-    try{await A().saveSalesHistory(companyId(),S.parsed.lines.map(line=>withPeriod({date:line.date,code:line.code,qty:line.qty,amount:line.amount||0})))}catch(_error){}
+    for(const part of parts){try{await A().saveSalesHistory(companyId(),part.map(line=>withPeriod({date:line.date,code:line.code,qty:line.qty,amount:line.amount||0})))}catch(_error){}}
     S.step='done';
     S.requestId=null;
     try{window.dispatchEvent(new CustomEvent('inventory:changed'))}catch(_error){}
   }catch(error){
     S.message=error?.message||'No se pudieron descontar las ventas.';
-  }finally{S.busy=false;render()}
+  }finally{S.busy=false;S.progress='';render()}
 }
 function startCreate(){
   if(!S.preview||S.busy)return;

@@ -216,4 +216,41 @@ module.exports=async function({abrir,prueba}){
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });
+  await prueba('ventas: el CSV del POS (dd/mm, cifras chilenas, más de 3.000 líneas) se lee bien y se manda por tramos',async()=>{
+    // 21 días × 160 códigos = 3.360 líneas: el servidor recibe hasta 3.000 por vez.
+    const dias=['30/11/2026',...Array.from({length:20},(_,i)=>`${String(i+1).padStart(2,'0')}/12/2026`)];
+    const lineas=['Tienda;Fecha Contable;Codigo;Descripcion;Cantidad;Magnitud;Venta.Total.Neta;Venta.Total.Neta.Sin.Impuestos;IVA'];
+    dias.forEach(d=>{
+      lineas.push(`0001 Tienda Demo;${d} 00:00:00;COCA;BEBIDA COLA;${d.startsWith('01/12')?'1.200':'2'};0,00;1.290,00;1.084,00;206,00`);
+      lineas.push(`0001 Tienda Demo;${d} 00:00:00;GAL;GALLETAS;1;0,00;990,00;832,00;158,00`);
+      for(let k=0;k<158;k++)lineas.push(`0001 Tienda Demo;${d} 00:00:00;X${k};PRODUCTO DEMO ${k};1;0,00;500,00;420,00;80,00`);
+    });
+    lineas.push('TOTAL;;;;3.402;0,00;1.000.000,00;0,00;0,00');
+    const p=await abrir({antes:stub()+"window.__APPLY=[];window.__HIST=[];window.__RPC.inv_apply_sales=a=>{window.__APPLY.push(a);return {applied_lines:a.p_lines.length,units_applied:a.p_lines.reduce((s,l)=>s+l.qty,0),already:0,changed:[],shortfalls:[{code:'COCA',name:'Bebida',date:a.p_lines[0].date,sold:1,applied:0}]}};window.__RPC.sales_history_save=a=>{window.__HIST.push(a);return {saved:a.p_lines.length}};"});
+    await p.evaluate(()=>window.InventorySales.open());
+    await p.waitForSelector('#svFile',{state:'attached',timeout:5000});
+    assert.ok(/\.csv/.test(await p.$eval('#svFile',el=>el.accept)),'el selector no acepta .csv');
+    await p.setInputFiles('#svFile',{name:'REPORTE_DE_VENTAS_POR_ARTICULO_20261220.csv',mimeType:'text/csv',buffer:Buffer.from(lineas.join('\r\n'))});
+    await p.waitForSelector('#invSalesRoot [data-sv="apply"]',{timeout:8000});
+    await p.click('#invSalesRoot [data-sv="apply"]');
+    await p.waitForFunction(()=>window.__HIST.length>=2,null,{timeout:8000});
+    const r=await p.evaluate(()=>({apply:window.__APPLY.map(a=>a.p_lines),hist:window.__HIST.map(a=>a.p_lines),ids:window.__APPLY.map(a=>a.p_request_id)}));
+    assert.strictEqual(r.apply.length,2,'debían ser 2 tramos');
+    assert.ok(r.apply.every(l=>l.length<=3000));
+    assert.notStrictEqual(r.ids[0],r.ids[1]);
+    const todas=r.hist.flat();
+    assert.strictEqual(todas.length,3360);
+    const fechas=[...new Set(todas.map(l=>l.date))].sort();
+    assert.deepStrictEqual([fechas[0],fechas[fechas.length-1],fechas.length],['2026-11-30','2026-12-20',21]);
+    // un día no queda partido entre dos tramos
+    const d0=new Set(r.apply[0].map(l=>l.date)),d1=new Set(r.apply[1].map(l=>l.date));
+    assert.ok([...d0].every(d=>!d1.has(d)));
+    const coca=todas.find(l=>l.date==='2026-12-01'&&l.code==='COCA');
+    assert.strictEqual(coca.qty,1200);
+    assert.strictEqual(coca.amount,1290);
+    const txt=await texto(p);
+    assert.ok(/3\.360 líneas/.test(txt),txt.slice(0,300));
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
 };

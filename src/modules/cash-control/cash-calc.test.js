@@ -262,6 +262,18 @@ ok('una jornada cerrada sigue cerrada aunque cambien los datos',()=>{
   assert.strictEqual(C.dayState(null,'pendiente'),'pendiente');
   assert.strictEqual(C.DAY_LABEL.cerrada,'Cerrada por gerencia');
 });
+ok('sobres que suman justo un depósito del banco ya registrado',()=>{
+  const S=(id,rem,date)=>({id,folio:id,remaining:rem,date,receivedDate:date});
+  const envs=[S('a',300000,'2026-12-08'),S('b',500000,'2026-12-09'),S('c',700000,'2026-12-10'),S('d',200000,'2026-12-10'),S('e',900000,'2026-12-12')];
+  const r=C.suggestBankEnvelopes(envs,1400000,'2026-12-11');
+  assert.ok(r,'sin sugerencia');
+  assert.deepStrictEqual(r.ids.slice().sort(),['b','c','d']);
+  // el sobre del 12 es de una jornada posterior al depósito: no entra
+  assert.strictEqual(C.suggestBankEnvelopes(envs,900000,'2026-12-11')?.ids.includes('e')||false,false);
+  assert.strictEqual(C.suggestBankEnvelopes(envs,123,'2026-12-11'),null);
+  assert.strictEqual(C.suggestBankEnvelopes(envs,0,'2026-12-11'),null);
+});
+
 ok('formatea pesos',()=>{
   assert.strictEqual(C.money(2716672),'$2.716.672');assert.strictEqual(C.money(-5000),'-$5.000');
 });

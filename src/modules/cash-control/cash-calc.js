@@ -225,6 +225,26 @@ function suggestLinks(transfers,envelopes){
   return out;
 }
 
+/* Sobres que pueden haber ido en un depósito del banco ya registrado: busca los que suman justo el monto (de
+   jornadas hasta la fecha del depósito, primero los más cercanos a ella). Solo sugiere: se confirma a mano.
+   Devuelve {ids, total} o null si ninguna combinación calza. */
+function suggestBankEnvelopes(envelopes,amount,date,{limit=40,maxSteps=200000}={}){
+  const need=Math.round(Number(amount)||0);if(!(need>0))return null;
+  const recv=e=>e.receivedDate||e.date;
+  const c=(envelopes||[]).filter(e=>Number(e.remaining)>0&&e.date<=date).sort((a,b)=>a.date>b.date?-1:a.date<b.date?1:recv(a)>recv(b)?-1:recv(a)<recv(b)?1:
+    String(a.folio||a.id).localeCompare(String(b.folio||b.id),'es',{numeric:true})).slice(0,limit);
+  const v=c.map(e=>Math.round(Number(e.remaining))),suf=v.map((_,i)=>v.slice(i).reduce((s,x)=>s+x,0));
+  let steps=0,found=null;const pick=[];
+  (function dfs(i,sum){
+    if(found||++steps>maxSteps)return;
+    if(sum===need){found=pick.slice();return}
+    if(i>=v.length||sum+suf[i]<need)return;
+    if(sum+v[i]<=need){pick.push(i);dfs(i+1,sum+v[i]);pick.pop()}
+    dfs(i+1,sum);
+  })(0,0);
+  return found?{ids:found.map(i=>c[i].id),total:need}:null;
+}
+
 /* ------------------------------------------------------------------ jornadas */
 const DAY_STATES=['sin_informacion','pendiente','en_revision','cuadrada','cerrada'];
 const DAY_LABEL={sin_informacion:'Sin información',pendiente:'Pendiente de conciliación',en_revision:'En revisión',cuadrada:'Cuadrada',cerrada:'Cerrada por gerencia'};
@@ -238,7 +258,7 @@ function dayState(stored,computed){
 const money=n=>(n<0?'-$':'$')+Math.abs(Math.round(Number(n)||0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'.');
 
 const api={SHIFTS,SHIFT_NAME,DEFAULT_GRACE_MIN,GRACE_BY_SHIFT,dayNum,isoOf,addDays,minutesOf,localIsoOf,shiftWindow,operationalDateOf,shiftAt,beforeShiftStart,
-  assignShift,plannedShifts,reconcile,custody,suggestLinks,DAY_STATES,DAY_LABEL,dayState,money};
+  assignShift,plannedShifts,reconcile,custody,suggestLinks,suggestBankEnvelopes,DAY_STATES,DAY_LABEL,dayState,money};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 root.CashCalc=Object.freeze(api);
 })(typeof window!=='undefined'?window:globalThis);

@@ -35,7 +35,7 @@ const S={area:(()=>{try{const v=localStorage.getItem('cc.area');return ['isla','
 /* Secciones en archivos propios (cash-control-aramco.js, -banco.js, -hoy.js, -importar.js y -ficha.js, que se cargan antes que
    este): sus funciones se asignan al final, en «partes». */
 let piDepSum,loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
-  bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
+  bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openBankLink,saveBankLink,openReceipt,loadMorningSafe,morningRetry,morningDone,
   morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify;
 
 /* ------------------------------------------------------------------ servidor */
@@ -1006,7 +1006,7 @@ function onClick(ev){
     'reopen-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo de la reapertura.');run(()=>rpc('cash_day_set',{p_company_id:companyId(),p_date:S.date,p_action:'reapertura',p_note:val('ccNotes'),p_snapshot:null}),'Jornada reabierta.')},
     'import-ok':saveImport,tab:()=>{S.tab=el.dataset.tab;closeLayer();render();document.getElementById('cashRoot')?.scrollIntoView({block:'start',behavior:'smooth'})},alerts:()=>{S.showAlerts=!S.showAlerts;render()},alertsm:()=>{S.showAlerts=true;render()},area:()=>{S.area=el.dataset.area;try{localStorage.setItem('cc.area',S.area)}catch(e){}render()},trend:()=>{S.trendDays=+el.dataset.days||30;render()},audf:()=>{S.audf=el.dataset.f;render()},moreaud:()=>{S.showAudit=!S.showAudit;render()},links:()=>openLinks(false),'links-ok':saveLinks,
     cross:()=>{S.cross=el.dataset.k;render()},pago:()=>openPago(el.dataset.day),'pi-use':()=>piUse(el),'pi-ok':savePago,'pi-void':()=>voidPago(id),'pi-void-ok':saveVoidPago,
-    bank:openBank,'bank-ok':saveBank,receipt:()=>openReceipt(id),
+    bank:openBank,'bank-ok':saveBank,banklink:()=>openBankLink(id),'banklink-ok':saveBankLink,receipt:()=>openReceipt(id),
     voidbank:()=>openReason('Anular depósito en el banco','Sus sobres vuelven a quedar por depositar. El depósito y el motivo quedan registrados.','voidbank-ok',id),
     'voidbank-ok':()=>{if(val('ccNotes').length<5)return err('Escribe el motivo.');run(()=>rpc('cash_bank_deposit_void',{p_company_id:companyId(),p_id:val('ccId'),p_reason:val('ccNotes')}),'Depósito anulado.')},
     'morning-done':morningDone,'morning-retry':morningRetry
@@ -1094,7 +1094,7 @@ let partsError=null;
 try{
   for(const k of ['aramco','banco','hoy','importar','ficha']){const f=window.CashControlParts?.[k];if(typeof f!=='function')throw new Error(k);Object.assign(X,f(X))}
   ({piDepSum,loadAramco,aramcoView,loadPago,openPago,piToggle,piUse,savePago,voidPago,saveVoidPago,loadBank,loadKlap,
-    bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openReceipt,loadMorningSafe,morningRetry,morningDone,
+    bankedOf,bankView,openBank,bankEnvs,bankSum,saveBank,openBankLink,saveBankLink,openReceipt,loadMorningSafe,morningRetry,morningDone,
     morning,openImport,readImport,renderImport,saveImport,openIdentify,saveIdentify}=X);
 }catch(e){partsError=e;console.error('Control de efectivo: falta la sección',e.message)}
 // Pestaña «Controlador» (efectivo del controlador contra iTam): opcional, si no cargó no aparece.

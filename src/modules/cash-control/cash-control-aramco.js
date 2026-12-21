@@ -191,17 +191,23 @@ function openPago(day){
       <label class="cc-f" id="ccPiEmpW">Trabajadora<select id="ccEmp" class="cc-in">${empOptions('')}</select></label>
       <label class="cc-f" id="ccPiDateW">Jornada<input id="ccDate" type="date" class="cc-in" value="${day}"></label>
       <label class="cc-f" id="ccPiAmtW">Monto<input id="ccAmt" class="cc-in" inputmode="numeric" value="${left||''}"></label></div>
-    <div id="ccPiDepsW">${depPicker(deps,left)}</div>
+    <div id="ccPiDepsW">${depPicker(deps,left,day)}</div>
     <label class="cc-f">Nota (obligatoria en «Otro»)<input id="ccNotes" class="cc-in" maxlength="500"></label>
     <input type="hidden" id="ccId" value="${day}">${foot('pi-ok','Registrar')}`,'wide');
   piToggle();
 }
 // Lista para marcar los depósitos con que se pagó; vienen marcados los que llevan sobres de la jornada, hasta cubrir lo
-// que falta explicar.
-function depPicker(deps,left){
+// que falta explicar. Si ninguno lleva sobres de la jornada, vienen marcados los más antiguos con saldo (primero los
+// depositados hasta el día del pago), también hasta cubrir lo que falta.
+function depPicker(deps,left,day){
   if(!deps.length)return '<div class="cc-mini">No hay depósitos de isla en el banco con saldo para respaldar un Pago iTam. Regístralos en la pestaña Banco marcando sus sobres de isla.</div>';
+  const fifo=left>0&&!deps.some(x=>x.match);
+  if(fifo){const k=x=>(x.d.deposited_on<=day?'0':'1')+x.d.deposited_on;deps=deps.slice().sort((a,b)=>k(a)<k(b)?-1:k(a)>k(b)?1:0)}
   let rest=left;
-  return `<div class="cc-pks" id="ccPiDeps">${deps.map(x=>{const on=x.match&&rest>0,amt=on?Math.min(x.forPago,rest):x.forPago;if(on)rest-=amt;
+  const pre=new Map();deps.forEach(x=>{if((fifo||x.match)&&rest>0){const amt=Math.min(x.forPago,rest);pre.set(x.d.id,amt);rest-=amt}});
+  const n=pre.size,cov=left-rest;
+  const head=fifo&&n?`<div class="cc-note">Vienen marcados ${n===1?'el depósito más antiguo':`los ${n} depósitos más antiguos`} con saldo, hasta cubrir ${money(cov)}${rest>0?` (faltan ${money(rest)}: no hay más saldo en el banco)`:''}. Cambia los montos si pagaste con otros.</div>`:'';
+  return `${head}<div class="cc-pks" id="ccPiDeps">${deps.map(x=>{const on=pre.has(x.d.id),amt=on?pre.get(x.d.id):x.forPago;
     return `<label class="cc-pk" data-id="${x.d.id}" data-left="${x.forPago}"><input type="checkbox" ${on?'checked':''}>
       <span><b>Depósito del ${dmy(x.d.deposited_on)}${x.d.reference?` · ${esc(x.d.reference)}`:''}</b><small>${x.noEnv?'sin sobres':`isla ${money(x.isla)}${x.match?' · sobres de esta jornada':''}`} · disponible ${money(x.forPago)}</small></span>
       <input class="cc-in sm" inputmode="numeric" value="${amt}" aria-label="Monto del depósito del ${dmy(x.d.deposited_on)}"></label>`}).join('')}</div>

@@ -79,7 +79,7 @@ function bankView(){
     const det=x?[x.isla&&`isla ${money(x.isla)}`,x.tienda&&`tienda ${money(x.tienda)}`,(x.isla||x.noEnv)&&B.pagoOk&&(x.used?`Pago iTam ${money(x.used)}`:'sin Pago iTam')].filter(Boolean).join(' · '):'';
     return `<tr class="${d.voided_at?'void':''}"><td>${dmy(d.deposited_on)}<small>${esc([d.bank,d.reference].filter(Boolean).join(' · '))}</small></td><td class="n"><b>${money(d.amount)}</b></td>
       <td>${folios.length?esc(folios.slice(0,3).join(', '))+(folios.length>3?` y ${folios.length-3} más`:''):'—'}<small>${esc(det)}</small></td><td>${chip}</td>
-      <td class="r">${d.photo_path?`<button class="cc-lnk" data-cc="receipt" data-id="${d.id}">Comprobante</button> `:''}${d.voided_at?'':`<button class="cc-lnk dim" data-cc="voidbank" data-id="${d.id}">Anular</button>`}</td></tr>`}).join('');
+      <td class="r">${!d.voided_at&&diff>0?`<button class="cc-lnk" data-cc="banklink" data-id="${d.id}">Elegir sobres</button> `:''}${d.photo_path?`<button class="cc-lnk" data-cc="receipt" data-id="${d.id}">Comprobante</button> `:''}${d.voided_at?'':`<button class="cc-lnk dim" data-cc="voidbank" data-id="${d.id}">Anular</button>`}</td></tr>`}).join('');
   const list=deps.length?card(`Depósitos en el banco · ${mes}`,`Cada depósito lleva los sobres que fueron en él (de isla, de tienda o de ambas) y su comprobante.${a==='tienda'?'':' La plata de isla se paga después a iTam desde el banco: márcalo en «¿Qué cubrió el Pago iTam?» de la pestaña Aramco.'}`,
       `<div class="cc-tw"><table class="cc-t"><thead><tr><th>Fecha</th><th class="n">Monto</th><th>Sobres</th><th></th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`,
       '','<button class="cc-btn sm pri" data-cc="bank">＋ Depósito en el banco</button>')
@@ -111,16 +111,17 @@ function openBank(){
     ${foot('bank-ok','Registrar depósito')}`,'wide');
   bankEnvs();
 }
-function bankEnvs(){
+// pre: Map id→{on} con los sobres que vienen marcados (sugerencia al enlazar un depósito ya registrado).
+function bankEnvs(pre){
   const box=$('ccBankEnvs');if(!box)return;
-  const date=val('ccDate')||todayOp(),keep=new Map([...box.querySelectorAll('.cc-pk')].map(r=>[r.dataset.id,{on:r.querySelector('input[type=checkbox]').checked,amt:r.querySelector('input[inputmode]').value}]));
+  const date=val('ccDate')||todayOp(),keep=pre instanceof Map?pre:new Map([...box.querySelectorAll('.cc-pk')].map(r=>[r.dataset.id,{on:r.querySelector('input[type=checkbox]').checked,amt:r.querySelector('input[inputmode]').value}]));
   const envs=envelopesInCustody('todo').filter(e=>e.date<=date).sort((a,b)=>(a.receivedDate||a.date)<(b.receivedDate||b.date)?-1:1);
   // primero el área que se está mirando
   const order=S.area==='tienda'?['tienda','isla']:['isla','tienda'];
   const groups=order.map(k=>[k,envs.filter(e=>areaOf(e.employeeId)===k)]).filter(([,l])=>l.length);
   box.innerHTML=groups.length?groups.map(([k,l])=>`<p class="cc-pkh">Sobres de ${AREA_LABEL[k].toLowerCase()}</p><div class="cc-pks">${l.map(e=>{const c=keep.get(e.id);return `<label class="cc-pk" data-id="${e.id}" data-left="${e.remaining}" data-area="${k}"><input type="checkbox" ${c?.on?'checked':''}>
       <span><b>${esc(e.folio)}</b><small>${esc(nameOf(e.employeeId))} · jornada ${dmy(e.date)}</small></span>
-      <input class="cc-in sm" inputmode="numeric" value="${c?c.amt:e.remaining}" aria-label="Monto del sobre ${esc(e.folio)}"></label>`}).join('')}</div>`).join('')
+      <input class="cc-in sm" inputmode="numeric" value="${c&&c.amt!=null?c.amt:e.remaining}" aria-label="Monto del sobre ${esc(e.folio)}"></label>`}).join('')}</div>`).join('')
     :'<div class="cc-mini">No hay sobres en custodia de jornadas hasta esa fecha. Puedes registrar el depósito igual y anotar de qué es.</div>';
   bankSum();
 }
@@ -174,6 +175,38 @@ function saveBank(){
     if(r.difference)toast(`Depósito registrado. No calza con sus sobres por ${money(Math.abs(r.difference))}.`);
   },'Depósito registrado.');
 }
+/* Sobres de un depósito ya registrado «sin sobres» (o con menos sobres que su monto): se sugieren los sobres en custodia
+   que suman justo lo que falta; se confirma a mano. Necesita cash_bank_deposit_link (migración cash_banco_enlazar). */
+function openBankLink(id){
+  const d=(S.data.bank?.deposits||[]).find(x=>x.id===id);if(!d||d.voided_at)return;
+  const x=bankSplit().find(s=>s.d.id===id),have=x?x.isla+x.tienda:0,missing=+d.amount-have;
+  if(!(missing>0)){toast('Ese depósito ya tiene sobres por todo su monto.');return}
+  const sug=C().suggestBankEnvelopes(envelopesInCustody('todo'),missing,d.deposited_on);
+  layer(`<h3>Sobres del depósito del ${dmy(d.deposited_on)} · ${money(d.amount)}</h3>
+    <p>Marca los sobres que fueron en este depósito: salen de la custodia de su área y no se pueden usar dos veces. ${have?`Ya tiene ${money(have)} en sobres; f`:'F'}altan ${money(missing)}.</p>
+    ${sug?`<div class="cc-note good">✓ Estos ${sug.ids.length} sobre(s) suman justo ${money(missing)} y vienen marcados. Revisa los folios antes de enlazar.</div>`
+      :`<div class="cc-note warn">Ningún grupo de sobres en custodia suma justo ${money(missing)}. Márcalos a mano o deja el depósito sin sobres.</div>`}
+    ${x?.used?`<p class="cc-mini">Este depósito ya respalda ${money(x.used)} de Pago iTam: la parte de isla tiene que seguir alcanzando para eso.</p>`:''}
+    <input type="hidden" id="ccDate" value="${d.deposited_on}"><input type="hidden" id="ccAmt" value="${missing}"><input type="hidden" id="ccId" value="${d.id}">
+    <h4>Sobres en custodia hasta el ${dmy(d.deposited_on)}</h4><div id="ccBankEnvs"></div>
+    <div id="ccBankSum" class="cc-note"></div>
+    ${foot('banklink-ok','Enlazar sobres')}`,'wide');
+  bankEnvs(sug?new Map(sug.ids.map(i=>[i,{on:true}])):new Map());
+}
+function saveBankLink(){
+  const id=val('ccId'),picked=bankPicked();
+  if(!picked.length)return err('Marca los sobres que fueron en el depósito.');
+  if(picked.some(x=>!(x.amount>0)))return err('Cada sobre marcado necesita un monto mayor que cero.');
+  const over=picked.find(x=>x.amount>x.left);
+  if(over)return err(`Al sobre ${S.data.envelopes.find(e=>e.id===over.envelope_id)?.folio||''} le quedan ${money(over.left)}.`);
+  const x=bankSplit().find(s=>s.d.id===id),by=k=>picked.filter(p=>p.area===k).reduce((s,p)=>s+p.amount,0);
+  if(x?.used&&x.isla+by('isla')<x.used)
+    return err(`Este depósito ya respalda ${money(x.used)} de Pago iTam y con estos sobres la parte de isla queda en ${money(x.isla+by('isla'))}. Anula primero esa explicación en la pestaña Aramco.`);
+  run(async()=>{
+    try{await rpc('cash_bank_deposit_link',{p_company_id:companyId(),p_deposit_id:id,p_links:picked.map(p=>({envelope_id:p.envelope_id,amount:p.amount}))})}
+    catch(e){if(e.code==='unavailable')throw new Error('Para enlazar sobres a un depósito ya registrado falta aplicar en Supabase la migración «cash_banco_enlazar». Lo demás sigue funcionando.');throw e}
+  },'Sobres enlazados al depósito.');
+}
 async function openReceipt(id){
   const d=(S.data.bank?.deposits||[]).find(x=>x.id===id);if(!d?.photo_path)return;
   try{
@@ -202,7 +235,7 @@ function klapCard(){
     ${weekTable(rows,{aLabel:'Klap',bLabel:'iTam tienda',empty:''})}`,'',btn());
 }
 
-return {loadBank,loadKlap,RECEIPT_BUCKET,bankLinksOf,bankedOf,OLD_DAYS,ageOf,islaUnpaid,bankView,openBank,bankEnvs,bankPicked,bankSum,
+return {loadBank,loadKlap,RECEIPT_BUCKET,bankLinksOf,bankedOf,OLD_DAYS,ageOf,islaUnpaid,bankView,openBank,bankEnvs,bankPicked,bankSum,openBankLink,saveBankLink,
   receiptBlob,saveBank,openReceipt,klapCard};
 };
 })();

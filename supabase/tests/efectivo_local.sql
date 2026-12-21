@@ -603,5 +603,46 @@ begin
   perform pg_temp.ok('Nadie cambia directo las explicaciones', v_msg ilike '%permission denied%', v_msg);
 end $$;
 
+-- Migración 20270103120000_cash_banco_enlazar.sql: enlazar sobres a un depósito ya registrado.
+do $$
+declare r jsonb; v_msg text; v_e1 text; v_e2 text; v_dep text; v_link text := 'select public.cash_bank_deposit_link(%L, %L, %L::jsonb)';
+begin
+  r := pg_temp.call('adm', format($q$select public.cash_envelope_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('folio', 'L-001', 'employee_id', 'e01', 'operational_date', pg_temp.g('d2'), 'declared', 300000, 'received_on', pg_temp.g('d2'))));
+  v_e1 := r->>'id';
+  r := pg_temp.call('adm', format($q$select public.cash_envelope_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('folio', 'L-002', 'employee_id', 'e02', 'operational_date', pg_temp.g('d2'), 'declared', 200000, 'received_on', pg_temp.g('d2'))));
+  v_e2 := r->>'id';
+  r := pg_temp.call('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d2'), 'amount', 500000, 'reference', 'SIN-SOBRES')));
+  v_dep := r->>'id';
+  perform pg_temp.ok('Un depósito se registra sin sobres', (r->>'envelopes')::int = 0 and (r->>'difference')::bigint = 500000, r::text);
+
+  r := pg_temp.call('adm', format(v_link, pg_temp.g('A'), v_dep, jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 300000))));
+  perform pg_temp.ok('Se le enlaza un sobre después', (r->>'envelopes')::int = 1 and (r->>'difference')::bigint = 200000, r::text);
+  r := pg_temp.call('adm', format(v_link, pg_temp.g('A'), v_dep, jsonb_build_array(jsonb_build_object('envelope_id', v_e2, 'amount', 200000))));
+  perform pg_temp.ok('Y otro más, hasta calzar', (r->>'difference')::bigint = 0 and
+    pg_temp.n('adm', format($q$select 1 from public.cash_bank_links where deposit_id = %L and voided_at is null$q$, v_dep)) = 2, r::text);
+  v_msg := pg_temp.try('adm', format(v_link, pg_temp.g('A'), v_dep, jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 1))));
+  perform pg_temp.ok('Un sobre sin saldo no se enlaza de nuevo', v_msg like 'inv:over_envelope%', v_msg);
+  v_msg := pg_temp.try('adm', format(v_link, pg_temp.g('A'), v_dep, '[]'));
+  perform pg_temp.ok('Sin sobres se rechaza', v_msg = 'inv:invalid_links', v_msg);
+  v_msg := pg_temp.try('adm', format(v_link, pg_temp.g('A'), gen_random_uuid(), jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 1))));
+  perform pg_temp.ok('Un depósito que no existe se rechaza', v_msg = 'inv:not_found', v_msg);
+  v_msg := pg_temp.try('admB', format(v_link, pg_temp.g('B'), v_dep, jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 1))));
+  perform pg_temp.ok('Otra empresa no ve el depósito', v_msg = 'inv:not_found', v_msg);
+  v_msg := pg_temp.try('jt', format(v_link, pg_temp.g('A'), v_dep, jsonb_build_array(jsonb_build_object('envelope_id', v_e1, 'amount', 1))));
+  perform pg_temp.ok('Una jefa no enlaza sobres al banco', v_msg <> 'OK' and v_msg not like 'inv:over_envelope%', v_msg);
+
+  r := pg_temp.call('adm', format($q$select public.cash_envelope_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('folio', 'L-003', 'employee_id', 'e01', 'operational_date', pg_temp.g('d2'), 'declared', 50000, 'received_on', pg_temp.g('d2'))));
+  r := pg_temp.call('adm', format($q$select public.cash_bank_deposit_create(%L, %L::jsonb)$q$, pg_temp.g('A'),
+    jsonb_build_object('deposited_on', pg_temp.g('d1'), 'amount', 50000)));
+  v_msg := pg_temp.try('adm', format(v_link, pg_temp.g('A'), r->>'id', jsonb_build_array(jsonb_build_object('envelope_id',
+    (select id from public.cash_envelopes where folio = 'L-003'), 'amount', 50000))));
+  perform pg_temp.ok('Un sobre de una jornada posterior al depósito se rechaza', v_msg = 'inv:envelope_later', v_msg);
+  perform pg_temp.ok('Queda en la auditoría', pg_temp.n('adm', $q$select 1 from public.inv_audit where action = 'cash.bank.link'$q$) = 2);
+end $$;
+
 do $$ begin raise notice 'EFECTIVO: TODAS LAS PRUEBAS PASARON'; end $$;
 rollback;
