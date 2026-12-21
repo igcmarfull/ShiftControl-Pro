@@ -261,6 +261,17 @@ function commissionLiters(report){
   const total=report.total||0;
   return {date:report.date,period:report.period,total,flota:r3(flota),kerosene:r3(kero),retail:r3(total-flota-kero)};
 }
+// Por jornada: si el controlador cerró dos períodos el mismo día (por ejemplo 23:02→17:10 y 17:10→23:01), se suman.
+function commissionDays(reports){
+  const by=new Map();
+  (reports||[]).filter(r=>r&&r.date).forEach(r=>{
+    const c=commissionLiters(r),x=by.get(c.date);
+    if(!x){by.set(c.date,{...c,periods:[String(c.period)]});return}
+    x.total=r3(x.total+c.total);x.flota=r3(x.flota+c.flota);x.kerosene=r3(x.kerosene+c.kerosene);x.retail=r3(x.retail+c.retail);
+    x.periods.push(String(c.period));x.period=x.periods.join(' + ');
+  });
+  return [...by.values()].sort((a,b)=>a.date.localeCompare(b.date));
+}
 
 // Surtidores: litros por surtidor y producto, mangueras sin uso, saltos de totalizador, sin control y pruebas.
 function pumps(list){
@@ -343,7 +354,7 @@ function compactGuide(g,{id,createdBy,createdAt}={}){
   return {id:id||`guia-${g.number}`,kind:'guia',area:'ISLA',number:g.number,issued:g.issued,supplier:g.supplier,lines:g.lines,net:g.net,createdBy:createdBy||'',createdAt:createdAt||''};
 }
 
-const api={num,productKey,productName,parseReport,parseGuide,reconcile,timeline,water,autonomy,commissionLiters,pumps,discharges,compact,compactGuide,sortReports,addDays,cashOf,cashByPump};
+const api={num,productKey,productName,parseReport,parseGuide,reconcile,timeline,water,autonomy,commissionLiters,commissionDays,pumps,discharges,compact,compactGuide,sortReports,addDays,cashOf,cashByPump};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.FuelReportCalc=api;
 })(typeof window!=='undefined'?window:globalThis);

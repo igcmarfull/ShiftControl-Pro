@@ -57,14 +57,14 @@ function sourceText(d){
   if(!d.source)return 'No hay informe de este día ni del día siguiente. Súbelo en Estanques › Informe diario o aquí con «Subir informe».';
   const r=d.report;
   const per=`período ${esc(r.period)} (${dm(r.from)} ${hm(r.from)} → ${dm(r.to)} ${hm(r.to)})`;
-  if(d.source==='final')return `Numeral final del informe del controlador, ${per}.${d.count>1?` Ese día hay ${d.count} informes: se usa el que termina más tarde.`:''}`;
+  if(d.source==='final')return `Numeral final del informe del controlador, ${per}.${d.count>1?` Ese día hay ${d.count} períodos: el numeral es el del que termina más tarde y lo vendido suma los ${d.count}.`:''}`;
   return `Falta el informe de este día: sale del numeral <b>inicial</b> del informe del ${dm(r.date)}, ${per}, que es el final de este día.`;
 }
 function checkHtml(d){
   if(d.source!=='final')return '';
   if(!d.check)return '<span class="sx-chip">Sin informe del día anterior para comparar</span>';
   if(!d.mismatch.length)return `<span class="sx-chip ok">El inicial calza con el final del día anterior en las ${d.check.filter(v=>v!==null).length} mangueras</span>`;
-  return `<div class="sx-alert warn"><span class="sx-ico warn">${svg(ICON.alert)}</span><div><b>${d.mismatch.length===1?'Una manguera no calza':`${d.mismatch.length} mangueras no calzan`} con el final del día anterior</b><br>${d.mismatch.map(x=>`${esc(x.code)} (${esc(x.label)}, surtidor ${x.pump}): ${x.diff>0?'+':''}${fmt(x.diff)} L`).join(' · ')}. Puede faltar un informe entremedio o haber dos períodos ese día: revisa en Estanques antes de pegar.</div></div>`;
+  return `<div class="sx-alert warn"><span class="sx-ico warn">${svg(ICON.alert)}</span><div><b>${d.mismatch.length===1?'Una manguera no calza':`${d.mismatch.length} mangueras no calzan`} con el final del día anterior</b><br>${d.mismatch.map(x=>`${esc(x.code)} (${esc(x.label)}, surtidor ${x.pump}): ${x.diff>0?'+':''}${fmt(x.diff)} L`).join(' · ')}. Puede faltar un informe entremedio: revisa en Estanques antes de pegar.</div></div>`;
 }
 function daysHtml(m){
   return `<div class="cv-days" role="tablist" aria-label="Día">${m.days.map(d=>{

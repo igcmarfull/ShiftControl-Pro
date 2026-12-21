@@ -57,6 +57,37 @@ t('dos informes el mismo día: vale el que termina más tarde',()=>{
   assert.strictEqual(m.days[16].values[8],693503);
   assert.strictEqual(m.days[16].count,2);
 });
+t('dos períodos el mismo día: final del último, inicial del primero, se suma lo vendido y la descarga',()=>{
+  // 23:02 → 17:10 (con la descarga del 93) y 17:10 → 23:01, los dos del día 20. El 19 no tiene informe.
+  const a={...r17,id:'inf-a',period:'7734',from:'2026-12-19T23:02',to:'2026-12-20T17:10',date:'2026-12-20',
+    hoses:r17.hoses.map(h=>[h[0],h[1],h[2],h[3],h[3]+100,100]),
+    tanks:r17.tanks.map(t=>({...t,start:t.start,end:t.start+5000,disch:t.n===1?9000:0}))};
+  const b={...r17,id:'inf-b',period:'7735',from:'2026-12-20T17:10',to:'2026-12-20T23:01',date:'2026-12-20',
+    hoses:r17.hoses.map(h=>[h[0],h[1],h[2],h[3]+100,h[3]+150,50]),
+    tanks:r17.tanks.map(t=>({...t,start:t.start+5000,end:t.start+4000,disch:t.n===3?8000:0}))};
+  const m=X.month([b,a],'2026-12');
+  const d20=m.days[19],d19=m.days[18];
+  assert.strictEqual(d20.count,2);
+  assert.strictEqual(d20.values[8],X.trunc(r17.hoses[8][3]+150));
+  assert.strictEqual(d20.sold[8],150);
+  assert.deepStrictEqual(d20.mismatch,[],'los dos períodos calzan entre sí');
+  assert.strictEqual(d19.source,'inicial');
+  assert.strictEqual(d19.values[8],X.trunc(r17.hoses[8][3]),'el inicial sale del período que empieza primero');
+  // Si el segundo período no empieza donde terminó el primero, se avisa.
+  const b2={...b,hoses:b.hoses.map((h,i)=>i===8?[h[0],h[1],h[2],h[3]+7,h[4],h[5]]:h)};
+  assert.deepStrictEqual(X.month([a,b2],'2026-12').days[19].mismatch.map(x=>[x.code,x.diff]),[['30101',7]]);
+  const tk=X.tankMonth([a,b],'2026-12');
+  const t20=tk.days[19].tanks;
+  assert.strictEqual(t20.find(t=>t.n===1).disch,9000,'la descarga del primer período no se pierde');
+  assert.strictEqual(t20.find(t=>t.n===3).disch,8000);
+  assert.strictEqual(t20.find(t=>t.n===1).stock,r17.tanks.find(t=>t.n===1).start+4000);
+  assert.strictEqual(tk.days[18].tanks.find(t=>t.n===1).stock,r17.tanks.find(t=>t.n===1).start);
+  // Comisiones: una fila por jornada con los dos períodos sumados.
+  const cd=C.commissionDays([a,b]);
+  assert.strictEqual(cd.length,1);
+  assert.deepStrictEqual(cd[0].periods,['7734','7735']);
+  assert.strictEqual(cd[0].total,Math.round(C.commissionLiters(a).total*2*1000)/1000);
+});
 t('texto para pegar: columna y varios días',()=>{
   const m=X.month([r17,r19],'2026-12');
   const col=X.columnText(m.days[16].values).split('\r\n');

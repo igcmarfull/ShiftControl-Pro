@@ -36,7 +36,9 @@ function column(day){
   return n<=26?String.fromCharCode(64+n):'A'+String.fromCharCode(64+n-26);
 }
 
-// Informes del controlador guardados en state.tankReadings, uno por jornada (el que termina más tarde).
+// Informes del controlador guardados en state.tankReadings, agrupados por jornada (el día en que termina el período).
+// Si el controlador cerró dos períodos el mismo día: los finales salen del que termina más tarde (report), los iniciales
+// del que empieza primero (first), y lo vendido y las descargas se suman de todos (list).
 function byDate(readings){
   const map=new Map();
   (readings||[]).filter(r=>r&&r.kind==='informe'&&r.to&&Array.isArray(r.hoses)&&r.hoses.length).forEach(r=>{
@@ -46,7 +48,7 @@ function byDate(readings){
   const out=new Map();
   map.forEach((list,date)=>{
     list.sort((a,b)=>String(a.to).localeCompare(String(b.to)));
-    out.set(date,{report:list[list.length-1],count:list.length});
+    out.set(date,{report:list[list.length-1],first:list[0],list,count:list.length});
   });
   return out;
 }
@@ -72,22 +74,31 @@ function month(readings,ym){
   const col=date=>{
     const own=all.get(date),next=all.get(addDays(date,1));
     if(own)return {source:'final',report:own.report,count:own.count,values:hoses.map(h=>trunc(find(own.report,h)?.end))};
-    if(next)return {source:'inicial',report:next.report,count:0,values:hoses.map(h=>trunc(find(next.report,h)?.start))};
+    if(next)return {source:'inicial',report:next.first,count:0,values:hoses.map(h=>trunc(find(next.first,h)?.start))};
     return null;
   };
   const days=dates.map((date,i)=>{
     const c=col(date);
     const day={day:i+1,date,cell:`${column(i+1)}${FIRST_ROW}`,column:column(i+1),source:c?c.source:null,report:c?.report||null,count:c?.count||0,values:c?c.values:hoses.map(()=>null)};
-    // Calce: el inicial del informe del día con el final del informe del día anterior (sin decimales).
-    const prev=all.get(addDays(date,-1));
-    if(c&&c.source==='final'&&prev){
-      day.check=hoses.map(h=>{
-        const a=trunc(find(prev.report,h)?.end),b=trunc(find(c.report,h)?.start);
-        return a===null||b===null?null:b-a;
-      });
-      day.mismatch=hoses.map((h,k)=>({...h,diff:day.check[k]})).filter(x=>x.diff);
+    // Calce: el inicial del primer período del día con el final del día anterior y, si hay dos períodos ese día,
+    // el inicial de cada uno con el final del anterior (sin decimales).
+    const prev=all.get(addDays(date,-1)),own=all.get(date);
+    if(c&&c.source==='final'){
+      const chain=[...(prev?[prev.report]:[]),...own.list];
+      if(chain.length>1){
+        day.check=hoses.map(h=>{
+          let sum=0,seen=false;
+          for(let k=1;k<chain.length;k++){
+            const a=trunc(find(chain[k-1],h)?.end),b=trunc(find(chain[k],h)?.start);
+            if(a===null||b===null)continue;
+            sum+=b-a;seen=true;
+          }
+          return seen?sum:null;
+        });
+        day.mismatch=hoses.map((h,k)=>({...h,diff:day.check[k]})).filter(x=>x.diff);
+      }
+      day.sold=hoses.map(h=>{const xs=own.list.map(r=>find(r,h)).filter(Boolean);return xs.length?Math.round(xs.reduce((s,x)=>s+(Number(x.sold)||0),0)*1000)/1000:null});
     }
-    if(c&&c.source==='final')day.sold=hoses.map(h=>{const x=find(c.report,h);return x?Number(x.sold)||0:null});
     return day;
   });
   // Inicio de mes (columna C): el final del último día del mes anterior o, si no está, el inicial del día 1.
@@ -137,17 +148,19 @@ function tankMonth(readings,ym){
     const own=all.get(date),next=all.get(addDays(date,1));
     const row=TK_FIRST_ROW+i+1;
     const source=own?'final':next?'inicial':null;
-    const report=own?own.report:next?next.report:null;
+    const report=own?own.report:next?next.first:null;
     return {day:i+1,date,row,source,report,tanks:tanks.map(t=>{
       const x=tankIn(report,t.n);
       const stock=x?(own?x.end:x.start):null;
       const mine=own?tankIn(own.report,t.n):null;
-      return {...t,stock:stock===undefined?null:stock,disch:mine&&mine.disch>0?mine.disch:null,waterMm:mine?mine.waterMmEnd??null:null,waterL:mine?mine.waterL??null:null};
+      // La descarga puede venir en cualquiera de los períodos del día (por ejemplo en el primero): se suman.
+      const disch=own?Math.round(own.list.reduce((s,r)=>{const y=tankIn(r,t.n);return s+(y&&y.disch>0?Number(y.disch):0)},0)*1000)/1000:0;
+      return {...t,stock:stock===undefined?null:stock,disch:disch>0?disch:null,waterMm:mine?mine.waterMmEnd??null:null,waterL:mine?mine.waterL??null:null};
     })};
   });
   // Inventario inicial del día 1 (D11): el final del último día del mes anterior o el inicial del día 1.
   const prev=all.get(prevLast),first=all.get(dates[0]);
-  const begin=prev||first?tanks.map(t=>{const x=tankIn(prev?prev.report:first.report,t.n);return x?(prev?x.end:x.start):null}):null;
+  const begin=prev||first?tanks.map(t=>{const x=tankIn(prev?prev.report:first.first,t.n);return x?(prev?x.end:x.start):null}):null;
   return {ym,tanks,days,begin};
 }
 // Días seguidos con inventario que terminan en el día elegido (para pegar desde K de la primera fila).

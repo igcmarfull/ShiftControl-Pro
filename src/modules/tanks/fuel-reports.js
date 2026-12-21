@@ -257,8 +257,7 @@ function settingsLink(){return `<p class="fr-note" style="margin-top:0"><button 
 // Litros que cuentan para la comisión según el informe del controlador, contra lo cargado del POS.
 // «Modo prueba»: solo compara; «Usar» abre el formulario de Comisiones ya lleno para revisarlo.
 function commissionDay(date){
-  const r=reports().filter(x=>x.date===date).slice(-1)[0];
-  return r?Calc().commissionLiters(r):null;
+  return Calc().commissionDays(reports().filter(x=>x.date===date))[0]||null;
 }
 function commissionHtml(year,month,rows){
   if(!Calc())return '';
@@ -266,7 +265,8 @@ function commissionHtml(year,month,rows){
   const list=reports().filter(r=>String(r.date).slice(0,7)===ym);
   if(!list.length)return '';
   const C=Calc(),pos=new Map((rows||[]).map(r=>[r.sold_on,r]));
-  const items=list.map(r=>{const c=C.commissionLiters(r);const p=pos.get(c.date);return {...c,pos:p?Number(p.retail_l)||0:null}});
+  // Una fila por jornada: los períodos del mismo día se suman (si no, el POS del día se compararía dos veces).
+  const items=C.commissionDays(list).map(c=>{const p=pos.get(c.date);return {...c,pos:p?Number(p.retail_l)||0:null}});
   const both=items.filter(i=>i.pos!==null);
   const sumR=both.reduce((s,i)=>s+i.retail,0),sumP=both.reduce((s,i)=>s+i.pos,0);
   const diff=both.length?sumR-sumP:null,dp=both.length&&sumP?diff/sumP*100:null;
@@ -274,7 +274,7 @@ function commissionHtml(year,month,rows){
   const tr=items.slice().reverse().map(i=>{
     const d=i.pos===null?null:i.retail-i.pos;const dpp=d!==null&&i.pos?d/i.pos*100:null;
     const posCell=i.pos===null?(isAdmin()?`<button type="button" class="fu-btn fr-use" data-fu="rep-load" data-date="${esc(i.date)}" title="Cargar estos litros en Comisiones">Usar</button>`:'—'):num(i.pos);
-    return `<tr><td><b>${dm(i.date)}</b><small>período ${esc(i.period)}</small></td><td class="n">${num(i.total)}</td><td class="n">−${num(i.flota)}</td><td class="n">−${num(i.kerosene,1)}</td><td class="n"><b>${num(i.retail)}</b></td><td class="n">${posCell}</td><td class="n">${d===null?'':`${signed(d)}<small>${pct(dpp)}</small>`}</td></tr>`;
+    return `<tr><td><b>${dm(i.date)}</b><small>${i.periods&&i.periods.length>1?'períodos':'período'} ${esc(i.period)}</small></td><td class="n">${num(i.total)}</td><td class="n">−${num(i.flota)}</td><td class="n">−${num(i.kerosene,1)}</td><td class="n"><b>${num(i.retail)}</b></td><td class="n">${posCell}</td><td class="n">${d===null?'':`${signed(d)}<small>${pct(dpp)}</small>`}</td></tr>`;
   }).join('');
   const last=list[list.length-1];
   const pays=(last.pay||[]).filter(p=>p.liters>0).sort((a,b)=>b.liters-a.liters);
