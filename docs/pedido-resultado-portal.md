@@ -29,8 +29,66 @@ encabezado y la navegación.
 - **Por proveedor**:
   - «Copiar pedido» copia un texto listo para enviar.
   - «Enviar por WhatsApp» lo abre con el teléfono de Proveedores (`wa.me`).
-- **Avisos**: no guarda nada. Avisa si no hay ventas importadas o si la última
-  importación es antigua.
+- **Avisos**: avisa si no hay ventas importadas o si la última importación es
+  antigua.
+
+### Mejoras de enero 2027 (sin migración)
+
+- **Tablero de proveedores**: arriba va una tarjeta por proveedor (iniciales,
+  próxima entrega, cuánto pagas o el valor a precio de venta, urgentes, una
+  barrita por producto según los días que le alcanzan y si tiene catálogo).
+  Al tocar una se abre abajo su lista de productos y, al lado, el panel
+  «Enviar a…» con el tope, pagas, vendes, ganas y los botones (copiar para el
+  portal, revisar carro, copiar pedido, WhatsApp, catálogo). En la barra de
+  arriba va el total de todos los proveedores. En el celular las tarjetas se
+  deslizan de lado y el panel queda debajo de la lista. Sirve igual para
+  cualquier proveedor: bebidas, snacks, lácteos o cigarros.
+
+- **Venta sin quiebres**: lee `inv_movements` (sin ventas) e `inv_sales_lines`
+  de los últimos 28 días y arma el stock al cerrar cada día con
+  `StoreInsightsCalc.stockTimeline`. Los días que el producto empezó en 0 y no
+  vendió no cuentan para la venta diaria (`rateWithStock`). Se usa solo si
+  sube el promedio y hay al menos 5 días con stock. Un aviso dice cuántos
+  productos se corrigieron y la columna «Venta/día» muestra «con quiebres X».
+  Si no se pueden leer los movimientos, se usa el promedio de siempre.
+- **Pedir para**: hasta la entrega (lo de antes), 7, 10 o 14 días. Se guarda
+  en el navegador (`localStorage` `sc.pedido.cobertura`). Del 10 al 31 de
+  diciembre y del 5 al 17 de septiembre aparece un aviso para pedir para 14
+  días (`festive`).
+- **Catálogo del proveedor** (solo administrador): «Pegar catálogo» lee el
+  texto copiado del portal del proveedor (nombre, código tipo `PM-00012345`,
+  «Precio unitario», cantidad en el carro y «Cantidad sugerida»;
+  `parseCatalog`). Empareja cada línea con un producto (`matchAll`: palabras
+  en común, marca y tamaño iguales, «Blando» = SC, «Patterson» = Sin aditivos;
+  cada producto una sola vez). Los dudosos salen marcados «Revisar» y se
+  corrigen con la lista. Se guarda en `state.supplierCatalogs[clave]` =
+  `{name, ivaCost, updated, items:[{ref, name, price, productId}]}`. La clave
+  es el proveedor normalizado; un producto del catálogo sin recepciones pasa
+  al grupo de ese proveedor.
+- **Lo que pagas y lo que ganas** (solo administrador): por unidad, el precio
+  del catálogo ÷ unidades de la caja, o el costo de Números de tienda × 1,19.
+  Ganancia = venta a precio del POS − costo. Si «El IVA es costo» está marcado
+  (cigarros, compra sin derecho a crédito), el costo es el precio con IVA; si
+  no, el precio ÷ 1,19.
+- **Tope de plata** (solo administrador, por proveedor, no se guarda): saca de
+  a una caja del producto que más días alcanza con lo pedido hasta quedar bajo
+  el tope; lo agotado que se vende guarda al menos una caja (`trim`). Cuenta lo
+  que se paga, o el precio de venta si no hay costo.
+- **Copiar para el portal**: todo el catálogo en el orden del portal, con
+  nombre, código y cantidad (los 0 incluidos), para llenarlo de arriba hacia
+  abajo (`portalText`). «Copiar pedido» y WhatsApp usan el nombre y el código
+  del proveedor cuando están.
+- **Revisar carro**: se pega la página del carro del portal antes de confirmar
+  y se compara con lo sugerido (`checkCart`): «Mucho más de lo sugerido»,
+  «No lo pusiste», «No estaba sugerido», más o menos, con la plata de
+  diferencia y el total del carro.
+- **Lo que llegó contra lo pedido**: al copiar un pedido se guarda en
+  `state.supplierOrders[clave]` = `{date, name, lines:{código:{name, qty}}}`.
+  Cuando hay una recepción de ese proveedor con fecha igual o posterior
+  (nombre igual o que empieza igual), la tarjeta muestra cuántos productos
+  llegaron como se pidió y las diferencias (`compareReceipt`).
+- Pruebas: `inventory-order-calc.test.js` (node) y
+  `herramientas/pruebas-navegador/pedido.prueba.js`.
 
 ## 2. Resultado del mes (vista `monthResult`, solo administrador)
 

@@ -217,8 +217,9 @@ function toast(text){
   clearTimeout(toast.t);
   toast.t=setTimeout(()=>el.classList.remove('show'),3200);
 }
-function openModal(title,body,footer){
+function openModal(title,body,footer,opts){
   ensureLayer();
+  $('invMdl').classList.toggle('inv-mdl-wide',!!opts?.wide);
   $('invMdl').innerHTML=`<div class="inv-xh"><h3>${title}</h3><button class="inv-x" data-act="close" aria-label="Cerrar">×</button></div>${body}${footer?`<div class="inv-foot">${footer}</div>`:''}`;
   showLayer('invMdl');
   const first=$('invMdl').querySelector('input:not([readonly]):not([type=hidden]),select,textarea');
@@ -1761,7 +1762,7 @@ function init(){
 
 window.addEventListener('inventory:changed',()=>{if(S.companyId)refreshSilently()});
 // Piezas que usa la pestaña Pedido sugerido (inventory-order.js).
-window.InventoryUI={init,onShow,onHide,state:S,parts:{head,nav,ico,render:()=>render()}};
+window.InventoryUI={init,onShow,onHide,state:S,parts:{head,nav,ico,render:()=>render(),openModal,closeLayers,toast}};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
 else init();
 })();

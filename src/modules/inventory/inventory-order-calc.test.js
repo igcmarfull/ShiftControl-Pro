@@ -76,4 +76,131 @@ ok('mensaje para el proveedor',()=>{
   assert.strictEqual(C.pluralWord('cartón'),'cartones');
 });
 
+ok('venta sin quiebres: los días que empezó en 0 no cuentan',()=>{
+  // 10 días: los 6 primeros con stock vende 4; los 4 últimos empezó en 0 y no vendió.
+  const rs=[];for(let d=9;d<=18;d++){const iso=`2026-12-${String(d).padStart(2,'0')}`;rs.push({sold_on:iso,pos_code:'KT20',qty:d<=14?4:0,amount:d<=14?4*5000:0},{sold_on:iso,pos_code:'X',qty:1,amount:1})}
+  const sales=C.salesStats(rs,today);
+  const end={};for(let d=8;d<=18;d++)end[`2026-12-${String(d).padStart(2,'0')}`]=d<=13?40:0;
+  const r=C.rateWithStock('KT20',sales,end);
+  assert.strictEqual(r.outDays,4);assert.strictEqual(r.base,2.4);assert.strictEqual(r.rate,4);
+  // Sin movimientos queda el promedio de siempre.
+  assert.strictEqual(C.rateWithStock('KT20',sales,null).rate,2.4);
+  const p=[{id:'k',code:'KT20',name:'Kent Demo 20',stock:0,min_stock:0,receive_unit:'cartón',receive_factor:10,control_unit:'cajetilla'}];
+  const a=C.suggest({products:p,sales,sup:C.suppliers([]),today,stockEnd:{k:end},cover:14});
+  assert.strictEqual(a.items[0].coverDays,14);assert.strictEqual(a.items[0].need,56);assert.strictEqual(a.items[0].packs,6);
+  assert.strictEqual(a.outFixed,1);
+});
+
+ok('tope de plata: saca cajas de lo que más alcanza',()=>{
+  const items=[
+    {name:'A',stock:0,rate:10,qty:100,packs:10,factor:10,price:500,payUnit:400,costUnit:400},
+    {name:'B',stock:50,rate:2,qty:20,packs:2,factor:10,price:500,payUnit:400,costUnit:400}
+  ].map(i=>({...i,value:i.qty*i.price,pay:i.qty*i.payUnit,profit:i.qty*(i.price-i.payUnit)}));
+  const t=C.trim(items,30000);
+  // B alcanza (50+20)/2 = 35 días: se van sus 2 cajas; luego A baja a 7 cajas (28.000).
+  assert.strictEqual(t.items.length,1);assert.strictEqual(t.items[0].packs,7);
+  assert.strictEqual(t.removed,5);assert.ok(t.reached);assert.strictEqual(t.before,48000);
+  assert.strictEqual(C.totals(t.items).pay,28000);assert.strictEqual(C.totals(t.items).profit,7000);
+  // Lo agotado que se vende guarda una caja aunque no alcance el tope.
+  const u=C.trim(items,1000);assert.strictEqual(u.items[0].packs,1);assert.ok(!u.reached);
+});
+
+ok('fiestas: sugiere 14 días',()=>{
+  assert.strictEqual(C.festive('2026-12-20').days,14);
+  assert.strictEqual(C.festive('2026-09-10').name,'Fiestas Patrias');
+  assert.strictEqual(C.festive('2026-11-20'),null);
+});
+
+const PORTAL=`Todos Productos
+favorite_border
+Kent Demo Azul 20s
+PM-00010001
+Precio unitario:
+$50.000
+$100.000
+remove_circle
+2
+add_circle
+Cantidad sugerida: 6
+Informa tu stock
+Cartones
+-
+favorite_border
+Lucky Patterson Rojo (Blando) 20s
+PM-00010002
+Precio unitario:
+$35.000
+remove_circle
+10
+add_circle
+Cantidad sugerida: 4
+favorite_border
+NO DISPONIBLE
+Papelillo Demo x25
+PM-00010003
+Precio unitario:
+$13.000
+remove_circle
+0
+add_circle`;
+
+ok('catálogo pegado del portal',()=>{
+  const c=C.parseCatalog(PORTAL);
+  assert.strictEqual(c.length,3);
+  assert.deepStrictEqual(c[0],{ref:'PM-00010001',name:'Kent Demo Azul 20s',price:50000,qty:2,suggested:6,unavailable:false});
+  assert.strictEqual(c[1].qty,10);assert.strictEqual(c[1].price,35000);
+  assert.ok(c[2].unavailable);assert.strictEqual(c[2].qty,0);
+});
+
+ok('emparejar el catálogo con los productos',()=>{
+  const c=C.parseCatalog(PORTAL);
+  const prods=[{id:'a',name:'KENT DEMO BLUE HL 20',price:5600},{id:'b',name:'LUCKY STRIKE RED SIN ADITIVOS SC 20',price:3900},
+    {id:'c',name:'LUCKY STRIKE RED SIN ADITIVOS HL 20',price:4400},{id:'d',name:'KENT DEMO HL 10',price:3500}];
+  const m=C.matchAll(c,prods,()=>10);
+  assert.strictEqual(m[0].productId,'a');assert.ok(m[0].sure);
+  assert.strictEqual(m[1].productId,'b'); // «Blando» es la SC, no la HL
+  assert.strictEqual(m[2],null);
+});
+
+ok('revisar el carro contra lo sugerido',()=>{
+  const c=C.parseCatalog(PORTAL);
+  const items=[{ref:'PM-00010001',packs:2,qty:20},{ref:'PM-00010002',packs:1,qty:10}];
+  const r=C.checkCart(c,items,{items:c});
+  assert.strictEqual(r.total,2*50000+10*35000);assert.strictEqual(r.count,2);
+  assert.strictEqual(r.rows.length,1);assert.strictEqual(r.rows[0].kind,'big');
+  assert.strictEqual(r.rows[0].put,10);assert.strictEqual(r.rows[0].sug,1);assert.strictEqual(r.big,1);
+});
+
+ok('texto para el portal, en su orden y con los 0',()=>{
+  const c=C.parseCatalog(PORTAL);
+  const g={items:[{ref:'PM-00010002',packs:3,qty:30},{name:'Encendedor',qty:5,base:'unidad'}]};
+  const t=C.portalText(g,{items:c}).split('\n');
+  assert.deepStrictEqual(t,['Kent Demo Azul 20s (PM-00010001): 0','Lucky Patterson Rojo (Blando) 20s (PM-00010002): 3','Papelillo Demo x25 (PM-00010003): 0','Encendedor: 5 unidades (no está en el catálogo)']);
+});
+
+ok('lo que llegó contra lo pedido',()=>{
+  const order={date:'2026-12-15',name:'Tabacos Sur',lines:{MRL20:{name:'Marlboro Red 20',qty:30},CC1:{name:'Otro',qty:10}}};
+  assert.ok(C.compareReceipt(order,[]).pending);
+  const r=C.compareReceipt(order,[{supplier:'TABACOS SUR S.A.',received_on:'2026-12-17',status:'confirmed',lines:[{product_code:'MRL20',qty_base:20},{product_code:'ZZ',product_name:'Extra',qty_base:5}]}]);
+  assert.strictEqual(r.pending,false);assert.deepStrictEqual(r.dates,['2026-12-17']);
+  assert.strictEqual(r.rows.length,3);assert.strictEqual(r.okCount,0);
+  assert.deepStrictEqual(r.rows.find(x=>x.code==='MRL20'),{code:'MRL20',name:'Marlboro Red 20',ordered:30,received:20});
+});
+
+ok('catálogo: nombre, código y lo que se paga',()=>{
+  const catalogs={bat:{name:'Proveedor Demo',ivaCost:true,items:[{ref:'PM-00010001',name:'Marlboro Portal 20s',price:40000,productId:'p2'}]}};
+  const r=C.suggest({products,sales:C.salesStats(rows,today),sup:C.suppliers(receipts),today,catalogs,costs:{p1:'1000|2026-12-01||'}});
+  const mr=r.items.find(i=>i.code==='MRL20');
+  assert.strictEqual(mr.ref,'PM-00010001');assert.strictEqual(mr.payUnit,4000);assert.strictEqual(mr.pay,120000);
+  assert.strictEqual(mr.profit,30*5200-120000);
+  const cc=r.items.find(i=>i.code==='CC591');
+  assert.strictEqual(cc.pay,Math.round(36*1000*1.19));assert.strictEqual(cc.profit,36*1500-36000);
+  const g=r.groups.find(x=>x.items.includes(mr));
+  assert.ok(C.message(g,{today}).includes('• Marlboro Portal 20s (PM-00010001): 3 cartones de 10'));
+  // Con tope: el grupo se recorta.
+  const t=C.suggest({products,sales:C.salesStats(rows,today),sup:C.suppliers(receipts),today,catalogs,caps:{[g.key]:80000}});
+  const tg=t.groups.find(x=>x.key===g.key);
+  assert.ok(tg.trim);assert.strictEqual(tg.pay,80000);
+});
+
 console.log(`${n} PASS`);
