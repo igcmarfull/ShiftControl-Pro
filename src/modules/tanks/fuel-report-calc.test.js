@@ -50,6 +50,17 @@ ok('guía de despacho: número, fecha, m³ a litros y neto',()=>{
   assert.deepStrictEqual([guide.number,guide.issued,guide.supplier,guide.net],['24533327','2026-12-17','DISTRIBUIDORA DEMO SPA',17430494]);
   assert.deepStrictEqual(guide.lines,[{product:'DIESEL',liters:4999},{product:'93',liters:5001},{product:'97',liters:5003}]);
 });
+ok('guía de despacho: cantidad entera sin decimales («5 M3»)',()=>{
+  const g=C.parseGuide(`DISTRIBUIDORA DEMO SPA   R.U.T.: 11.111.111-1
+Guia de Despacho Electronica
+Nº 24500001
+Fecha de Emisión: 22-12-2026
+1 INTERNO 0001000001 DIESEL B - GRANEL (3,0/ NU - 1202) 10,001 M3 1.300.000 0 0 13.001.300
+2 INTERNO 0001000002 Gasolina 93 S/P ADITIVADO - GRANEL (3,1/ NU 1203) 5 M3 1.000.000 0 0 5.000.000
+Monto Neto $ 18.001.300`);
+  assert.ok(g.ok);
+  assert.deepStrictEqual(g.lines,[{product:'DIESEL',liters:10001},{product:'93',liters:5000}]);
+});
 ok('cuadratura por estanque: diésel −0,50 % y 97 fuera de tolerancia',()=>{
   const rec=C.reconcile(r17,0.5);
   const d=rec.find(t=>t.product==='DIESEL');

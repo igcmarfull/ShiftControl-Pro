@@ -139,7 +139,7 @@ function parseGuide(text){
   const supplier=rutLine.replace(/\s*R\.?U\.?T\.?.*$/i,'').trim().slice(0,80);
   const out=[];
   all.forEach(l=>{
-    const m=l.match(/(DI[EÉ]SEL|GASOLINA\s*9[3579]|KEROSENE|KEROSENO)\b.*?\s(\d{1,3}(?:\.\d{3})*,\d{1,3})\s+M3\b/i);
+    const m=l.match(/(DI[EÉ]SEL|GASOLINA\s*9[3579]|KEROSENE|KEROSENO)\b.*?\s(\d{1,3}(?:\.\d{3})*(?:,\d{1,3})?)\s+M3\b/i);
     if(m)out.push({product:productKey(m[1]),liters:Math.round(num(m[2])*1000)});
   });
   const net=(joined.match(/Monto Neto\s+\$\s*([\d.]+)/)||[])[1];
