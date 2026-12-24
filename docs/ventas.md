@@ -34,6 +34,15 @@ Pestañas y filtros (período y categoría o marca) en la misma fila; tarjeta pr
 - Reversión: `supabase/rollback/20261018120000_coffee_sales_amount.rollback.sql` (vuelve a la función anterior y deja las columnas). Pruebas: `supabase/tests/maquinas_cafe_local.sql` (46 comprobaciones).
 - **Orden de despliegue:** aplicar la migración primero (es aditiva y compatible con la pantalla actual) y después fusionar el código; si la pantalla nueva llega antes, la consulta de `amount` falla.
 
+## Cuánto se vendió de cada producto por día (25-01-2027)
+
+- **Tocar un día filtra la lista.** Al tocar una barra de «Venta por día», la tabla muestra solo lo vendido ese día: unidades, monto, la diferencia en unidades contra el mismo día de la semana anterior (si hay ventas guardadas ese día), el promedio diario del período y la parte del día. Arriba de la tabla van el total del día, su diferencia en pesos contra el mismo día de la semana anterior y los botones «Día anterior», «Día siguiente» y «Ver todo el mes» (o «Ver todo el período»), que vuelve a la lista de siempre. Tocar la misma barra otra vez también vuelve. Con un período de más de 62 días las barras son semanas y la lista muestra la semana, comparada con la anterior.
+- Los productos que se venden en el período y no se vendieron ese día quedan plegados al final. Si ese día no tiene ventas guardadas, se avisa que puede faltar subir el informe del POS.
+- **Cada producto se abre con su venta día por día.** Al tocar un producto (o con Enter), se abre bajo su fila el período en barras con las unidades de cada día, el día tocado marcado, el total, el día que más vendió, el promedio y los días sin venta. Si el período tiene una semana o más, también muestra el promedio por día de la semana, con el más alto destacado. Tocar una barra del producto cambia el día de toda la lista.
+- Sin migración: usa las mismas filas de `sales_history` (y `coffee_sales` en Café) que ya carga la pantalla. Las tarjetas de arriba y las sub-pestañas siguen mostrando el período completo.
+- En celular, los botones quedan en una fila propia, las barras del producto ocultan sus números (se tocan para ver el día en la lista) y las fechas se muestran salteadas.
+- Pruebas en navegador: `herramientas/pruebas-navegador/ventas.prueba.js` («tocar un día muestra lo vendido ese día…» y la del celular).
+
 ## Sub-pestañas por categoría (21-12-2026)
 
 - Bajo las pestañas hay una segunda fila de sub-pestañas en vez del selector de categoría. La primera es el total («Toda la tienda» en Tienda, «Todo» en Lubricantes y Cigarros, «Todas las máquinas» en Café); después viene cada categoría en orden alfabético, con «Sin categoría» al final. Si la pestaña tiene una sola categoría y varias marcas, las sub-pestañas son las marcas (como antes el selector).
@@ -45,5 +54,5 @@ Pestañas y filtros (período y categoría o marca) en la misma fila; tarjeta pr
 
 - Pestañas: Lubricantes · Cigarros · **Tienda** · Café. Desde el 21-12-2026 Energéticas y Hot dogs ya no son pestañas aparte: son sub-pestañas de Tienda (ver «Sub-pestañas por categoría»).
 - Solo aparecen en Ventas los productos que están en el catálogo del inventario: una venta de un código que no existe en Inventarios se ignora al importar. Para ver más productos de la tienda hay que crearlos primero en Inventarios (o ampliar la importación a productos fuera del catálogo; no hecho).
-- «Venta por día»: tocar o pasar el mouse por una barra muestra su día, el monto y las unidades en una línea bajo el gráfico (por defecto, el día de más ventas). En pantallas anchas con hasta 20 barras, todas llevan su valor; en celular solo la más alta y el resto por toque.
+- «Venta por día»: tocar o pasar el mouse por una barra muestra su día, el monto y las unidades en una línea bajo el gráfico (por defecto, el día de más ventas). Desde el 25-01-2027, tocarla además filtra la lista de productos a ese día (ver arriba). En pantallas anchas con hasta 20 barras, todas llevan su valor; en celular solo la más alta y el resto por toque.
 - «Por mes»: cada mes se puede tocar para abrir su propio gráfico por día. Un mes con unidades pero sin monto (ventas de café anteriores a la migración de montos) dice «sin monto» y muestra las unidades.

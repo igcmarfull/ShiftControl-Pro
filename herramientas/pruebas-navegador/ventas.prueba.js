@@ -253,4 +253,99 @@ module.exports=async function({abrir,prueba}){
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });
+  // Pantalla Ventas: tocar un día filtra la lista y cada producto se abre con su venta día por día.
+  const dia=(code,d,base)=>{const wd=new Date(2026,11,d).getDay();return Math.max(0,base+(wd===5||wd===6?2:0)+((d*7+code.length*3)%3)-1)};
+  const ventasMes=()=>{
+    const precios={AZUL:5700,ROJO:4400,VAPER:12990};
+    const base={AZUL:5,ROJO:7,VAPER:1};
+    const rows=[];
+    for(let d=1;d<=19;d++)Object.keys(precios).forEach(code=>{
+      const q=code==='VAPER'&&d===16?0:dia(code,d,base[code]);
+      if(q)rows.push({sold_on:`2026-12-${String(d).padStart(2,'0')}`,pos_code:code,qty:q,amount:q*precios[code]});
+    });
+    return rows;
+  };
+  const abrirVentas=async(movil)=>{
+    const prod=(code,name,category)=>({id:'c'+code,code,barcode:null,name,category,brand:null,control_unit:'cajetilla',presentation:'',min_stock:0,tracks_expiry:false,
+      receive_unit:null,receive_factor:1,attrs:{},active:true,version:1,created_at:'2026-09-01T12:00:00Z',stock:10,stock_detail:[],next_expiry:null,status:'ok',expiry:null,inventory_id:'cig-1'});
+    const prods=[prod('AZUL','Cigarrillo Demo Azul 20','Cigarrillos'),prod('ROJO','Cigarrillo Demo Rojo 20','Cigarrillos'),prod('VAPER','Vaper Demo Menta','Vapers')];
+    const p=await abrir({movil,antes:`
+      window.__ROLE='ADMIN';
+      window.__TABLES={coffee_machine_codes:[],coffee_machines:[],sales_history:${JSON.stringify(ventasMes())}};
+      const base={control_unit:'cajetilla',active:true,refs:3,stock_total:30,low:0,out:0,expiring:0,expired:0,pending_adjustments:0,waste_month:0,open_count:false,locations:[]};
+      window.__RPC={
+        inv_my_role:()=>({role:'ADMIN',area:null}),
+        inv_overview:()=>({inventories:[{...base,id:'cig-1',code:'cigarrillos',name:'Cigarrillos',area:'TIENDA'}],pending_total:0,server_time:new Date().toISOString()}),
+        inv_list_products:()=>${JSON.stringify(prods)}
+      };`});
+    await p.evaluate(()=>{window.showView('sales');window.scrollTo(0,0)});
+    await p.waitForSelector('#salesRoot .sl-table',{timeout:8000});
+    return p;
+  };
+  const foto=async(p,nombre,sel)=>{if(!process.env.CAPTURAS)return;const o={path:require('path').join(process.env.CAPTURAS,nombre)};
+    if(sel)await p.locator(sel).first().screenshot(o);else await p.screenshot({...o,fullPage:true})};
+
+  await prueba('ventas: tocar un día muestra lo vendido ese día y cada producto abre su mes',async()=>{
+    const p=await abrirVentas(false);
+    const tabla=()=>p.$eval('#salesRoot .sl-table',el=>el.innerText);
+    assert.doesNotMatch(await tabla(),/Mostrando/);
+    assert.match(await p.$eval('#salesRoot .sl-dsel',el=>el.innerText),/Mejor día/);
+    // Miércoles 16-12: el vaper no se vendió; se compara con el miércoles 09-12.
+    await p.click('#salesRoot .sl-dchart [data-sl="bar"][data-i="15"]');
+    let t=await tabla();
+    assert.match(t,/Mostrando el miércoles 16-12/,t);
+    const az=dia('AZUL',16,5),az9=dia('AZUL',9,5),ro=dia('ROJO',16,7);
+    const total=az*5700+ro*4400;
+    assert.ok(t.includes('$'+total.toLocaleString('es-CL')),t);
+    assert.match(t,/contra el mié 09-12/,t);
+    const fila=code=>p.$eval(`#salesRoot .sl-r[data-code="${code}"]`,el=>el.innerText.replace(/\s+/g,' '));
+    const fAzul=await fila('AZUL');
+    assert.ok(fAzul.includes(`${az9} el mié 09`),fAzul);
+    assert.match(fAzul,/por día/);
+    assert.strictEqual(await p.$('#salesRoot .sl-r[data-code="VAPER"]'),null);
+    assert.match(t,/1 producto que se vende en el mes no se vendió este día/,t);
+    await foto(p,'ventas-dia.png','#salesRoot .sl-table');
+    // Se abre un producto: su mes día por día con el 16 marcado y el promedio por día de la semana.
+    await p.click('#salesRoot .sl-r[data-code="AZUL"]');
+    await p.waitForSelector('#salesRoot .sl-pp[data-pp="AZUL"]');
+    assert.strictEqual(await p.$eval('#salesRoot .sl-r[data-code="AZUL"]',el=>el.getAttribute('aria-expanded')),'true');
+    const panel=await p.$eval('#salesRoot .sl-pp',el=>el.innerText.replace(/\s+/g,' '));
+    assert.match(panel,/Diciembre 2026 día por día · unidades/,panel);
+    assert.match(panel,/Promedio por día de la semana/,panel);
+    assert.strictEqual(await p.$$eval('#salesRoot .sl-pp .sl-pc',els=>els.length),19);
+    assert.strictEqual(await p.$eval('#salesRoot .sl-pp .sl-pc.sel',el=>el.dataset.i),'15');
+    assert.strictEqual(await p.$$eval('#salesRoot .sl-wk em.hi',els=>els.map(el=>el.innerText.split('\n')[0]).join(',')),'Vi,Sá');
+    await foto(p,'ventas-dia-producto.png','#salesRoot .sl-table');
+    await foto(p,'ventas-pantalla.png');
+    // Tocar una barra del producto cambia el día de toda la lista; las flechas avanzan.
+    await p.click('#salesRoot .sl-pp .sl-pc[data-i="17"]');
+    assert.match(await tabla(),/Mostrando el viernes 18-12/);
+    assert.ok(await p.$('#salesRoot .sl-pp[data-pp="AZUL"] .sl-pc.sel[data-i="17"]'));
+    await p.click('#salesRoot [data-sl="step"][data-d="1"]');
+    assert.match(await tabla(),/Mostrando el sábado 19-12/);
+    assert.ok(await p.$eval('#salesRoot [data-sl="step"][data-d="1"]',el=>el.disabled));
+    // Con el teclado también se abre y se cierra.
+    await p.focus('#salesRoot .sl-r[data-code="AZUL"]');
+    await p.keyboard.press('Enter');
+    assert.strictEqual(await p.$('#salesRoot .sl-pp'),null);
+    // «Ver todo el mes» vuelve a la lista de siempre.
+    await p.click('#salesRoot [data-sl="all"]');
+    t=await tabla();
+    assert.doesNotMatch(t,/Mostrando/);
+    assert.match(t,/Vaper Demo Menta/);
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('ventas: en el celular el día y el producto abierto se leen sin desbordar',async()=>{
+    const p=await abrirVentas(true);
+    await p.click('#salesRoot .sl-dchart [data-sl="bar"][data-i="15"]');
+    await p.click('#salesRoot .sl-r[data-code="ROJO"]');
+    await p.waitForSelector('#salesRoot .sl-pp');
+    const ancho=await p.evaluate(()=>({doc:document.documentElement.scrollWidth,win:window.innerWidth,pp:document.querySelector('#salesRoot .sl-pp').scrollWidth,ppw:document.querySelector('#salesRoot .sl-pp').clientWidth}));
+    assert.ok(ancho.doc<=ancho.win&&ancho.pp<=ancho.ppw,JSON.stringify(ancho));
+    await foto(p,'ventas-movil.png','#salesRoot .sl-table');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
 };
