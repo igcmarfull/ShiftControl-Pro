@@ -91,8 +91,20 @@ function parseReport(text){
     if(m)stock[m[1]]={capacity:num(m[2]),product:productKey(m[3]),productText:m[3],waterL:num(m[4]),empty:num(m[5]),final:num(m[6])};
   });
   const tanks=[];
-  (section(all,'Reconciliación de Combustible - Por Tanque')||[]).forEach(l=>{
-    const m=l.match(/^(\d+)\b/);
+  // El número del estanque va al comienzo de su fila («1 (GAS93) 24.384,820 Ltr …»), pero según cómo se imprimió
+  // el informe puede quedar solo en la línea de arriba o de abajo («1 (GAS93)» bajo los números). Nunca se toma
+  // el comienzo de un número con miles («14.689,614») como número de estanque.
+  const rec=section(all,'Reconciliación de Combustible - Por Tanque')||[];
+  const HEAD=/^(\d{1,2})(?![\d.,])(?:\s|\(|$)/;
+  const isLabel=l=>HEAD.test(l)&&!/\d\s*(Ltr|MM)\b/.test(l);
+  const usedLabel=new Set(),order=Object.keys(stock).sort((a,b)=>a-b);
+  rec.forEach((l,li)=>{
+    let m=l.match(HEAD);
+    if(!m&&new RegExp(`^${NUM}\\s*Ltr`).test(l)){
+      const at=[li-1,li+1].find(k=>k>=0&&k<rec.length&&!usedLabel.has(k)&&isLabel(rec[k]));
+      if(at!==undefined){usedLabel.add(at);m=rec[at].match(HEAD);l=`${rec[at]} ${l}`}
+      else if(order[tanks.length])m=[order[tanks.length],order[tanks.length]];
+    }
     if(!m)return;
     const vals=[...l.matchAll(new RegExp(`(${NUM})\\s*(Ltr|MM|C)\\b`,'g'))].map(x=>({v:num(x[1]),u:x[2]}));
     if(vals.length<9)return;

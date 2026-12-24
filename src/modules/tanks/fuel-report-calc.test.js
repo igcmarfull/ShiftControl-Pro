@@ -154,4 +154,12 @@ ok('descargas contra guía: el camión del día faltante cuadra (−26 L)',()=>{
   const lost=C.compactGuide({...guide,number:'2',issued:'2026-11-01'});
   assert.strictEqual(C.discharges(list,[lost]).unmatched.length,3);
 });
+ok('estanques con el número bajo sus cifras (otra forma de imprimir el informe)',()=>{
+  // Como sale al imprimir desde Chrome: «1 (GAS93)» queda en la línea de abajo de sus números.
+  const below=F.report17.replace(/^(\d) (\(\S+\)|\(DIESEL) ([\d.,]+ Ltr.*)$/gm,'$3\n$1 $2').replace(/^4   (7\.093,553 Ltr.*)$/m,'$1\n4');
+  assert.ok(/^24\.384,820 Ltr/m.test(below)&&/^1 \(GAS93\)$/m.test(below),'el texto de prueba debería tener el número abajo');
+  const a=C.parseReport(F.report17),b=C.parseReport(below);
+  assert.deepStrictEqual(b.tanks.map(t=>[t.n,t.product,t.start,t.end]),a.tanks.map(t=>[t.n,t.product,t.start,t.end]));
+  assert.deepStrictEqual(b.tanks.map(t=>t.n),[1,2,3,4]);
+});
 console.log(`${n} pruebas OK`);
