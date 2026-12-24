@@ -6,7 +6,7 @@
  * El reloj del navegador se fija en domingo 2026-12-20 10:00 (America/Santiago) y avanza normal,
  * para que las fechas de la semilla no envejezcan.
  *
- * Uso:   node herramientas/pruebas-navegador/correr.js [admin|tienda|ventas|estanques|dia|operacion|operacion9|banco|portal ...]
+ * Uso:   node herramientas/pruebas-navegador/correr.js [admin|tienda|ventas|estanques|dia|operacion|operacion9|cigarros|banco|portal ...]
  * Necesita playwright con Chromium:  npm install --no-save playwright && npx playwright install chromium
  * Sale con código 1 si alguna prueba falla. La usa .github/workflows/pruebas.yml (trabajo "navegador").
  */
@@ -75,7 +75,7 @@ function crear(navegador,base){
 
 (async()=>{
   const pedidas=process.argv.slice(2);
-  const suites=(pedidas.length?pedidas:['admin','tienda','pedido','ventas','estanques','dia','operacion','operacion9','anticipos','informe','banco','portal']);
+  const suites=(pedidas.length?pedidas:['admin','tienda','pedido','ventas','estanques','dia','operacion','operacion9','anticipos','cigarros','informe','banco','portal']);
   const srv=await servidor();
   const base=`http://127.0.0.1:${srv.address().port}`;
   const navegador=await chromium.launch();

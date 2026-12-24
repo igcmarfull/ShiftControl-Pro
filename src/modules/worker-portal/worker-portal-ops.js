@@ -21,7 +21,7 @@ const when=s=>{const d=new Date(s);return Number.isNaN(d.getTime())?'':`${WD[d.g
 const hm=s=>{const d=new Date(s);return `${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const P={
-  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',vest:'<path d="M8 3 4 6v14h6v-6h4v6h6V6l-4-3-2 3h-4z"/>',
+  bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',vest:'<path d="M8 3 4 6v14h6v-6h4v6h6V6l-4-3-2 3h-4z"/>',pack:'<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M6 9h12M9 4v5M12 4v5M15 4v5"/>',
   coin:'<rect x="3" y="6" width="18" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/>',grad:'<path d="m2.5 9 9.5-4.5L21.5 9 12 13.5z"/><path d="M6.5 11v4.5c1.5 1.5 3.5 2 5.5 2s4-.5 5.5-2V11"/>',
   oven:'<rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M3 9h18"/><rect x="7" y="12" width="10" height="5" rx="1"/>',drop:'<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',minus:'<path d="M5 12h14"/>',plus:'<path d="M12 5v14M5 12h14"/>'
@@ -111,8 +111,9 @@ function card(api,m){
       <button type="button" class="wp-primary" data-wp-op-notice="${esc(n.id)}">${icon('bell')}Leer</button></div></section>`);
   }
   // Uniformes por confirmar.
-  of('uniform').filter(pending).forEach(u=>out.push(`<section class="wp-card wp-offers wp-xo"><div class="wp-offer"><div class="wp-offer-t"><span class="wp-sign-i">${icon('vest')}</span><div><b>${esc(u.title)}</b><small>${esc(u.body||'')}</small></div></div>
-    <button type="button" class="wp-primary" data-wp-op-ack="${esc(u.id)}" data-ok="Gracias: quedó confirmado"${O.busy===u.id?' disabled':''}>${api.svg('check')}${O.busy===u.id?'Guardando…':'Confirmo que la recibí'}</button></div></section>`));
+  // Las entregas de cigarros llegan como «uniform» con data.type «cigarros» (sin tocar la base).
+  of('uniform').filter(pending).forEach(u=>{const cig=u.data?.type==='cigarros';out.push(`<section class="wp-card wp-offers wp-xo"><div class="wp-offer"><div class="wp-offer-t"><span class="wp-sign-i">${icon(cig?'pack':'vest')}</span><div><b>${esc(u.title)}</b><small>${esc(u.body||'')}</small></div></div>
+    <button type="button" class="wp-primary" data-wp-op-ack="${esc(u.id)}" data-ok="Gracias: quedó confirmado"${O.busy===u.id?' disabled':''}>${api.svg('check')}${O.busy===u.id?'Guardando…':cig?'Recibí conforme':'Confirmo que la recibí'}</button></div></section>`)});
   // Préstamo por aceptar.
   of('advance').filter(pending).forEach(a=>out.push(advanceCard(api,a)));
   // Inducción.
