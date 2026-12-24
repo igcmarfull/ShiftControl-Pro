@@ -53,4 +53,16 @@ t('portal: tope del anticipo según reglas, sueldo y lo ya entregado',()=>{
   assert.deepStrictEqual([ad.type,ad.amount,ad.startMonth,ad.signedVia,ad.note],['anticipo',50000,'2026-12','portal','Pedido desde el portal: Colegio']);
   assert.strictEqual(C.inMonth(ad,'2026-12').deduct,50000);
 });
+t('informe del mes: origen, parte del sueldo y cuotas del préstamo',()=>{
+  const s2={...st,advanceRules:{salaries:{e0:500000}},advances:st.advances.map(a=>a.id==='a1'?{...a,portalRequestId:'r1'}:a)};
+  const r=C.report(s2,'2026-12');
+  assert.deepStrictEqual(r.totals,{anticipos:100000,cuotas:83333,total:183333,people:2,owed:r.totals.owed,loans:r.totals.loans,portal:1});
+  const cam=r.deductions.find(d=>d.employeeId==='e0');
+  assert.strictEqual(cam.share,27);   // 133.333 de 500.000
+  assert.strictEqual(r.deductions.find(d=>d.employeeId==='e1').share,null);
+  assert.strictEqual(r.rows.find(x=>x.adv.id==='a1').origin,'portal');
+  assert.strictEqual(C.origin(st.advances[1]),'admin');
+  assert.deepStrictEqual(C.loanTimeline(st.advances[3],'2026-12').map(c=>c.status),['paid','post','now','next']);
+  assert.ok(r.loans.some(l=>l.adv.id==='a3'&&!l.signed));
+});
 console.log(`${n} pruebas OK`);

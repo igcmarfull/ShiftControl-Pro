@@ -105,7 +105,38 @@ function fromRequest(req,{id,amount,by,today,now}){
     date:today,by,createdAt:now,signedAt:req.created_at||now,signedVia:'portal',portalRequestId:String(req.id)};
 }
 
-const api={schedule,deducts,inMonth,monthRows,monthDeductions,summary,portalData,shift,RULES,rules,limitFor,fromRequest};
+/* Quién lo pidió: por el portal (pedido aprobado) o lo anotó la administración. */
+const origin=a=>a&&a.portalRequestId?'portal':'admin';
+/* Parte del sueldo líquido (de las reglas del portal) que se lleva el descuento del mes; null sin sueldo. */
+function salaryShare(state,employeeId,amount){
+  const sal=n(rules(state).salaries[String(employeeId)]);
+  return sal>0?Math.round(n(amount)/sal*100):null;
+}
+/* Cuotas de un préstamo vistas desde un mes: pagada, la de este mes, pendiente; y los meses postergados. */
+function loanTimeline(a,ym){
+  const sch=schedule(a),out=[];
+  if(!sch.length)return out;
+  const last=sch[sch.length-1].month;
+  let month=sch[0].month,guard=0;
+  while(month<=last&&guard<120){
+    const c=sch.find(x=>x.month===month);
+    if(c)out.push({month,index:c.index,amount:c.amount,status:month<ym?'paid':month===ym?'now':'next'});
+    else if(a.postponed&&a.postponed[month])out.push({month,index:null,amount:0,status:'post',note:a.postponed[month]});
+    month=shift(month,1);guard++;
+  }
+  return out;
+}
+/* Todo lo del mes para la pantalla y el PDF: filas, descuento por persona, totales y préstamos con sus cuotas. */
+function report(state,ym){
+  const sm=summary(state,ym),ded=monthDeductions(state,ym);
+  const rows=sm.rows.map(r=>({...r,origin:origin(r.adv),share:r.deduct?salaryShare(state,r.adv.employeeId,r.deduct):null}));
+  const loans=rows.filter(r=>r.adv.type==='prestamo').map(r=>({name:r.name,adv:r.adv,signed:r.signed,balance:r.balance,deduct:r.deduct,postponed:r.postponed,timeline:loanTimeline(r.adv,ym)}));
+  const anticipos=ded.reduce((t,d)=>t+d.anticipo,0),cuotas=ded.reduce((t,d)=>t+d.cuota,0);
+  return {month:ym,rows,deductions:ded.map(d=>({...d,share:salaryShare(state,d.employeeId,d.total)})),loans,pending:sm.pending,
+    totals:{anticipos,cuotas,total:anticipos+cuotas,people:ded.length,owed:sm.owed,loans:sm.loans,portal:rows.filter(r=>r.origin==='portal'&&r.adv.type==='anticipo').length}};
+}
+
+const api={schedule,deducts,inMonth,monthRows,monthDeductions,summary,portalData,shift,RULES,rules,limitFor,fromRequest,origin,salaryShare,loanTimeline,report};
 if(typeof module==='object'&&module.exports)module.exports=api;
 root.AdvancesCalc=api;
 })(typeof window!=='undefined'?window:globalThis);

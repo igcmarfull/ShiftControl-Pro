@@ -75,6 +75,58 @@ module.exports=async function({abrir,prueba}){
     await p.context().close();
   });
 
+  await prueba('anticipos: una sola tabla con total del mes y PDF con comprobantes',async()=>{
+    const semilla=require('./semilla.js')();
+    semilla.advanceRules={enabled:true,maxAmount:200000,salaries:{e0:640000,e2:600000,e3:650000}};
+    semilla.advances=[
+      {id:'x1',employeeId:'e0',type:'anticipo',amount:150000,startMonth:'2026-12',date:'2026-12-15',signedAt:'2026-12-15T12:00:00Z',signedVia:'portal',portalRequestId:'r9',note:'Pedido desde el portal'},
+      {id:'x2',employeeId:'e1',type:'anticipo',amount:100000,startMonth:'2026-12',date:'2026-12-12',signedAt:'2026-12-12T12:00:00Z',signedVia:'entrega'},
+      {id:'x3',employeeId:'e2',type:'anticipo',amount:200000,startMonth:'2026-12',date:'2026-12-18',signedAt:'2026-12-18T12:00:00Z',signedVia:'portal',portalRequestId:'r8'},
+      {id:'x4',employeeId:'e3',type:'prestamo',amount:600000,installments:6,startMonth:'2026-10',date:'2026-10-02',signedAt:'2026-10-02T12:00:00Z',signedVia:'papel'},
+      {id:'x5',employeeId:'e4',type:'prestamo',amount:300000,installments:3,startMonth:'2026-11',date:'2026-11-03',signedAt:'2026-11-03T12:00:00Z',signedVia:'portal',postponed:{'2026-12':'Gastos médicos'}},
+      {id:'x6',employeeId:'e5',type:'prestamo',amount:200000,installments:4,startMonth:'2026-12',date:'2026-12-19'}];
+    const p=await abrir({estado:semilla,antes:`window.__TABLES={advance_requests:[]};`});
+    await marca(p);
+    await ir(p,'anticipos');
+    const txt=await p.locator('#anticiposRoot').innerText();
+    // Una sola lista (ya no la repetida «En el resumen para contabilidad») y el total al pie.
+    assert.ok(!/En el resumen para contabilidad/.test(txt),txt.slice(0,1500));
+    assert.ok(/Total a descontar en la liquidación de diciembre/i.test(txt),txt.slice(0,2000));
+    // 150.000 + 100.000 + 200.000 + cuota de 100.000 (Fernanda); la de Catalina está postergada y la de Daniela sin firmar.
+    assert.strictEqual(await p.locator('.ad-t tfoot td.op-n').innerText(),'$550.000');
+    assert.ok(/Portal/.test(txt)&&/Admin/.test(txt)&&/Sin firmar/.test(txt)&&/postergada/i.test(txt));
+    // «Del sueldo»: 150.000 de 640.000 = 23 %.
+    assert.ok(/23 %/.test(await p.locator('.ad-t tr:has-text("Camila Rojas")').innerText()));
+    // Los encabezados de montos van a la derecha, igual que los montos.
+    assert.strictEqual(await p.locator('.ad-t th.op-n').first().evaluate(e=>getComputedStyle(e).textAlign),'right');
+    await foto(p,'anticipos-tabla.png');
+    // PDF: una hoja con el resumen; con comprobantes se agregan dos por hoja.
+    await p.click('[data-ad-pdf]');
+    await p.waitForSelector('.ad-pdf-prev .mr-a4');
+    assert.strictEqual(await p.locator('.ad-pdf-prev .mr-a4').count(),1);
+    const hoja=await p.locator('.ad-pdf-prev .mr-a4').first().innerText();
+    assert.ok(/Anticipos y préstamos · Diciembre 2026/.test(hoja)&&/Estación Demo/.test(hoja)&&/\$550\.000/.test(hoja)&&/Préstamos vigentes/i.test(hoja),hoja);
+    await p.evaluate(()=>document.querySelectorAll('.ad-logo').forEach(i=>i.style.visibility='hidden'));
+    await foto(p,'anticipos-pdf.png','.op-mod');
+    await p.check('[data-ad-pdf-rc]');await p.waitForTimeout(200);
+    assert.strictEqual(await p.locator('.ad-pdf-prev .mr-a4').count(),3);   // 4 personas con descuento → 2 hojas de comprobantes
+    assert.strictEqual(await p.locator('.ad-pdf-prev .ad-rc').count(),4);
+    assert.ok(/autorizo que se descuenten/.test(await p.locator('.ad-pdf-prev .ad-rc').first().innerText()));
+    if(process.env.CAPTURAS){
+      await p.evaluate(()=>{const box=document.createElement('div');box.id='adShot';box.style.cssText='position:fixed;left:0;top:0;z-index:99999;background:#fff';
+        box.innerHTML=[...document.querySelectorAll('.ad-pdf-prev .mr-a4')].slice(0,2).map(x=>x.outerHTML).join('');box.querySelectorAll('.ad-logo').forEach(i=>i.style.visibility='hidden');document.body.appendChild(box)});
+      await p.setViewportSize({width:800,height:2300});
+      await foto(p,'anticipos-pdf-hoja1.png','#adShot .mr-a4:nth-child(1)');await foto(p,'anticipos-pdf-hoja2.png','#adShot .mr-a4:nth-child(2)');
+      await p.evaluate(()=>document.getElementById('adShot').remove());
+    }
+    // Imprimir arma la hoja de impresión sin errores.
+    await p.evaluate(()=>{window.print=()=>{window.__PRINTED=document.querySelectorAll('#monthlyPrintSheet .mr-a4').length}});
+    await p.click('[data-ad-pdf-print]');await p.waitForTimeout(1700);
+    assert.strictEqual(await p.evaluate(()=>window.__PRINTED),3);
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
   await prueba('anticipos: sin la migración avisa y lo demás sigue igual',async()=>{
     const p=await abrir({antes:`window.__MISSING_TABLES=['advance_requests'];`});
     await ir(p,'anticipos');

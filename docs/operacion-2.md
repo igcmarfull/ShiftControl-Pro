@@ -86,6 +86,18 @@ meses, primeros auxilios y manejo de combustible 24): las que vencen en 60 días
 la trabajadora lo acepte en el portal (o firme en papel). Cada cuota se puede postergar un mes con una nota. Va a la
 hoja «Anticipos» del resumen para contabilidad en Excel.
 
+### Una sola tabla y PDF del mes
+
+- **Pantalla**: una franja con anticipos del mes, lo que se descuenta, préstamos vigentes y firmas pendientes; y
+  una sola tabla (ya no se repite la lista en «En el resumen para contabilidad») con fecha, quién lo pidió (Portal o
+  Admin), la firma como etiqueta, «Del sueldo» (solo si hay sueldos en las reglas), saldo y cuota (solo si hay
+  préstamos) y el descuento del mes. Al pie va el total a descontar en la liquidación. Los encabezados de montos
+  quedan alineados a la derecha, igual que los montos.
+- **PDF del mes** (botón «PDF del mes»): hojas A4 con el resumen, el descuento por persona, los préstamos con sus
+  cuotas en cuadritos (pagada, este mes, pendiente, postergada) y líneas de firma para la administración y
+  contabilidad. Con «Agregar un comprobante por persona» suma un comprobante para que cada trabajadora firme (dos
+  por hoja). Se guarda con «Guardar como PDF» en la ventana de impresión. Cálculo en `AdvancesCalc.report`.
+
 ### Anticipos pedidos desde el portal (migración `20270108120000_anticipos_portal.sql`)
 
 La trabajadora pide su anticipo en el portal (pestaña Solicitudes → «Anticipo de sueldo») y la administración lo

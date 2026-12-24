@@ -7,6 +7,8 @@
    acepta el préstamo (portal_items «advance», migración 20270102120000). Sin la migración se marca «firmó en papel».
    Pedidos desde el portal (migración 20270108120000, tabla advance_requests): la trabajadora pide con el tope
    de state.advanceRules; aquí se aprueban (crea el anticipo) o se rechazan. Sin la migración, la tarjeta avisa.
+   «PDF del mes»: hojas A4 con el resumen, el descuento por persona, los préstamos con sus cuotas y, si se elige,
+   un comprobante por persona para firmar.
    Guarda en state.advances. Cálculos en advances-calc.js. */
 
 const K=window.OpsKit;
@@ -16,37 +18,134 @@ const ym=()=>S.month||K.today().slice(0,7);
 const TYPE={anticipo:'Anticipo',prestamo:'Préstamo'};
 const find=id=>K.list('advances').find(a=>a.id===id);
 
+const MON=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const dmon=iso=>{const x=String(iso||'').slice(0,10);return x.length===10?`${Number(x.slice(8))} ${MON[Number(x.slice(5,7))-1]}`:''};
+const ini=name=>String(name||'').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'·';
+const cap=t=>String(t||'').replace(/^./,c=>c.toUpperCase());
+const VIA={portal:'Firmado',papel:'En papel',entrega:'Entregado'};
+function signCell(a){
+  if(a.signedAt)return K.chip(`${VIA[a.signedVia]||'Firmado'} ${dmon(a.signedAt)}`,'ok');
+  return `${K.chip('Sin firmar','warn')}<button type="button" class="op-link" data-ad-paper="${K.esc(a.id)}">firmó en papel</button>`;
+}
 function render(){
   const root=K.$('anticiposRoot');if(!root)return;
   if(!K.isAdmin()||!C())return K.adminOnly(root);
-  const st=K.appState()||{},m=ym(),sm=C().summary(st,m),mon=K.monthLabel(m).split(' ')[0];
+  const st=K.appState()||{},m=ym(),rp=C().report(st,m),sm=C().summary(st,m),mon=K.monthLabel(m).split(' ')[0];
   const months=[...new Set([K.today().slice(0,7),C().shift(K.today().slice(0,7),1),...(st.advances||[]).flatMap(a=>C().schedule(a).map(c=>c.month))])].sort().reverse().slice(0,18);
-  const kp=[
-    K.kpi(`Anticipos de ${mon}`,K.money(sm.anticipos),`${K.plural(sm.anticipoPeople,'persona','personas')} · se descuentan este mes`),
-    K.kpi('Préstamos vigentes',String(sm.loans),`${K.money(sm.owed)} de saldo después de ${mon}`),
-    K.kpi(`Se descuenta en ${mon}`,K.money(sm.deduct),`anticipos + ${K.plural(sm.cuotas,'cuota','cuotas')}`),
-    K.kpi('Firmas pendientes',String(sm.pending.length),sm.pending.length?K.esc(sm.pending.map(a=>K.nameOf(a.employeeId)).join(' · ')):'todo firmado',sm.pending.length?'warn':'ok')
-  ].join('');
-  const rows=sm.rows.map(r=>{
+  const T=rp.totals;
+  const strip=[
+    [`Anticipos de ${mon}`,K.money(T.anticipos),T.anticipos?`${K.plural(rp.rows.filter(r=>r.adv.type==='anticipo'&&r.deduct).length,'anticipo','anticipos')}${T.portal?` · ${T.portal} por el portal`:''}`:'ninguno todavía',''],
+    [`Se descuenta en ${mon}`,K.money(T.total),`${K.plural(T.people,'persona','personas')} · anticipos + ${K.plural(sm.cuotas,'cuota','cuotas')}`,''],
+    ['Préstamos vigentes',String(T.loans),T.loans?`${K.money(T.owed)} por cobrar después de ${mon}`:'ninguno',''],
+    ['Firmas pendientes',String(rp.pending.length),rp.pending.length?K.esc(rp.pending.map(a=>K.nameOf(a.employeeId)).join(' · ')):'todo firmado',rp.pending.length?'warn':'ok']
+  ].map(([l,v,n,t])=>`<div class="${t}"><small>${K.esc(l)}</small><b>${v}</b><span>${n}</span></div>`).join('');
+  const loans=rp.rows.some(r=>r.adv.type==='prestamo');
+  const share=rp.rows.some(r=>r.share!==null);
+  const rows=rp.rows.map(r=>{
     const a=r.adv;
-    const sign=a.signedAt?K.esc(K.wdm(String(a.signedAt).slice(0,10))):`${K.chip('sin firmar','warn')}<button type="button" class="op-link" data-ad-paper="${K.esc(a.id)}">firmó en papel</button>`;
-    const cuotas=a.type==='prestamo'?`${r.paid} de ${r.count}`:'1 de 1';
-    const ded=r.postponed?`${K.chip('postergada','')}<small>${K.esc(a.postponed[m]||'')}</small>`:r.deduct?K.money(r.deduct):'<span class="op-dim">—</span>';
-    return `<tr><td><b>${K.esc(r.name)}</b>${a.note?`<small>${K.esc(a.note)}</small>`:''}</td><td>${K.esc(TYPE[a.type])}</td><td class="op-n">${K.money(a.amount)}</td><td>${cuotas}</td><td class="op-n">${ded}</td><td class="op-n">${K.money(r.balance)}</td><td>${sign}</td>
+    const kind=a.type==='prestamo'?`Préstamo <small>${!r.signed?K.plural(r.count,'cuota','cuotas'):r.postponed?'cuota postergada':r.cuota?`cuota ${r.cuota.index} de ${r.count}`:`${r.paid} de ${r.count} pagadas`}</small>`:'Anticipo';
+    const ded=r.postponed?`${K.chip('postergada','')}<small>${K.esc(a.postponed[m]||'')}</small>`:r.deduct?`<b>${K.money(r.deduct)}</b>`:'<span class="op-dim">—</span>';
+    const bar=r.share===null?'<span class="op-dim">—</span>':`<span class="ad-bar"><i style="width:${Math.min(100,r.share)}%"></i></span><span class="ad-pc">${r.share} %</span>`;
+    return `<tr><td><div class="ad-who"><span class="ad-av">${K.esc(ini(r.name))}</span><div><b>${K.esc(r.name)}</b>${a.note?`<small>${K.esc(a.note)}</small>`:''}</div></div></td>
+      <td>${K.esc(dmon(a.date||a.createdAt)||'—')}</td><td>${K.chip(r.origin==='portal'?'Portal':'Admin','')}</td>${loans?`<td>${kind}</td>`:''}<td>${signCell(a)}</td>
+      ${share?`<td><div class="ad-share">${bar}</div></td>`:''}${loans?`<td class="op-n">${a.type==='prestamo'?K.money(r.balance):'<span class="op-dim">—</span>'}</td>`:''}<td class="op-n">${ded}</td>
       <td class="op-r">${a.type==='prestamo'&&r.signed&&(r.deduct||r.postponed)?`<button type="button" class="op-tag" data-ad-post="${K.esc(a.id)}">${r.postponed?'Quitar postergación':'Postergar cuota'}</button>`:''}<button type="button" class="op-tag" data-ad-edit="${K.esc(a.id)}">Editar</button></td></tr>`;
   }).join('');
-  const table=sm.rows.length?`<div class="op-tw"><table class="op-t"><thead><tr><th>Persona</th><th>Tipo</th><th>Monto</th><th>Cuotas</th><th>Descuento ${K.esc(mon.slice(0,3))}</th><th>Saldo</th><th>Firma</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
+  const cols=6+(loans?2:0)+(share?1:0);
+  const table=rp.rows.length?`<div class="op-tw"><table class="op-t ad-t"><thead><tr><th>Persona</th><th>Fecha</th><th>Pedido por</th>${loans?'<th>Tipo</th>':''}<th>Firma</th>${share?'<th>Del sueldo</th>':''}${loans?'<th class="op-n">Saldo</th>':''}<th class="op-n">Descuento ${K.esc(mon.slice(0,3))}</th><th></th></tr></thead><tbody>${rows}</tbody>
+    <tfoot><tr><td colspan="${cols-2}">Total a descontar en la liquidación de ${K.esc(mon)}</td><td class="op-n">${K.money(T.total)}</td><td></td></tr></tfoot></table></div>`
     :'<div class="sx-empty">Sin anticipos ni préstamos este mes.</div>';
-  const ded=C().monthDeductions(st,m);
-  const acc=ded.length?`<div class="op-tw"><table class="op-t op-mini"><thead><tr><th>Persona</th><th>Anticipo</th><th>Cuota de préstamo</th><th>Total a descontar</th></tr></thead><tbody>${ded.map(d=>`<tr><td>${K.esc(d.name)}</td><td class="op-n">${d.anticipo?K.money(d.anticipo):'—'}</td><td class="op-n">${d.cuota?K.money(d.cuota):'—'}</td><td class="op-n"><b>${K.money(d.total)}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="op-note">Nada que descontar este mes.</p>';
   root.innerHTML=`<div class="sx op">
     <div class="sx-head"><div><h1>Anticipos y préstamos</h1><p>Cada anticipo o préstamo con su firma en el portal y el descuento de cada mes. Va solo al resumen para contabilidad y la trabajadora ve su saldo en «Mi mes».</p></div>
-      <div class="sx-acts"><select class="op-sel" data-ad-month aria-label="Mes">${months.map(x=>`<option value="${x}"${x===m?' selected':''}>${K.esc(K.monthLabel(x).replace(/^./,c=>c.toUpperCase()))}</option>`).join('')}</select><button type="button" class="btn primary" data-ad-new>${K.svg(K.ICON.plus)}Anticipo o préstamo</button></div></div>
-    <div class="sx-kpis">${kp}</div>
+      <div class="sx-acts"><select class="op-sel" data-ad-month aria-label="Mes">${months.map(x=>`<option value="${x}"${x===m?' selected':''}>${K.esc(cap(K.monthLabel(x)))}</option>`).join('')}</select><button type="button" class="btn" data-ad-pdf>${K.svg(K.ICON.doc)}PDF del mes</button><button type="button" class="btn primary" data-ad-new>${K.svg(K.ICON.plus)}Anticipo o préstamo</button></div></div>
+    <div class="sx-card ad-strip">${strip}</div>
     ${portalCard(st)}
-    <div class="sx-card"><div class="sx-ph"><div><h3>${K.esc(K.monthLabel(m).replace(/^./,c=>c.toUpperCase()))}</h3></div></div>${table}
-      <p class="op-note">Un préstamo sin firmar no se descuenta hasta que la trabajadora lo acepte en el portal (o marques que firmó en papel). Cada cuota se puede postergar un mes con una nota.</p>${K.portal.note()}</div>
-    <div class="sx-card"><div class="sx-ph"><div><h3>En el resumen para contabilidad</h3><p class="sx-sub">Hoja «Anticipos y préstamos» en el Excel del mes (Finanzas › Resumen para contabilidad).</p></div></div>${acc}</div></div>`;
+    <div class="sx-card"><div class="sx-ph"><div><h3>${K.esc(cap(K.monthLabel(m)))}</h3><p class="sx-sub">Una sola lista: de aquí sale la hoja «Anticipos y préstamos» del Excel para contabilidad (Finanzas › Resumen para contabilidad) y el PDF del mes.</p></div></div>${table}
+      <p class="op-note">Un préstamo sin firmar no se descuenta hasta que la trabajadora lo acepte en el portal (o marques que firmó en papel). Cada cuota se puede postergar un mes con una nota.${share?' «Del sueldo» usa el sueldo líquido aproximado de las reglas del portal.':''}</p>${K.portal.note()}</div></div>`;
+}
+
+/* ---------------------------------------------------------- PDF del mes */
+/* Hojas A4 con las clases .mr-a4 del informe mensual: resumen, descuento por persona, préstamos con sus cuotas y
+   firmas; opcionalmente un comprobante por persona para firmar (dos por hoja). Se imprime con #monthlyPrintSheet
+   y body.print-monthly, igual que la ficha del trabajador. */
+const PDF={receipts:false};
+const money=v=>K.money(v);
+function pdfHeader(rp,sub){
+  const company=K.appState()?.settings?.company||'Estación de servicio';
+  return `<div class="mr-ph"><img class="ad-logo" src="src/assets/prosercom-logo.png" alt=""><div><b>Anticipos y préstamos · ${K.esc(cap(K.monthLabel(rp.month)))}</b><span>${K.esc(company)} · ${K.esc(sub||`emitido el ${K.dmy(K.today())}`)}</span></div>${rp.month===K.today().slice(0,7)?'<em>Mes en curso</em>':''}</div>`;
+}
+function loanBlock(l,month){
+  const cells=l.timeline.map(c=>`<span class="ad-q ${c.status}" title="${K.esc(K.monthLabel(c.month))}">${c.status==='paid'?'✓':c.status==='post'?'→':c.index}<small>${MON[Number(c.month.slice(5))-1]}</small></span>`).join('');
+  const note=l.postponed?String(l.adv.postponed?.[month]||''):'';
+  const st=!l.signed?'sin firmar: no se descuenta':l.postponed?`cuota postergada este mes${note?` («${K.esc(note)}»)`:''}`:l.deduct?`este mes ${money(l.deduct)}`:'sin cuota este mes';
+  return `<div class="ad-loan"><div><b>${K.esc(l.name)}</b><span>${money(l.adv.amount)} en ${K.plural(l.adv.installments||1,'cuota','cuotas')} · ${st}</span></div><div class="ad-qs">${cells}</div><div class="ad-sal"><small>Saldo</small><b>${money(l.balance)}</b></div></div>`;
+}
+function pdfPages(rp){
+  const T=rp.totals,mon=K.monthLabel(rp.month);
+  const hero=`<div class="mr-hero">${[['Anticipos',money(T.anticipos),`${K.plural(rp.rows.filter(r=>r.adv.type==='anticipo'&&r.deduct).length,'anticipo','anticipos')}`],['Cuotas de préstamo',money(T.cuotas),T.loans?`${K.plural(T.loans,'préstamo vigente','préstamos vigentes')}`:'sin préstamos'],['Total a descontar',money(T.total),`liquidación de ${mon.split(' ')[0]}`],['Personas',String(T.people),T.owed?`${money(T.owed)} por cobrar después`:'nada pendiente después']].map(([a,b,c])=>`<div><small>${K.esc(a)}</small><b>${b}</b><span>${K.esc(c)}</span></div>`).join('')}</div>`;
+  const signOf=id=>{const rs=rp.rows.filter(r=>String(r.adv.employeeId)===String(id));const un=rs.filter(r=>!r.adv.signedAt);return un.length?'Sin firmar':rs.some(r=>r.adv.signedVia==='portal')?'Portal':rs.some(r=>r.adv.signedVia==='papel')?'Papel':'Entregado'};
+  const share=rp.deductions.some(d=>d.share!==null);
+  const tr=d=>`<tr><td><span class="ad-av">${K.esc(ini(d.name))}</span>${K.esc(d.name)}</td><td>${d.anticipo?money(d.anticipo):'—'}</td><td>${d.cuota?money(d.cuota):'—'}</td>${share?`<td>${d.share===null?'—':`${d.share} %`}</td>`:''}<td>${K.esc(signOf(d.employeeId))}</td><td><b>${money(d.total)}</b></td></tr>`;
+  const thead=`<thead><tr><th>Persona</th><th>Anticipo</th><th>Cuota de préstamo</th>${share?'<th>Del sueldo</th>':''}<th>Firma</th><th>Total a descontar</th></tr></thead>`;
+  const tfoot=`<tfoot><tr><td>Total · ${K.plural(T.people,'persona','personas')}</td><td>${money(T.anticipos)}</td><td>${money(T.cuotas)}</td>${share?'<td></td>':''}<td></td><td>${money(T.total)}</td></tr></tfoot>`;
+  const loans=rp.loans.filter(l=>l.timeline.length);
+  const pend=rp.pending.length?`<p class="mr-note">Sin firmar (no se descuentan hasta que firmen): ${K.esc(rp.pending.map(a=>K.nameOf(a.employeeId)).join(', '))}.</p>`:'';
+  const tail=`${loans.length?`<h5>Préstamos vigentes</h5><div class="ad-loans">${loans.map(l=>loanBlock(l,rp.month)).join('')}</div><div class="ad-leg"><span><i class="ad-q paid"></i>Pagada</span><span><i class="ad-q now"></i>Este mes</span><span><i class="ad-q next"></i>Pendiente</span><span><i class="ad-q post"></i>Postergada</span></div>`:''}
+    ${pend}<p class="mr-note">Un anticipo se descuenta entero en el mes; un préstamo, en cuotas iguales desde el mes elegido. Un mes postergado no descuenta y la cuota pasa al mes siguiente.${share?' «Del sueldo» usa el sueldo líquido aproximado anotado en las reglas.':''}</p>
+    <div class="mr-sign"><div><span></span>Administrador</div><div><span></span>Recibido por contabilidad</div></div>`;
+  // Paginación: la primera hoja lleva el resumen; la tabla sigue en las siguientes y el cierre va en la última.
+  const rows=rp.deductions,first=18,next=32,chunks=[];
+  chunks.push(rows.slice(0,first));for(let i=first;i<rows.length;i+=next)chunks.push(rows.slice(i,i+next));
+  const lastCount=chunks[chunks.length-1].length,tailCost=(loans.length?2+loans.length*1.6:0)+6;
+  const room=(chunks.length===1?first+6:next)-lastCount;
+  const sepTail=rows.length&&tailCost>room;
+  const pages=chunks.map((c,i)=>{
+    const last=i===chunks.length-1;
+    const table=rows.length?`<table class="mr-pt ad-pt">${thead}<tbody>${c.map(tr).join('')}</tbody>${last?tfoot:''}</table>`:'<div class="mr-empty">Sin descuentos este mes.</div>';
+    return {html:`${i===0?hero+'<h5>Descuento por persona</h5>':'<h5>Descuento por persona (continuación)</h5>'}${table}${last&&!sepTail?tail:''}`};
+  });
+  if(sepTail)pages.push({html:tail});
+  if(PDF.receipts)for(let i=0;i<rows.length;i+=2)pages.push({html:rows.slice(i,i+2).map(d=>receipt(rp,d)).join('<div class="ad-cut"></div>'),rc:true});
+  const n=pages.length;
+  return pages.map((pg,i)=>`<div class="mr-a4 ad-a4${pg.rc?' ad-rc-pg':''}">${pg.rc?'':pdfHeader(rp,i?`hoja ${i+1}`:'')}${pg.html}<div class="mr-pf">ShiftControl Pro · Página ${i+1} de ${n}${pg.rc?' · Comprobantes para firmar':' · Información de gestión para la liquidación de sueldos'}</div></div>`);
+}
+function receipt(rp,d){
+  const company=K.appState()?.settings?.company||'la empresa',mon=K.monthLabel(rp.month);
+  const items=rp.rows.filter(r=>String(r.adv.employeeId)===String(d.employeeId)&&r.deduct);
+  const owed=items.filter(r=>r.adv.type==='prestamo').reduce((t,r)=>t+r.balance,0);
+  const lines=items.map(r=>r.adv.type==='anticipo'?`<tr><td>Anticipo entregado el ${K.esc(K.dmy(r.adv.date||String(r.adv.createdAt||'').slice(0,10))||'—')}</td><td>${money(r.deduct)}</td></tr>`
+    :`<tr><td>Cuota ${r.cuota?.index||r.paid} de ${r.count} del préstamo de ${money(r.adv.amount)}</td><td>${money(r.deduct)}</td></tr>`).join('');
+  return `<div class="ad-rc"><div class="ad-rc-h"><img class="ad-logo" src="src/assets/prosercom-logo.png" alt=""><div><b>Comprobante de descuento</b><span>${K.esc(company)} · ${K.esc(cap(mon))}</span></div></div>
+    <p>Yo, <b>${K.esc(d.name)}</b>, RUT ____________________, declaro haber recibido los montos que se detallan y autorizo que se descuenten de mi liquidación de sueldo de <b>${K.esc(mon)}</b>.</p>
+    <div class="ad-rc-k"><div><small>Total a descontar</small><b>${money(d.total)}</b></div><div><small>Se descuenta en</small><b>Liquidación de ${K.esc(mon)}</b></div>${owed?`<div><small>Saldo del préstamo después</small><b>${money(owed)}</b></div>`:''}</div>
+    <table class="mr-pt"><tbody>${lines}</tbody><tfoot><tr><td>Total a descontar</td><td>${money(d.total)}</td></tr></tfoot></table>
+    <p class="ad-rc-f">Fecha: ______ de ____________________ de ________</p>
+    <div class="mr-sign"><div><span></span>Firma de la trabajadora</div><div><span></span>Por ${K.esc(company)}</div></div></div>`;
+}
+function pdfModal(){
+  const rp=C().report(K.appState()||{},ym());
+  K.modal(`<div class="ad-pdf-h"><div><h3>PDF de ${K.esc(K.monthLabel(rp.month))}</h3><p>Resumen, descuento por persona, préstamos con sus cuotas y firmas. Para guardarlo, elige «Guardar como PDF» en la ventana de impresión.</p></div>
+    <div class="sx-mod-acts"><button type="button" class="btn" data-op-close>Cerrar</button><button type="button" class="btn primary" data-ad-pdf-print>Imprimir o guardar PDF</button></div></div>
+    <label class="op-chk"><input type="checkbox" data-ad-pdf-rc${PDF.receipts?' checked':''}> Agregar un comprobante por persona para que firme (dos por hoja)</label>
+    <div class="ad-pdf-prev">${pdfPages(rp).map(x=>`<div class="mr-sc">${x}</div>`).join('')}</div>`,{wide:true,label:'PDF de anticipos'});
+  document.querySelector('.op-mod')?.classList.add('ad-pdf-mod');
+}
+function printPdf(){
+  const rp=C().report(K.appState()||{},ym());
+  let portal=K.$('printPortal');
+  if(!portal){portal=document.createElement('div');portal.id='printPortal';portal.setAttribute('aria-hidden','true');document.body.appendChild(portal)}
+  let sheet=K.$('monthlyPrintSheet');
+  if(!sheet){sheet=document.createElement('div');sheet.id='monthlyPrintSheet';sheet.className='report-print-sheet';portal.appendChild(sheet)}
+  sheet.innerHTML=pdfPages(rp).join('');
+  const title=document.title;
+  document.body.classList.remove('print-operational','print-accounting','print-payroll');
+  document.body.classList.add('print-monthly');
+  document.title=`Anticipos y préstamos · ${cap(K.monthLabel(rp.month))}`;
+  const done=()=>{document.body.classList.remove('print-monthly');document.title=title;window.removeEventListener('afterprint',done)};
+  window.addEventListener('afterprint',done);
+  const img=sheet.querySelector('img');let fired=false;
+  const go=()=>{if(fired)return;fired=true;window.print()};
+  if(img&&!img.complete){img.onload=img.onerror=go;setTimeout(go,1500)}else go();
 }
 
 /* ---------------------------------------------------------- pedidos desde el portal */
@@ -183,6 +282,7 @@ K.view('anticipos',{
   open(){syncAcks();loadReqs()},
   click(t){
     if(t.hasAttribute('data-ad-rq-reload')){loadReqs(true);return}
+    if(t.hasAttribute('data-ad-pdf')){pdfModal();return}
     if(t.hasAttribute('data-ad-rules')){S.error='';return K.modal(rulesForm(),{wide:true,label:'Reglas de anticipos'})}
     if(t.dataset.adRqOk){const r=S.reqs.find(x=>x.id===t.dataset.adRqOk);if(r){S.approve={req:r,amount:String(r.amount),note:''};S.error='';K.modal(approveForm(),{label:'Aprobar anticipo'})}return}
     if(t.dataset.adRqNo){
@@ -203,8 +303,9 @@ K.view('anticipos',{
   },
   change(t){if(t.matches('[data-ad-month]')){S.month=t.value;render()}},
   modalInput(t){if(t.dataset.f&&S.form){S.form[t.dataset.f]=t.value}if(t.dataset.adR||t.dataset.adSal)previewRules();if(t.dataset.adAp&&S.approve){S.approve[t.dataset.adAp]=t.value;if(t.dataset.adAp==='amount'){const b=document.querySelector('.op-ov [data-ad-ap-save]');if(b)b.textContent=`Aprobar ${K.money(K.parseNum(t.value)||0)}`}}},
-  modalChange(t){if(t.dataset.f&&S.form){S.form[t.dataset.f]=t.value;show()}},
+  modalChange(t){if(t.dataset.f&&S.form){S.form[t.dataset.f]=t.value;show()}if(t.hasAttribute('data-ad-pdf-rc')){PDF.receipts=t.checked;pdfModal()}},
   modalClick(t){
+    if(t.hasAttribute('data-ad-pdf-print'))return printPdf();
     if(t.hasAttribute('data-ad-rules-save'))return saveRules();
     if(t.hasAttribute('data-ad-ap-save')){
       const a=S.approve,amount=Math.round(K.parseNum(a?.amount));
@@ -220,5 +321,5 @@ K.view('anticipos',{
     if(t.hasAttribute('data-ad-del')){const a=find(S.form.id);if(a&&confirm('¿Anular este anticipo o préstamo? Deja de descontarse.')){a.cancelledAt=new Date().toISOString();K.save();publish(a)}K.closeModal();render()}
   }
 });
-window.AdvancesUI={render,syncAcks,loadReqs};
+window.AdvancesUI={render,syncAcks,loadReqs,pdfPages,print:printPdf};
 })();
