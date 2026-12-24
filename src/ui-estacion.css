@@ -792,8 +792,8 @@ body:not(.light) .cp-n.sug em{color:#9cc3ff}
 .po-rc.warn{border-color:color-mix(in srgb,var(--sx-warn) 40%,transparent)}.po-rc.ok{border-color:color-mix(in srgb,var(--sx-ok) 35%,transparent)}
 .po-rc small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .po-rc ul{margin:6px 0 0;padding-left:16px;color:var(--muted);font-size:12.5px;display:grid;gap:2px}.po-rc ul b{color:var(--text)}
-#inventoryRoot .sx.po .btn.pri{background:var(--sx-info)!important;border-color:transparent!important;color:#0b1220!important;font-weight:650}
-body.light #inventoryRoot .sx.po .btn.pri{color:#fff!important}
+#inventoryRoot .sx.po .btn.pri,#inventoryRoot .sx.si .btn.pri{background:var(--sx-info)!important;border-color:transparent!important;color:#0b1220!important;font-weight:650}
+body.light #inventoryRoot .sx.po .btn.pri,body.light #inventoryRoot .sx.si .btn.pri{color:#fff!important}
 .po-fest .btn{white-space:nowrap}
 /* Tablero de proveedores */
 .po-bar .po-tot{margin-left:auto;display:flex;align-items:baseline;gap:7px;padding:7px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
@@ -831,6 +831,10 @@ body.light .po-av.c1{color:#2457c5}body.light .po-av.c2{color:#a45f00}body.light
 .po-side .po-cap{display:grid;gap:5px;width:100%}.po-side .po-cap input{width:100%;height:40px;font-size:15px}
 .po-side .po-trim{margin:0}
 .po-sum{display:grid;gap:8px}.po-sum>div{display:flex;justify-content:space-between;align-items:baseline}.po-sum small{color:var(--muted);font-size:13px}.po-sum b{font-size:16px;font-variant-numeric:tabular-nums}.po-sum b.ok{color:var(--sx-ok)}
+.po-rise{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--sx-warn) 12%,transparent);border:1px solid color-mix(in srgb,var(--sx-warn) 35%,transparent)}
+.po-rise svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--sx-warn);stroke-width:2}
+.po-rise b{display:block;font-size:13.5px}.po-rise small{display:block;color:var(--muted);font-size:12px}
+.po-rise:hover{border-color:var(--sx-warn)}
 .po-acts{display:grid;gap:8px}.po-acts .btn{justify-content:center;width:100%}
 #inventoryRoot .sx.po .btn.ghost{background:transparent!important}
 @media (max-width:1180px){.po-det{grid-template-columns:minmax(0,1fr)}.po-side{position:static}}

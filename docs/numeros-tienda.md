@@ -43,6 +43,20 @@ La jefa de isla no ve la pestaña.
    rotan). La diferencia sale de comparar con el conteo anterior más lo que entró y lo que se
    vendió entremedio; las ventas del POS son por día, así que se reparten por hora con
    `state.salesHourly`. Mientras no estén importadas las ventas del día, queda «esperando ventas».
+7. **Precio sugerido** (solo administrador). Cuando el costo de un producto sube más de 2 % y el precio
+   del POS sigue igual, sugiere un precio nuevo para mantener el margen (o el margen elegido: 25, 30
+   o 35 %). Toma las alzas de los últimos 120 días desde dos fuentes:
+   - **Factura**: el costo vigente contra el anterior de `state.productCosts`.
+   - **Catálogo**: el precio del catálogo del proveedor (`state.supplierCatalogs`) contra el que
+     tenía antes. Al guardar un catálogo, cada código guarda su precio anterior (`prev`) y la fecha
+     del cambio (`since`); el panel del proveedor en Pedido sugerido avisa «Subieron N precios en el
+     catálogo» y lleva directo a esta sección.
+   El precio de antes es el promedio de los 45 días previos al alza; el de hoy, el de los últimos 7
+   días (o desde el alza). El sugerido se redondea hacia arriba: múltiplos de $10 bajo $1.000 y
+   terminado en 90 desde $1.000. «Ganas más» es lo que se deja de ganar en 30 días con lo que se
+   vende. «Copiar precios nuevos para el POS» copia una línea por producto (`Nombre (CÓDIGO):
+   $1.290`) y «Ya lo cambié» lo esconde hasta la próxima alza (`state.priceDone[productId]` guarda
+   la fuente, el costo y la fecha del alza).
 
 ## Dónde se guarda
 

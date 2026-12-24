@@ -76,7 +76,36 @@ function portalData(a){
     schedule:schedule(a).map(c=>({month:c.month,index:c.index,amount:c.amount})),note:String(a.note||'').slice(0,200)};
 }
 
-const api={schedule,deducts,inMonth,monthRows,monthDeductions,summary,portalData,shift};
+/* Reglas para pedir anticipos desde el portal (state.advanceRules). El servidor hace el mismo cálculo al pedir
+   (sc_advance_limit, migración 20270108120000); aquí es para mostrarle a la administración cuánto podría pedir
+   cada persona hoy. */
+const RULES={enabled:false,maxAmount:100000,pct:50,dayFrom:10,dayTo:20,perMonth:1,salaries:{}};
+function rules(state){
+  const r=state?.advanceRules&&typeof state.advanceRules==='object'?state.advanceRules:{};
+  const clamp=(v,a,b,d)=>{const x=Number(v);return Number.isFinite(x)?Math.min(b,Math.max(a,Math.round(x))):d};
+  const dayFrom=clamp(r.dayFrom,1,31,RULES.dayFrom);
+  return {enabled:r.enabled===true,maxAmount:clamp(r.maxAmount,0,2000000,RULES.maxAmount),pct:clamp(r.pct,1,100,RULES.pct),
+    dayFrom,dayTo:Math.max(dayFrom,clamp(r.dayTo,1,31,RULES.dayTo)),perMonth:clamp(r.perMonth,1,4,RULES.perMonth),
+    salaries:r.salaries&&typeof r.salaries==='object'?r.salaries:{}};
+}
+function limitFor(state,employeeId,todayIso,pending=0){
+  const r=rules(state),ym=String(todayIso).slice(0,7),day=Number(String(todayIso).slice(8,10));
+  const [y,m]=ym.split('-').map(Number),days=new Date(Date.UTC(y,m,0)).getUTCDate();
+  const salary=n(r.salaries[String(employeeId)]);
+  const cap=salary>0?Math.min(r.maxAmount,Math.floor(salary*r.pct/100*day/days)):r.maxAmount;
+  const given=(state?.advances||[]).filter(a=>a&&!a.cancelledAt&&a.type==='anticipo'&&String(a.employeeId)===String(employeeId)&&(isYm(a.startMonth)?a.startMonth:String(a.date||'').slice(0,7))===ym);
+  const used=given.reduce((s,a)=>s+n(a.amount),0);
+  return {cap,used,count:given.length,bySalary:salary>0,open:day>=r.dayFrom&&day<=r.dayTo,
+    available:Math.max(0,Math.floor((cap-used-n(pending))/1000)*1000)};
+}
+// Anticipo que se crea al aprobar un pedido del portal.
+function fromRequest(req,{id,amount,by,today,now}){
+  return {id,employeeId:String(req.employee_id),type:'anticipo',amount:Math.round(n(amount??req.amount)),installments:1,
+    startMonth:isYm(req.month)?req.month:String(today).slice(0,7),note:['Pedido desde el portal',req.note].filter(Boolean).join(': ').slice(0,160),
+    date:today,by,createdAt:now,signedAt:req.created_at||now,signedVia:'portal',portalRequestId:String(req.id)};
+}
+
+const api={schedule,deducts,inMonth,monthRows,monthDeductions,summary,portalData,shift,RULES,rules,limitFor,fromRequest};
 if(typeof module==='object'&&module.exports)module.exports=api;
 root.AdvancesCalc=api;
 })(typeof window!=='undefined'?window:globalThis);

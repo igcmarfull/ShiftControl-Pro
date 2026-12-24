@@ -86,6 +86,31 @@ meses, primeros auxilios y manejo de combustible 24): las que vencen en 60 días
 la trabajadora lo acepte en el portal (o firme en papel). Cada cuota se puede postergar un mes con una nota. Va a la
 hoja «Anticipos» del resumen para contabilidad en Excel.
 
+### Anticipos pedidos desde el portal (migración `20270108120000_anticipos_portal.sql`)
+
+La trabajadora pide su anticipo en el portal (pestaña Solicitudes → «Anticipo de sueldo») y la administración lo
+aprueba o rechaza en Anticipos → «Pedidos desde el portal».
+
+- **Reglas** (botón «Reglas», `state.advanceRules`): activado o no (parte desactivado), monto máximo, porcentaje
+  de lo trabajado en el mes, días del mes en que se puede pedir, cuántos por mes y el sueldo de cada persona. El
+  tope del día es el menor entre el máximo y `sueldo × porcentaje × día / días del mes`, menos lo que ya tiene de
+  anticipo ese mes y lo pedido sin responder, redondeado hacia abajo a $1.000. Sin sueldo cargado vale solo el
+  máximo.
+- **Portal**: la tarjeta muestra cuánto puede pedir hoy (o por qué no puede), los últimos pedidos con su estado y
+  respuesta, y «Anular» mientras está pendiente. La hoja «Pedir anticipo» tiene montos rápidos (25, 50 y 100 %
+  del tope) y un motivo opcional. La base vuelve a calcular el tope al recibir el pedido, así que no se puede pedir
+  de más aunque se cambie la página. Cada pedido lleva un `request_id`: repetir el envío no crea otro.
+- **Administración**: «Aprobar» deja cambiar el monto y escribir una nota; crea el anticipo en `state.advances`
+  (`signedVia: 'portal'`, `portalRequestId`), lo publica en el portal y guarda la respuesta. «Rechazar» pide el
+  motivo. La trabajadora ve la respuesta en su tarjeta.
+- **Supabase**: tabla `advance_requests` (solo el administrador la lee con RLS) y funciones
+  `worker_advance_info`, `worker_advance_request`, `worker_advance_cancel` (trabajadora) y
+  `advance_request_decide` (administrador). Las reglas se leen de `app_state` dentro de la base
+  (`sc_advance_limit`, sin permiso para usuarios). Reversión:
+  `supabase/rollback/20270108120000_anticipos_portal.rollback.sql`. Pruebas: `supabase/tests/anticipos_portal_local.sql`.
+- **Sin la migración**: la tarjeta del portal no aparece y Anticipos avisa que falta aplicarla; lo demás sigue
+  igual.
+
 ## Avisos al celular
 
 La función `notify` tiene tres avisos nuevos (cada uno se apaga en «Avisos al celular»):
@@ -103,4 +128,4 @@ Hay que volver a publicar `notify` con la versión nueva; ver `docs/avisos-celul
   `training-calc`, `advances-calc` y `notices-calc` (`*.test.js`), más las de comunicados y pendientes en
   `supabase/functions/notify/notify.test.mjs` (todo con `node herramientas/verificar-app.js`).
 - Navegador: `herramientas/pruebas-navegador/operacion9.prueba.js` (las nueve pantallas, el portal de isla y de
-  tienda, y todo sin la migración).
+  tienda, y todo sin la migración) y `anticipos.prueba.js` (reglas, aprobar, rechazar y pedir desde el portal).

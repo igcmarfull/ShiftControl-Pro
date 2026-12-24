@@ -57,6 +57,37 @@ ok('margen: avisa cuando sube el costo y el precio no',()=>{
   assert.ok(near(a.marginNow,(1300-903)/1300));
 });
 
+ok('precio sugerido: redondeo hacia arriba',()=>{
+  assert.deepStrictEqual([C.roundPrice(851),C.roundPrice(990),C.roundPrice(1000),C.roundPrice(1234),C.roundPrice(1290),C.roundPrice(2010)],[860,990,1090,1290,1290,2090]);
+});
+ok('precio sugerido: mantiene el margen de antes del alza de la factura',()=>{
+  const r=C.priceSuggestions({products,rows,costs,catalogs:{},today});
+  assert.strictEqual(r.items.length,1);
+  const a=r.items[0];
+  assert.strictEqual(a.id,'p1');assert.strictEqual(a.source,'factura');
+  const goal=(1300-812)/1300;
+  assert.ok(near(a.marginBefore,goal));
+  assert.strictEqual(a.suggested,C.roundPrice(903/(1-goal)*1.19));
+  assert.ok(near(a.priceNow,1300*1.19,1e-6));
+  assert.ok(a.extra>0&&a.marginNew>=goal-1e-9);
+  // Con «ya lo cambié» desaparece hasta la próxima alza.
+  assert.strictEqual(C.priceSuggestions({products,rows,costs,catalogs:{},today,done:{p1:a.sign}}).items.length,0);
+  // Margen fijo del 40 %.
+  const f=C.priceSuggestions({products,rows,costs,catalogs:{},today,target:0.4}).items[0];
+  assert.strictEqual(f.suggested,C.roundPrice(903/0.6*1.19));
+});
+ok('precio sugerido: alza en el catálogo del proveedor (por caja, con IVA de costo)',()=>{
+  const prods=products.map(p=>p.id==='p1'?{...p,receive_factor:10}:p);
+  const cats={'tabacalera demo':{name:'Tabacalera Demo',ivaCost:true,updated:'2026-12-10',items:[{ref:'PM-1',name:'Energética x10',price:10600,prev:9600,since:'2026-12-10',productId:'p1'}]}};
+  const r=C.priceSuggestions({products:prods,rows,costs:{},catalogs:cats,today});
+  const a=r.items[0];
+  assert.strictEqual(a.source,'catálogo');assert.ok(a.taxIn);
+  assert.ok(near(a.cost,1060)&&near(a.prev,960));
+  assert.ok(near(a.priceNow,1300));
+  assert.strictEqual(a.suggested,C.roundPrice(1060/(1-(1300-960)/1300)));
+  assert.match(C.priceListText(r.items),/^Energética 250 \(EN250\): \$1\.\d{3}$/);
+});
+
 ok('venta perdida: días que empezaron en 0 y no vendieron',()=>{
   // Agua: 40 al 01-11 por saldo inicial; vende 4 al día del 1 al 10 de diciembre (queda en 0 el 10). Stock hoy 0.
   const moves=[{product_id:'p2',kind:'opening',qty:40,created_at:'2026-11-30T10:00:00'}];

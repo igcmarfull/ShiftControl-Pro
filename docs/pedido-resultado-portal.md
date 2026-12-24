@@ -118,6 +118,26 @@ guarda nada.
 - **Datos que faltan**: si falta un dato (ventas, litros, sueldos,
   imposiciones), la línea sale como «falta» con un botón para ir a cargarlo.
 
+### Informe para el banco o un socio
+
+Botón «Para banco o socio» en el encabezado. Archivos:
+`partner-report-calc.js` (con pruebas), `partner-report.js` y
+`partner-report.css`. Usa los mismos datos que el Resultado del mes (más los
+litros de `fuel_sales`) y no lee nada nuevo. PDF de dos hojas A4:
+
+- **Hoja 1**: ingresos, resultado, margen bruto y litros del mes; «Lo más
+  importante» en frases (contra el promedio, meses con resultado positivo,
+  tendencia de 3 meses, litros, margen de la tienda) y barras de 12 meses de
+  ingresos, resultado y litros.
+- **Hoja 2**: estado de resultados agrupado (ventas, comisión, compras,
+  margen bruto, personal, gastos de operación, impuestos y resultado) con el
+  mes anterior, el promedio y el % de los ingresos; tabla mes a mes;
+  comentario y firmas.
+- **Opciones**: para el banco (agrega la capacidad de pago estimada: la mitad
+  del resultado promedio) o para un socio, el nombre de quien lo recibe y si
+  se detalla personal y gastos. Quedan en `settings.partnerReport`, con el
+  comentario de cada mes.
+
 ## 3. Portal de la trabajadora
 
 Cada trabajadora entra con su correo y su contraseña, en la misma dirección de

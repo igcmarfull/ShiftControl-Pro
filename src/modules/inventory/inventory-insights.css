@@ -104,3 +104,13 @@ body.light .si{--si-s1:#257de0;--si-s2:#f47230;--si-s3:#00b894;--si-s4:#f2a600;-
   .si-vb{gap:8px}.si-vbx{gap:8px}
 }
 .si .sx-kpi span.si-kname{display:block;max-width:100%;margin:0;color:inherit;font-size:.72em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Precio sugerido */
+.si-up{color:var(--sx-ok)}
+.si-sug b{font-size:15.5px;color:var(--sx-info)}
+.si-pt td small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.si-pt td small .sx-chip{font-size:11px;padding:1px 7px;margin-right:4px}
+.si-pt td:first-child{min-width:220px}
+.si .po-bar .si-copyp{margin-left:auto}
+.si-chipbtn{cursor:pointer;border:0;font:inherit}
+@media (max-width:767px){.si .po-bar .si-copyp{margin-left:0;width:100%;justify-content:center}}

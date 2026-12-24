@@ -39,4 +39,18 @@ t('resumen del mes y datos para el portal',()=>{
   const p=C.portalData(st.advances[2]);
   assert.strictEqual(p.schedule.length,4);assert.strictEqual(p.schedule[3].month,'2027-03');
 });
+t('portal: tope del anticipo según reglas, sueldo y lo ya entregado',()=>{
+  const st={advanceRules:{enabled:true,maxAmount:150000,pct:50,dayFrom:1,dayTo:20,perMonth:1,salaries:{e2:600000}},
+    advances:[{id:'x1',employeeId:'e2',type:'anticipo',amount:20000,startMonth:'2026-12'},{id:'x2',employeeId:'e2',type:'anticipo',amount:9000,startMonth:'2026-11'}]};
+  const a=C.limitFor(st,'e1','2026-12-15');
+  assert.deepStrictEqual([a.cap,a.available,a.bySalary,a.open],[150000,150000,false,true]);
+  const b=C.limitFor(st,'e2','2026-12-15',5000);
+  // 600.000 × 50 % × 15/31 = 145.161 → menos 20.000 entregado y 5.000 pendiente = 120.161 → 120.000.
+  assert.deepStrictEqual([b.cap,b.used,b.count,b.available],[145161,20000,1,120000]);
+  assert.strictEqual(C.limitFor(st,'e1','2026-12-25').open,false);
+  assert.strictEqual(C.rules({}).enabled,false);
+  const ad=C.fromRequest({id:'r1',employee_id:'e1',amount:60000,note:'Colegio',month:'2026-12',created_at:'2026-12-15T12:00:00Z'},{id:'ad9',amount:50000,by:'Admin',today:'2026-12-16',now:'2026-12-16T10:00:00Z'});
+  assert.deepStrictEqual([ad.type,ad.amount,ad.startMonth,ad.signedVia,ad.note],['anticipo',50000,'2026-12','portal','Pedido desde el portal: Colegio']);
+  assert.strictEqual(C.inMonth(ad,'2026-12').deduct,50000);
+});
 console.log(`${n} pruebas OK`);

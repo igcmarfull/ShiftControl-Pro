@@ -71,7 +71,8 @@ function stub({missing=false}={}){
 
 async function abrirTienda(abrir,opts={}){
   const semilla=require('./semilla.js')();
-  semilla.productCosts={[P.coca]:'1000|2026-08-01||',[P.gal]:'500|2026-08-01||'};
+  semilla.productCosts=opts.costs||{[P.coca]:'1000|2026-08-01||',[P.gal]:'500|2026-08-01||'};
+  if(opts.catalogs)semilla.supplierCatalogs=opts.catalogs;
   const p=await abrir({antes:stub(opts),estado:semilla,esquema:opts.esquema});
   await ir(p,'inventory');
   await p.waitForSelector('#inventoryRoot [data-go="num"]',{timeout:5000});
@@ -116,6 +117,36 @@ module.exports=async function({abrir,prueba}){
     assert.ok(/Contar ahora/.test(txt),txt.slice(0,400));
     txt=await sec(p,'costs');
     assert.ok(/Agua sin gas/.test(txt));
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('números de tienda: precio sugerido cuando sube el costo (factura y catálogo)',async()=>{
+    const p=await abrirTienda(abrir,{
+      costs:{[P.coca]:'1150|2026-12-05|1000|2026-08-01',[P.gal]:'500|2026-08-01||'},
+      catalogs:{'snacks demo':{name:'Snacks Demo',ivaCost:false,updated:'2026-12-12',items:[{ref:'SD-10001',name:'Galletas vino x1',price:714,prev:595,since:'2026-12-12',productId:P.gal}]}}
+    });
+    await p.evaluate(()=>{const h=document.querySelector('.brand h1');if(h)h.textContent='Estación Demo';document.querySelectorAll('.brand img').forEach(i=>i.style.display='none')});
+    let txt=await p.locator('#inventoryRoot').innerText();
+    assert.ok(/Ver precio sugerido/i.test(txt),'el margen debería llevar al precio sugerido');
+    txt=await sec(p,'prices');
+    assert.ok(/Bebida cola 1,5 L/.test(txt)&&/Galletas de vino/.test(txt),txt.slice(0,1500));
+    assert.ok(/catálogo · Snacks Demo/.test(txt)&&/factura/.test(txt));
+    // Cola: costo 1.000 → 1.150, precio 1.600 neto (margen 37,5 %): sugerido 1.150/0,625×1,19 = 2.189,6 → $2.190.
+    assert.ok(/\$2\.190/.test(txt),'falta el precio sugerido de la cola');
+    if(process.env.CAPTURAS)await p.screenshot({path:require('path').join(process.env.CAPTURAS,'precio-sugerido.png')});
+    await p.click('#inventoryRoot [data-si-target="0.3"]');await p.waitForTimeout(200);
+    txt=await p.locator('#inventoryRoot').innerText();
+    assert.ok(/30 %/.test(txt));
+    await p.evaluate(()=>{window.__CLIP='';navigator.clipboard.writeText=t=>{window.__CLIP=t;return Promise.resolve()}});
+    await p.click('#inventoryRoot [data-si-copyp]');await p.waitForTimeout(150);
+    const clip=await p.evaluate(()=>window.__CLIP);
+    assert.ok(/^Bebida cola 1,5 L \(COCA\): \$[\d.]+$/m.test(clip)&&/Galletas de vino \(GAL\)/.test(clip),clip);
+    await p.click(`#inventoryRoot [data-si-done="${P.coca}"]`);await p.waitForTimeout(250);
+    txt=await p.locator('#inventoryRoot').innerText();
+    assert.ok(!/Bebida cola 1,5 L/.test(txt.split('Precios para subir')[1]||''),'la cola debería salir de la lista');
+    const st=await estado(p);
+    assert.ok(/^factura\|115000\|2026-12-05$/.test(st.priceDone[P.coca]),JSON.stringify(st.priceDone));
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });

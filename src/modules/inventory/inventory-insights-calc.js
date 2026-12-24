@@ -416,8 +416,78 @@ function matchLine(line,products,links){
   return best&&score>=0.5?{id:best.id,how:'name',score}:null;
 }
 
+/* Precio sugerido ---------------------------------------------------------
+   Cuando subió el costo (factura en productCosts o precio nuevo en el catálogo
+   del proveedor) y el precio de venta no lo acompañó, sugiere el precio que
+   mantiene el margen que tenía antes del alza (o el margen fijo que se elija).
+   - catalogs: state.supplierCatalogs; cada línea puede traer prev y since
+     (precio anterior y desde cuándo rige el nuevo). Precio por caja: se divide
+     por receive_factor. Si el catálogo tiene ivaCost (cigarros), el costo es el
+     precio con IVA y la venta del POS ya viene con todo; si no, se saca el IVA.
+   - done: state.priceDone {productId: 'firma'}: «ya lo cambié» para esa alza.
+   El precio se muestra con IVA (×1,19) salvo los de catálogo con ivaCost, y se
+   redondea hacia arriba: a $10 bajo $1.000 y terminado en 90 desde $1.000. */
+function roundPrice(p){
+  const v=Math.max(0,num(p));
+  if(v<1000)return Math.ceil(v/10-1e-9)*10;
+  return Math.ceil((v-90)/100-1e-9)*100+90;
+}
+function costRises({products,costs,catalogs,today,maxAge=120}){
+  const out={};
+  const add=(id,ev)=>{if(!ev.date||between(ev.date,today)>maxAge||between(ev.date,today)<0)return;if(!out[id]||ev.date>out[id].date)out[id]=ev};
+  const byId=new Map((products||[]).map(p=>[String(p.id),p]));
+  (products||[]).forEach(p=>{
+    const e=costEntry(costs,p.id);
+    if(e&&e.prev!=null&&e.prev>0&&e.cost>e.prev*1.02)add(p.id,{source:'factura',prev:e.prev,cost:e.cost,date:e.date,taxIn:false});
+  });
+  Object.values(catalogs||{}).forEach(cat=>{
+    (cat?.items||[]).forEach(it=>{
+      const p=it.productId&&byId.get(String(it.productId));
+      if(!p||!(num(it.prev)>0)||!(num(it.price)>num(it.prev)*1.02))return;
+      const f=Math.max(1,num(p.receive_factor)||1),tax=cat.ivaCost?1:1.19;
+      add(p.id,{source:'catálogo',supplier:cat.name||'',prev:num(it.prev)/f/tax,cost:num(it.price)/f/tax,date:it.since||cat.updated||'',taxIn:!!cat.ivaCost});
+    });
+  });
+  return out;
+}
+const riseSign=ev=>`${ev.source}|${Math.round(ev.cost*100)}|${ev.date}`;
+function priceSuggestions({products,rows,costs,catalogs,done,today,target=null}){
+  const idx=salesIndex(rows),to=addDays(today,-1);
+  const rises=costRises({products,costs,catalogs,today});
+  const items=[];
+  (products||[]).forEach(p=>{
+    const ev=rises[p.id];if(!ev)return;
+    if(done&&done[p.id]===riseSign(ev))return;
+    const taxIn=ev.taxIn||Object.values(catalogs||{}).some(c=>c?.ivaCost&&(c.items||[]).some(i=>String(i.productId)===String(p.id)));
+    const before=totalIn(idx,p.code,addDays(ev.date,-45),addDays(ev.date,-1));
+    const recentFrom=addDays(to,-6)>ev.date?addDays(to,-6):ev.date;
+    let now=totalIn(idx,p.code,recentFrom,to);
+    if(!now.qty)now=totalIn(idx,p.code,ev.date,to);
+    const pb=before.qty?before.amount/before.qty:null;
+    const pn=now.qty?now.amount/now.qty:pb;
+    if(pn==null||!(pn>0))return;
+    const marginBefore=pb?(pb-ev.prev)/pb:(pn-ev.prev)/pn;
+    const goal=target!=null?target:marginBefore;
+    if(!(goal>0&&goal<0.9))return;
+    const g=taxIn?1:1.19;
+    const suggested=roundPrice(ev.cost/(1-goal)*g);
+    const priceNow=pn*g;
+    if(priceNow>=suggested*0.99)return;
+    const month=totalIn(idx,p.code,addDays(today,-30),to).qty;
+    const net=suggested/g;
+    items.push({id:p.id,code:p.code,name:p.name,category:p.category||'',source:ev.source,supplier:ev.supplier||'',date:ev.date,
+      prev:ev.prev,cost:ev.cost,costUp:ev.cost/ev.prev-1,taxIn,priceBefore:pb==null?null:pb*g,priceNow,suggested,
+      marginBefore,marginNow:(pn-ev.cost)/pn,marginNew:(net-ev.cost)/net,goal,monthQty:month,
+      extra:Math.max(0,(net-pn)*month),sign:riseSign(ev)});
+  });
+  items.sort((a,b)=>b.extra-a.extra||a.marginNow-b.marginNow);
+  return {items,extra:sum(items.map(i=>i.extra)),avgUp:items.length?sum(items.map(i=>i.costUp))/items.length:null};
+}
+// Lista para pasar al POS: «Nombre (código): $precio».
+const priceListText=items=>items.map(i=>`${i.name}${i.code?` (${i.code})`:''}: $${Math.round(i.suggested).toLocaleString('es-CL')}`).join('\n');
+
 const api={addDays,between,localIso,monthOf,monthAdd,decodeCost,encodeCost,setCost,costAt,salesIndex,
-  margin,stockTimeline,lost,expiry,idle,waste,WASTE,slotOf,dayShare,profiles,quickDiffs,shiftPeople,SHIFT_NAME,matchLine,norm};
+  margin,stockTimeline,lost,expiry,idle,waste,WASTE,slotOf,dayShare,profiles,quickDiffs,shiftPeople,SHIFT_NAME,matchLine,norm,roundPrice,costRises,priceSuggestions,priceListText,riseSign};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.StoreInsightsCalc=api;
 })(typeof window!=='undefined'?window:globalThis);

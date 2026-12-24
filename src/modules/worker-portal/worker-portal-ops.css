@@ -32,3 +32,21 @@
 #workerPortal .wp-xo-m .wp-primary{width:100%;margin-top:10px;justify-content:center}
 #workerPortal .sh-opnotice .wp-hint svg,#workerPortal .sh-opinduction .wp-hint svg{width:15px;height:15px;stroke:#16a34a;fill:none;stroke-width:2.4;vertical-align:-3px}
 #workerPortal .sh-opspill .wp-offer-b,#workerPortal .sh-opexpiry .wp-offer-b,#workerPortal .sh-opproduction .wp-offer-b{margin-top:14px}
+
+/* Pedir anticipo (worker-portal-advance.js) */
+#workerPortal .wp-adv svg,#workerPortal .sh-advreq .wp-primary svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#workerPortal .wp-adv-top{display:flex;gap:12px;align-items:center;margin:6px 0 12px}
+#workerPortal .wp-adv-top>div{min-width:0}
+#workerPortal .wp-adv-top small{display:block;color:var(--muted);font-size:12.5px;line-height:1.35}
+#workerPortal .wp-adv-top b{display:block;font-size:28px;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15;margin:1px 0 2px}
+#workerPortal .wp-adv .wp-adv-go{width:100%;justify-content:center;display:flex;align-items:center;gap:8px}
+#workerPortal .wp-adv-l{margin-top:12px}
+#workerPortal .wp-adv-r{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+#workerPortal .wp-adv-r b{display:block;font-variant-numeric:tabular-nums;font-size:15px}
+#workerPortal .wp-adv-r small{display:block;color:var(--muted);font-size:12px}
+#workerPortal .wp-adv-x{border:0;background:transparent;color:var(--bad,#dc2626);font:inherit;font-size:13px;font-weight:650;cursor:pointer;padding:6px 2px}
+#workerPortal .wp-adv-q{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
+#workerPortal .wp-adv-q .wp-ghost{min-height:46px;justify-content:center;font-variant-numeric:tabular-nums;font-weight:700}
+#workerPortal .wp-adv-q .wp-ghost.on{border-color:var(--primary);color:var(--primary);box-shadow:0 0 0 1px var(--primary) inset}
+#workerPortal .sh-advreq .wp-offer-b{margin-top:14px}
+#workerPortal .wp-adv-top .wp-sign-i{flex:none}

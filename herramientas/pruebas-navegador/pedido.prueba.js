@@ -197,7 +197,7 @@ module.exports=async function({abrir,prueba}){
     const semilla=require('./semilla.js')();
     semilla.productCosts={'cccccccc-0000-4000-8000-000000000001':'1600|2026-12-01||','cccccccc-0000-4000-8000-000000000002':'560|2026-12-01||','cccccccc-0000-4000-8000-000000000003':'1250|2026-12-01||','cccccccc-0000-4000-8000-000000000004':'1100|2026-12-01||','cccccccc-0000-4000-8000-000000000005':'700|2026-12-01||','cccccccc-0000-4000-8000-000000000006':'520|2026-12-01||'};
     semilla.supplierCatalogs={'tabacalera demo':{name:'Tabacalera Demo',ivaCost:true,updated:'2026-12-20',items:[
-      {ref:'PM-00090001',name:'Demo Azul 20s',price:44000,productId:P.azul},{ref:'PM-00090002',name:'Demo Rojo 20s',price:44000,productId:P.rojo},{ref:'PM-00090003',name:'Demo Patterson Azul (Blando) 20s',price:38500,productId:P.sc}]}};
+      {ref:'PM-00090001',name:'Demo Azul 20s',price:44000,productId:P.azul},{ref:'PM-00090002',name:'Demo Rojo 20s',price:44000,productId:P.rojo},{ref:'PM-00090003',name:'Demo Patterson Azul (Blando) 20s',price:38500,prev:35000,since:'2026-12-15',productId:P.sc}]}};
     const p=await abrir({antes:stub(true),estado:semilla});
     await ir(p,'inventory');
     await p.waitForSelector('#inventoryRoot [data-go="ped"]',{timeout:6000});
@@ -213,6 +213,10 @@ module.exports=async function({abrir,prueba}){
     assert.ok(/Enviar a Bebidas Demo/.test(det)&&/BEBIDA COLA 1,5 L/.test(det)&&!/CIGARRILLO/.test(det),det.slice(0,600));
     assert.ok(await p.$eval('#inventoryRoot [data-po-sel="bebidas demo"]',b=>b.classList.contains('on')));
     await foto(p,'9-tablero-bebidas.png');
+    await p.click('#inventoryRoot [data-po-sel="tabacalera demo"]');await p.waitForTimeout(250);
+    assert.ok(/Subieron 1 precio en el catálogo/.test(await p.locator('#inventoryRoot .po-side').innerText()));
+    await p.click('#inventoryRoot [data-po-prices]');
+    await p.waitForSelector('#inventoryRoot [data-si-sec-now="prices"]',{timeout:6000});
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });

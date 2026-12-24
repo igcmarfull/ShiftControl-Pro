@@ -1,0 +1,17 @@
+/* Informe para el banco o un socio (partner-report.js). La hoja A4 usa
+   las clases .mr-a4 del informe mensual (ui-estacion.css). */
+.rs-m{display:none}
+@media (max-width:767px){.rs-m{display:inline}}
+.pr-seg{display:inline-flex;margin-top:6px}
+.pr-mod .mr-ck{margin:2px 0 10px}
+.mr-a4.pr-a4 .mr-hl li{font-size:11.5px;line-height:1.45}
+.mr-a4.pr-a4 .pr-ch{display:block;margin-top:2px}
+.mr-a4.pr-a4 h5{margin-top:16px}
+.mr-a4.pr-a4 .pr-st tr.pr-b td{font-weight:700;background:#f8fafc}
+.mr-a4.pr-a4 .pr-st tr.pr-sub td{font-size:10.5px;color:#667085;padding-top:3px;padding-bottom:3px}
+.mr-a4.pr-a4 .pr-st tr.pr-sub td:first-child{padding-left:22px}
+.mr-a4.pr-a4 .pr-mm tr.pr-b td{font-weight:700;background:#f2f6fc}
+.mr-a4.pr-a4 .pr-mm td,.mr-a4.pr-a4 .pr-mm th{padding:4px 8px}.mr-a4.pr-a4 .pr-mm td{font-size:11px}
+.mr-a4.pr-a4 .pr-st td{padding:5px 8px}
+.mr-a4.pr-a4 .mr-obs{min-height:0;padding:9px 12px}
+.mr-a4.pr-a4 .mr-sign{margin-top:30px}

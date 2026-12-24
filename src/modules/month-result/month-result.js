@@ -40,7 +40,8 @@ const ICON={
   down:'<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
   warn:'<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
-  chev:'<path d="m9 6 6 6-6 6"/>'
+  chev:'<path d="m9 6 6 6-6 6"/>',
+  bank:'<path d="M3 10 12 4l9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>'
 };
 // A dónde lleva cada línea para ver de dónde sale el número.
 const SOURCE={sales:['sales','Ventas'],fuel:['fuel','Comisiones'],fuelContract:['fuel','Comisiones'],purchases:['invoices','Facturas'],services:['invoices','Facturas'],salaries:['payments','Calendario de pagos'],
@@ -77,14 +78,17 @@ async function fuelByMonth(fromMonth,toMonth){
     db.from('fuel_sales').select('sold_on, retail_l, flota_l, kerosene_l').eq('company_id',company).gte('sold_on',bounds(fromMonth).from).lte('sold_on',bounds(toMonth).to).order('sold_on')
   ]);
   if(rows.error)throw rows.error;
-  const list=rows.data||[],c=contract.error?null:contract.data||{...F.DEFAULT_CONTRACT},out={};
+  const list=rows.data||[],c=contract.error?null:contract.data||{...F.DEFAULT_CONTRACT},out={},liters={};
   const months=[...new Set(list.map(r=>String(r.sold_on).slice(0,7)))];
   months.forEach(m=>{
     const [y,mm]=m.split('-').map(Number);
     const r=F.monthSummary(c,list,{year:y,month:mm,today:today()});
+    liters[m]=r.totals.retail+r.totals.flota+r.totals.kerosene;
     // Con IVA, igual que las ventas y las facturas. Sin contrato para ese mes no se puede calcular.
     out[m]=r.now?r.now.gross:{noContract:true};
   });
+  // Los litros van aparte (los usa el informe para el banco o un socio).
+  Object.defineProperty(out,'__liters',{value:liters});
   return out;
 }
 function merge(fromMonth,toMonth,sales,fuel){
@@ -92,7 +96,7 @@ function merge(fromMonth,toMonth,sales,fuel){
   for(let m=fromMonth;m<=toMonth;m=C.shiftMonth(m,1)){
     const d=S.data[m]||(S.data[m]={});
     if(sales!==undefined)d.sales=sales===null?null:(sales[m]??null);
-    if(fuel!==undefined){const v=fuel===null?null:(fuel[m]??null);d.fuel=typeof v==='number'?v:null;d.noContract=Boolean(v&&v.noContract)}
+    if(fuel!==undefined){const v=fuel===null?null:(fuel[m]??null);d.fuel=typeof v==='number'?v:null;d.noContract=Boolean(v&&v.noContract);d.liters=fuel===null?null:(fuel.__liters?.[m]||null)}
     d.ready=true;
   }
 }
@@ -203,7 +207,7 @@ function render(){
   const isCurrent=m===t.slice(0,7);
   const nav=`<div class="cp-nav"><button type="button" class="btn" data-rs-move="-1" aria-label="Mes anterior">${svg(ICON.left)}</button><b>${monthLabel(m)}</b><button type="button" class="btn" data-rs-move="1" aria-label="Mes siguiente"${isCurrent?' disabled':''}>${svg(ICON.right)}</button></div>`;
   const head=`<div class="sx-head"><div><h1>Resultado de ${monthName(m)}<span class="rs-y"> ${m.slice(0,4)}</span></h1><p>Lo que entró, lo que salió y cuánto quedó. Se arma solo con Ventas, Comisiones, Facturas, Calendario de pagos, Finanzas y Mantenciones.</p></div>
-    <div class="sx-acts">${nav}<button type="button" class="btn" data-rs-pdf${r.ready?'':' disabled'}>${svg(ICON.down)}PDF</button></div></div>`;
+    <div class="sx-acts">${nav}<button type="button" class="btn" data-rs-pdf${r.ready?'':' disabled'}>${svg(ICON.down)}PDF</button>${window.PartnerReportUI?`<button type="button" class="btn" data-rs-partner${r.ready?'':' disabled'}>${svg(ICON.bank)}<span class="sx-hide-m">Para banco o socio</span><span class="rs-m">Banco o socio</span></button>`:''}</div></div>`;
   const msel=`<div class="sx-seg rs-ms"><button type="button" data-rs-move="-1">${cap(mon(C.shiftMonth(m,-1)))}</button><button type="button" class="on">${cap(mon(m))} ${m.slice(0,4)}</button><button type="button" data-rs-move="1"${isCurrent?' disabled':''}>${cap(mon(C.shiftMonth(m,1)))}</button></div>`;
   if(!r.ready){
     el.innerHTML=`${head}${msel}<div class="sx-kpis">${'<div class="sx-kpi rs-sk"><small>&nbsp;</small><b>&nbsp;</b><span>&nbsp;</span></div>'.repeat(4)}</div><div class="sx-card"><div class="sx-empty">Cargando ventas y comisiones…</div></div>`;
@@ -296,13 +300,14 @@ function printPdf(){
 
 /* ------------------------------------------------------------- acciones */
 function onClick(event){
-  const t=event.target.closest('[data-rs-move],[data-rs-pdf],[data-rs-go]');if(!t||t.disabled)return;
+  const t=event.target.closest('[data-rs-move],[data-rs-pdf],[data-rs-partner],[data-rs-go]');if(!t||t.disabled)return;
   if(t.dataset.rsMove){
     const next=Calc().shiftMonth(S.month,Number(t.dataset.rsMove));
     if(next>today().slice(0,7))return;
     S.month=next;render();return;
   }
   if(t.hasAttribute('data-rs-pdf')){printPdf();return}
+  if(t.hasAttribute('data-rs-partner')){window.PartnerReportUI?.open(S.month);return}
   if(t.dataset.rsGo){
     const view=t.dataset.rsGo;
     if(view==='payments'&&window.PaymentsUI?.open){window.PaymentsUI.open(S.month);return}
@@ -337,7 +342,7 @@ function init(){
   }
 }
 
-window.MonthResultUI={init,render,open,print:printPdf,state:S,model};
+window.MonthResultUI={init,render,open,print:printPdf,state:S,model,missingText:MISSING,load};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);
 else init();
 })();

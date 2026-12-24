@@ -214,6 +214,7 @@ function itemRow(it){
 }
 function groupCard(g,i){
   const admin=isAdmin(),key=esc(g.key);
+  const rises=admin&&g.catalog?new Set((catalogs()[g.key]?.items||[]).filter(x=>x.prev&&x.price>x.prev*1.02&&x.productId).map(x=>String(x.productId))).size:0;
   const meta=g.known?[g.cycle?`Llega cada ${g.cycle} día${g.cycle===1?'':'s'}`:g.last?'Una sola recepción registrada':'Sin recepciones registradas',g.last?`última ${dm(g.last)}`:'',g.next?`próxima ~${dayName(g.next)}`:''].filter(Boolean).join(' · '):'Estos productos todavía no tienen una recepción con proveedor';
   const chips=g.catalog?`<span class="sx-chip info" title="Catálogo del proveedor">${svg(ICON.list)}${g.catalog.linked} de ${g.catalog.count} en catálogo</span>`:'';
   const list=`<div class="sx-card po-g"><div class="sx-ph"><div class="po-gh"><span class="po-av c${i%4+1}">${esc(initials(g.name))}</span><div><h3>${esc(g.name)}</h3><p class="sx-sub">${esc(meta)}</p></div></div><div class="po-chips">${chips}</div></div>
@@ -230,6 +231,7 @@ function groupCard(g,i){
   const side=`<div class="sx-card po-side"><h3>Enviar a ${esc(g.name)}</h3>
     ${admin?`<label class="po-cap"><small>Tope de plata</small><input type="text" inputmode="numeric" data-po-cap="${key}" value="${P.caps[g.key]?fmt(P.caps[g.key]):''}" placeholder="Sin tope" aria-label="Tope de plata para ${esc(g.name)}"></label>${trimNote(g)}`:''}
     <div class="po-sum">${rows.map(([l,v,t])=>`<div><small>${l}</small><b class="${t}">${v}</b></div>`).join('')}</div>
+    ${rises?`<button type="button" class="po-rise" data-go="num" data-po-prices>${svg(ICON.warn)}<span><b>Subieron ${rises} precio${rises===1?'':'s'} en el catálogo</b><small>Ver el precio de venta sugerido</small></span></button>`:''}
     <div class="po-acts">${btns.join('')}</div></div>`;
   return `<div class="po-det">${list}${side}</div>`;
 }
@@ -336,12 +338,22 @@ function saveCatalog(){
   const key=c.key||Calc().norm(name);
   const ids=c.entries.map(e=>e.productId).filter(Boolean);
   if(new Set(ids).size!==ids.length)return err('Hay un producto elegido en dos líneas del catálogo.');
+  let rises=0;
   const ok=saveState(st=>{
     st.supplierCatalogs=st.supplierCatalogs&&typeof st.supplierCatalogs==='object'?st.supplierCatalogs:{};
-    st.supplierCatalogs[key]={name,ivaCost:c.ivaCost,updated:todayIso(),items:c.entries.map(e=>({ref:e.ref,name:e.name,price:e.price||null,productId:e.productId||null}))};
+    // Guarda el precio anterior de cada código para avisar cuando sube (precio sugerido en Números de tienda).
+    const before=new Map((st.supplierCatalogs[key]?.items||[]).map(i=>[i.ref,i]));
+    const items=c.entries.map(e=>{
+      const it={ref:e.ref,name:e.name,price:e.price||null,productId:e.productId||null};
+      const o=before.get(e.ref);
+      if(o&&o.price&&it.price&&Math.abs(o.price-it.price)>0.5){it.prev=o.price;it.since=todayIso();if(it.price>o.price*1.02&&it.productId)rises++}
+      else if(o&&o.prev&&it.price===o.price){it.prev=o.prev;it.since=o.since}
+      return it;
+    });
+    st.supplierCatalogs[key]={name,ivaCost:c.ivaCost,updated:todayIso(),items};
   });
   if(!ok)return err('No se pudo guardar.');
-  P.cat=null;P.sel=key;parts()?.closeLayers?.();compute();parts()?.render();notify('Catálogo guardado');
+  P.cat=null;P.sel=key;parts()?.closeLayers?.();compute();parts()?.render();notify(rises?`Catálogo guardado · subieron ${rises} precio${rises===1?'':'s'}: revisa el precio sugerido`:'Catálogo guardado');
 }
 function deleteCatalog(){
   const c=P.cat;if(!c?.key)return;
@@ -405,6 +417,8 @@ function setCap(key,raw){
   compute();parts()?.render();
   const el=document.querySelector(`#inventoryRoot [data-po-cap="${CSS.escape(key)}"]`);if(el)el.focus();
 }
+// Antes que la navegación de Inventarios: abrir Números de tienda directo en «Precio sugerido».
+document.addEventListener('click',event=>{if(event.target.closest?.('#inventoryRoot [data-po-prices]')&&window.StoreInsights?.state)window.StoreInsights.state.sec='prices'},true);
 document.addEventListener('click',event=>{
   const m=event.target.closest('#invMdl [data-po-catread],#invMdl [data-po-catsave],#invMdl [data-po-catnew],#invMdl [data-po-catdel],#invMdl [data-po-cartread]');
   if(m){

@@ -42,10 +42,10 @@ const ICON={
 const missing=error=>['PGRST202','PGRST205','42P01','42883'].includes(error?.code)||/could not find|does not exist/i.test(String(error?.message||''));
 
 const SECTIONS=[
-  ['margin','¿Qué me deja plata?',true],['lost','Lo que dejaste de vender',true],['expiry','Vencimientos',false],
+  ['margin','¿Qué me deja plata?',true],['prices','Precio sugerido',true],['lost','Lo que dejaste de vender',true],['expiry','Vencimientos',false],
   ['idle','Plata parada',true],['waste','Mermas en plata',true],['count','Conteo rápido',false],['costs','Costos',true]
 ];
-const P={status:'idle',error:'',companyId:null,loadedAt:0,sec:'margin',sort:'profit',monthBack:0,horizon:45,costQ:'',
+const P={status:'idle',error:'',companyId:null,loadedAt:0,sec:'margin',sort:'profit',target:'keep',monthBack:0,horizon:45,costQ:'',
   rows:[],moves:[],applied:[],counts:[],qc:null,qcState:'',qcBusy:false,qcForm:{},cfgOpen:false,warn:[]};
 
 function parts(){return window.InventoryUI?.parts||null}
@@ -134,7 +134,7 @@ function viewMargin(){
     if(P.sort==='worst')return hbar(i.name,`${fmt(i.qty)} vendidos · precio ${money(i.price)} · costo ${money(i.cost)}`,Math.max(0,i.margin),max,pct(i.margin),i.margin<0.1?'bad':'');
     return hbar(i.name,sub,i.profit||0,max,money(i.profit),i.profit<0?'bad':'');
   }).join('');
-  const alerts=r.alerts.slice(0,6).map(a=>`<div class="si-al"><div><b>${esc(a.name)}</b><small>Costo ${money(a.prev)} → ${money(a.cost)} (+${pct(a.cost/a.prev-1)}) desde el ${dm(a.date)} · <span class="si-down">margen ${pct(a.marginBefore)} → ${pct(a.marginNow)}</span> · precio ${a.priceUp>0.005?`subió ${pct(a.priceUp)}`:'igual'}</small></div><span class="sx-chip warn">Revisar precio</span></div>`).join('');
+  const alerts=r.alerts.slice(0,6).map(a=>`<div class="si-al"><div><b>${esc(a.name)}</b><small>Costo ${money(a.prev)} → ${money(a.cost)} (+${pct(a.cost/a.prev-1)}) desde el ${dm(a.date)} · <span class="si-down">margen ${pct(a.marginBefore)} → ${pct(a.marginNow)}</span> · precio ${a.priceUp>0.005?`subió ${pct(a.priceUp)}`:'igual'}</small></div><button type="button" class="sx-chip warn si-chipbtn" data-si-sec="prices">Ver precio sugerido</button></div>`).join('');
   return `${kpis}<div class="si-g2"><div class="sx-card"><div class="sx-ph"><div><h3>${P.sort==='qty'?'Los que más se venden':P.sort==='worst'?'Los de peor margen':'Los que más plata dejan'}</h3><p class="sx-sub">Plata = (precio − costo) × unidades. Últimos 60 días, sin IVA.</p></div>${seg('si-sort',[['profit','Más plata'],['qty','Venden harto'],['worst','Peor margen']],P.sort)}</div>${rows}</div>
     <div class="sx-card"><h3>Subió el costo y no el precio</h3><p class="sx-sub">La última factura vino más cara y el POS cobra casi lo mismo.</p>${alerts||empty('Nada que revisar','Ningún costo subió más que el precio.')}
     <p class="si-note">Un producto que deja poco por unidad puede dejar mucha plata en total si se vende harto: conviene mirar las dos cosas.</p></div></div>`;
@@ -338,11 +338,44 @@ function saveCost(id,value){
   window.ShiftControlState?.save?.();
 }
 
+/* Precio sugerido: subió el costo (factura o catálogo) y el precio no. */
+const targetOf=()=>P.target==='keep'?null:Number(P.target);
+function suggestions(){
+  const st=appState()||{};
+  return C().priceSuggestions({products:products(),rows:P.rows,costs:costs(),catalogs:st.supplierCatalogs||{},done:st.priceDone||{},today:todayIso(),target:targetOf()});
+}
+function viewPrices(){
+  const r=suggestions(),keep=P.target==='keep';
+  const kpis=`<div class="sx-kpis">${kpi('Para revisar',r.items.length?`${r.items.length} producto${r.items.length===1?'':'s'}`:'Ninguno',r.items.length?'subió el costo y el precio no':'los precios acompañan al costo',r.items.length?'warn':'ok')}
+    ${kpi('Dejas de ganar',r.items.length?`~${big(r.extra)}`:'$0','al mes, con lo que se vende hoy, sin IVA',r.extra?'warn':'')}
+    ${kpi('Alza del costo',r.avgUp==null?'—':`+${pct(r.avgUp,1)}`,'promedio de los que subieron')}
+    ${kpi('Margen buscado',keep?'El de antes':pct(targetOf()),keep?'el que tenía cada producto antes del alza':'el mismo para todos')}</div>`;
+  const bar=`<div class="po-bar"><div class="po-cov"><small>Margen</small>${seg('si-target',[['keep','Mantener el de antes'],['0.25','25 %'],['0.3','30 %'],['0.35','35 %']],P.target)}</div>${r.items.length?`<button type="button" class="btn pri si-copyp" data-si-copyp>${svg(ICON.copy)}Copiar precios nuevos para el POS</button>`:''}</div>`;
+  if(!r.items.length)return `${kpis}${bar}<div class="sx-card">${empty('No hay precios que subir','Cuando una factura o el catálogo del proveedor traigan un costo más alto y el POS siga cobrando lo mismo, aparece aquí con el precio sugerido.')}</div>`;
+  const rows=r.items.map(i=>{
+    const src=i.source==='catálogo'?`catálogo${i.supplier?` · ${esc(i.supplier)}`:''}`:'factura';
+    return `<tr><td><b>${esc(i.name)}</b><small><span class="sx-chip ${i.source==='catálogo'?'info':''}">${src}</span> desde el ${dm(i.date)}${i.taxIn?' · precio del fabricante: revisa su lista':''}</small></td>
+      <td class="n">${money(i.prev)} → <b>${money(i.cost)}</b><small class="si-down">+${pct(i.costUp,1)}</small></td>
+      <td class="n">${money(i.priceNow)}<small>margen ${pct(i.marginNow)}</small></td>
+      <td class="n si-sug"><b>${money(i.suggested)}</b><small>margen ${pct(i.marginNew)}${keep?` (antes ${pct(i.marginBefore)})`:''}</small></td>
+      <td class="n">${i.extra?`<b class="si-up">+${money(i.extra)}</b><small>${fmt(i.monthQty)} al mes</small>`:'<span class="sx-muted">—</span>'}</td>
+      <td class="n"><button type="button" class="btn sm" data-si-done="${esc(i.id)}" data-sign="${esc(i.sign)}">Ya lo cambié</button></td></tr>`;
+  }).join('');
+  return `${kpis}${bar}<div class="sx-card"><div class="sx-ph"><div><h3>Precios para subir</h3><p class="sx-sub">Precio con IVA, redondeado hacia arriba (a $10, o terminado en 90 desde $1.000). «Ganas más» = (precio sugerido − precio de hoy) × lo vendido en 30 días, sin IVA.</p></div></div>
+    <div class="sx-tw si-t si-pt"><table class="sx-table"><thead><tr><th>Producto</th><th class="n">Costo por unidad</th><th class="n">Precio hoy</th><th class="n">Sugerido</th><th class="n">Ganas más</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="si-note">El precio de hoy sale de lo que cobró el POS en los últimos 7 días. Cuando lo cambies en el POS y se importen las ventas, el producto sale solo de la lista; «Ya lo cambié» lo saca altiro hasta la próxima alza.</p></div>`;
+}
+function markDone(id,sign){
+  const st=appState();if(!st||!isAdmin())return;
+  st.priceDone=st.priceDone&&typeof st.priceDone==='object'?st.priceDone:{};
+  st.priceDone[id]=sign;window.ShiftControlState?.save?.();
+}
+
 /* -------------------------------------------------------------- vista */
 function view(){
   const X=parts(),S=invState();
   if(!X||!S||!C())return '';
-  const head=X.head('Números de tienda','Margen, venta perdida, vencimientos, plata parada, mermas y conteo rápido, con los datos que ya están en Inventarios y en las ventas del POS.','');
+  const head=X.head('Números de tienda','Margen, precio sugerido, venta perdida, vencimientos, plata parada, mermas y conteo rápido, con los datos que ya están en Inventarios y en las ventas del POS.','');
   if(!canSee())return `${head}${X.nav()}<div class="sx"><div class="sx-card">${empty('Solo para administración y jefa de tienda','',ICON.info,'info')}</div></div>`;
   if(P.status!=='ready'){
     if(P.status==='error')return `${head}${X.nav()}<div class="sx">${alertBox('','No se pudieron leer los datos',esc(P.error),`<button type="button" class="btn" data-si-reload>Reintentar</button>`)}</div>`;
@@ -350,7 +383,7 @@ function view(){
   }
   const tabs=`<div class="po-bar si-bar">${seg('si-sec',visible().map(([k,l])=>[k,l]),P.sec)}<button type="button" class="btn" data-si-reload>Actualizar</button></div>`;
   const warn=P.warn.filter(Boolean).map(w=>alertBox('warn',w,' Lo demás se muestra con lo que sí se pudo leer.')).join('');
-  const body={margin:viewMargin,lost:viewLost,expiry:viewExpiry,idle:viewIdle,waste:viewWaste,count:viewCount,costs:viewCosts}[P.sec]||viewMargin;
+  const body={margin:viewMargin,prices:viewPrices,lost:viewLost,expiry:viewExpiry,idle:viewIdle,waste:viewWaste,count:viewCount,costs:viewCosts}[P.sec]||viewMargin;
   let html='';
   try{html=body()}catch(error){html=alertBox('','No se pudo armar esta parte',esc(error?.message||''))}
   return `${head}${X.nav()}<div class="sx si" data-si-sec-now="${esc(P.sec)}">${tabs}${warn}${html}</div>`;
@@ -358,7 +391,7 @@ function view(){
 
 /* ------------------------------------------------------------ eventos */
 document.addEventListener('click',event=>{
-  const t=event.target.closest('#inventoryRoot [data-si-sec],#inventoryRoot [data-si-sort],#inventoryRoot [data-si-month],#inventoryRoot [data-si-horizon],#inventoryRoot [data-si-reload],#inventoryRoot [data-si-copy],#inventoryRoot [data-si-qc-send],#inventoryRoot [data-si-unfix]');
+  const t=event.target.closest('#inventoryRoot [data-si-sec],#inventoryRoot [data-si-sort],#inventoryRoot [data-si-month],#inventoryRoot [data-si-horizon],#inventoryRoot [data-si-reload],#inventoryRoot [data-si-copy],#inventoryRoot [data-si-qc-send],#inventoryRoot [data-si-unfix],#inventoryRoot [data-si-target],#inventoryRoot [data-si-copyp],#inventoryRoot [data-si-done]');
   if(!t)return;
   const d=t.dataset;
   if(d.siSec){P.sec=d.siSec;parts()?.render();window.scrollTo({top:0});return}
@@ -368,6 +401,9 @@ document.addEventListener('click',event=>{
   if(d.siReload!==undefined){P.status='loading';parts()?.render();load({force:true}).then(()=>parts()?.render());return}
   if(d.siCopy!==undefined){const text=expiryText();navigator.clipboard?.writeText(text).then(()=>notify('Lista copiada'),()=>window.prompt('Copia la lista:',text));return}
   if(d.siQcSend!==undefined){sendCount();return}
+  if(d.siTarget){P.target=d.siTarget;parts()?.render();return}
+  if(d.siCopyp!==undefined){const text=C().priceListText(suggestions().items);navigator.clipboard?.writeText(text).then(()=>notify('Precios copiados'),()=>window.prompt('Copia los precios:',text));return}
+  if(d.siDone){markDone(d.siDone,d.sign);parts()?.render();notify('Listo: sale de la lista hasta la próxima alza');return}
   if(d.siUnfix){const c=P.qc?.config||{};saveConfig({fixed_products:(c.fixed_products||[]).filter(x=>x!==d.siUnfix)});return}
 });
 document.addEventListener('change',event=>{
@@ -389,5 +425,5 @@ document.addEventListener('input',event=>{
   }
 });
 
-window.StoreInsights={load,view,canSee,state:P};
+window.StoreInsights={load,view,canSee,state:P,suggestions};
 })();
