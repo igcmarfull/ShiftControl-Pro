@@ -45,4 +45,34 @@ t('cajetillas sueltas y factor por producto',()=>{
   assert.strictEqual(C.delQty({cartons:2,packs:3,factor:10}),23);
   assert.strictEqual(C.factorOf({factor:1}),10);assert.strictEqual(C.factorOf({factor:20}),20);
 });
+t('aviso de quiebre: en 0, se acaba hoy o mañana, y descuenta los días sin ventas subidas',()=>{
+  // Conteo del 20 al cierre; ventas del 7 al 20 para el ritmo (Rojo 4 al día, Azul 2 al día) y del 21 al 23 después del conteo.
+  const sales=[];
+  for(let d=7;d<=23;d++){const day=`2026-12-${String(d).padStart(2,'0')}`;sales.push(sale(day,'ROJO',4,4400),sale(day,'AZUL',2,5700))}
+  const st={cigCounts:[{date:'2026-12-20',time:'22:00',counts:{ROJO:20,AZUL:9}}],cigDeliveries:[]};
+  const r=C.compute(st,{products,sales});
+  // Debería haber: Rojo 20−12=8, Azul 9−6=3. Ventas cargadas hasta el 23 y hoy es 24: sin descuento extra.
+  let q=C.stockout(r,{sales,today:'2026-12-24'});
+  assert.deepStrictEqual(q.rows.map(x=>[x.code,x.left,x.when]),[['AZUL',3,'tomorrow'],['ROJO',8,'days']]);
+  assert.strictEqual(q.rows[1].inDays,2);
+  assert.strictEqual(q.lostPerDay,4*4400+2*5700);
+  // Hoy 26: faltan el 24 y el 25 → se descuentan 2 días de venta (Rojo −8, Azul −4).
+  q=C.stockout(r,{sales,today:'2026-12-26'});
+  assert.deepStrictEqual(q.rows.map(x=>[x.code,x.left,x.when]),[['ROJO',0,'zero'],['AZUL',0,'zero']],'en empate va primero lo que más se vende');
+  // Con más stock no avisa.
+  const lots=C.compute({cigCounts:[{date:'2026-12-20',time:'22:00',counts:{ROJO:200,AZUL:90}}]},{products,sales});
+  assert.strictEqual(C.stockout(lots,{sales,today:'2026-12-24'}).rows.length,0);
+  // Un producto que se vende pero se contó en 0 (no está en el conteo) sale en 0 si se pasa la lista de productos.
+  const wild=[...sales,sale('2026-12-19','WILD',3,6400)];
+  const ps=[...products,{code:'WILD',name:'Cigarrillo Demo Wild 20',factor:10}];
+  const r2=C.compute(st,{products:ps,sales:wild});
+  assert.ok(C.stockout(r2,{sales:wild,today:'2026-12-24',products:ps}).rows.some(x=>x.code==='WILD'&&x.when==='zero'));
+});
+
+t('orden de la planilla',()=>{
+  const ps=[{code:'A'},{code:'B'},{code:'C'}];
+  assert.deepStrictEqual(C.ordered(ps,['C','X','A']).map(p=>p.code),['C','A','B']);
+  assert.deepStrictEqual(C.ordered(ps,['C','A'],{all:false}).map(p=>p.code),['C','A']);
+  assert.deepStrictEqual(C.ordered(ps,null).map(p=>p.code),['A','B','C']);
+});
 console.log(`${n} pruebas OK`);

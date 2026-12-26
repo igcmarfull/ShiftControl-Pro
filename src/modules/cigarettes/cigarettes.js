@@ -15,8 +15,9 @@ const S={status:'idle',message:'',inv:null,products:[],sales:[],sel:null,form:nu
 const PAGE=1000;
 
 /* ------------------------------------------------------------ datos */
-async function load(force){
-  if(!force&&S.status==='ready'&&Date.now()-S.loadedAt<60000)return;
+async function load(force,maxAge=60000){
+  if(!force&&S.status==='ready'&&Date.now()-S.loadedAt<maxAge)return;
+  if(S.status==='loading')return;
   const company=K.companyId(),db=K.client(),A=window.InventoryApi;
   if(!company||!db||!A){S.status='error';S.message='Sin conexión con el servidor.';return K.rerender()}
   if(S.status!=='ready')S.status='loading';
@@ -43,9 +44,12 @@ async function load(force){
   }catch(error){
     S.status=K.missing(error)?'missing':'error';
     S.message=K.missing(error)?'':'No se pudieron cargar las ventas. Revisa tu conexión e inténtalo de nuevo.';
-  }finally{K.rerender()}
+  }finally{K.rerender();renderInbox()}
 }
 const result=()=>C().compute(K.appState()||{},{products:S.products,sales:S.sales});
+const quiebre=res=>C().stockout(res||result(),{sales:S.sales,today:K.today(),products:S.products});
+const rate=v=>v.toLocaleString('es-CL',{maximumFractionDigits:1});
+const whenChip=r=>r.when==='zero'?K.chip('en 0','bad'):r.when==='today'?K.chip('se acaba hoy','bad'):r.when==='tomorrow'?K.chip('se acaba mañana','warn'):K.chip(`se acaba en ${r.inDays} días`,'warn');
 const prodName=code=>S.products.find(p=>p.code===String(code))?.name||`Código ${code}`;
 const shortName=name=>String(name).replace(/^cigarr(illo|o)s?\s+/i,'');
 const when=r=>`${K.wdm(r.date)}${r.time?` · ${r.time}`:''}`;
@@ -122,6 +126,16 @@ function countsHtml(res){
     return `<button type="button" class="cg-row" data-cg-cnt="${K.esc(c.id)}"><span class="cg-when"><b>${K.esc(K.wdm(c.date))}</b><small>${K.esc(c.time||'')}</small></span><span class="cg-what"><b>${K.plural(total,'cajetilla','cajetillas')}</b><small>${c.moment==='open'?'antes de abrir':'al cierre'} · ${K.esc(c.by||'')}</small></span></button>`;
   }).join('');
 }
+function alertCard(res){
+  const q=quiebre(res);
+  if(!q.rows.length)return '';
+  const zero=q.rows.filter(r=>r.when==='zero').length,soon=q.rows.length-zero;
+  const rows=q.rows.slice(0,8).map(r=>`<div class="cg-al"><span class="cg-what"><b>${K.esc(r.name)}</b><small>${r.left>0?`quedan ~${K.num(r.left)}`:'en 0 según el cuadre'}${r.rate?` · vende ${rate(r.rate)} al día`:''}</small></span>${whenChip(r)}</div>`).join('');
+  const more=q.rows.length>8?`<p class="op-dim">y ${K.plural(q.rows.length-8,'producto más','productos más')}.</p>`:'';
+  return `<div class="sx-card cg-alert"><div class="sx-ph"><div><h3>Se están quedando sin stock</h3><p class="sx-sub">Lo que debería haber (último conteo + entregas − ventas del POS) contra lo que vende cada uno al día.${q.gap?` Faltan ventas del POS de ${K.plural(q.gap,'día','días')}: se descontó lo que se habría vendido.`:''}</p></div><button type="button" class="btn primary" data-cg-refill>${K.svg(K.ICON.plus)}Entregar ${q.rows.length===1?'este':`estos ${q.rows.length}`}</button></div>
+    <p class="op-note op-warn"><b>${[zero?`${K.plural(zero,'producto','productos')} en 0`:'',soon?`${K.plural(soon,'se acaba','se acaban')} en 3 días o menos`:''].filter(Boolean).join(' · ')}</b>${q.lostPerDay?` · cada día en 0 se dejan de vender ≈ ${K.money(q.lostPerDay)}`:''}</p>
+    <div class="cg-als">${rows}</div>${more}</div>`;
+}
 function render(){
   const root=K.$('cigarrosRoot');if(!root)return;
   if(!K.isAdmin()||!C())return K.adminOnly(root);
@@ -140,7 +154,7 @@ function render(){
   const w=current(res);
   const warn=w.missing.length?`<p class="op-note op-warn">No hay ventas de cigarros guardadas del ${K.esc(w.missing.map(K.dm).join(', '))}. Si se vendió esos días, sube el informe del POS con «Importar ventas» y el cuadre se corrige solo.</p>`
     :!w.end?`<p class="op-note">${w.lastSale?`Ventas del POS cargadas hasta el ${K.esc(K.wdm(w.lastSale))}.`:'Todavía no hay ventas del POS después del último conteo.'} Al contar, asegúrate de haber subido el informe del día.</p>`:'';
-  root.innerHTML=`<div class="sx op cg">${head}${tabs(res,w)}${flow(w)}
+  root.innerHTML=`<div class="sx op cg">${head}${res.open?alertCard(res):''}${tabs(res,w)}${flow(w)}
     <div class="sx-card"><div class="sx-ph"><div><h3>Por producto <small class="op-dim">en cajetillas</small></h3><p class="sx-sub">Había + entregado − vendido = debería haber${w.end?', y se compara con lo contado':'. Cuenta la vitrina para cerrar el cuadre'}.</p></div></div>${table(w)}${warn}</div>
     <div class="op-two"><div><div class="sx-card"><div class="sx-ph"><div><h3>Entregas de este cuadre</h3><p class="sx-sub">Toca una para verla, marcar la firma en papel o borrarla.</p></div></div><div class="cg-list">${deliveriesHtml(w.deliveries)}</div>${K.portal.note()}</div></div>
       <div><div class="sx-card"><div class="sx-ph"><div><h3>Conteos de la vitrina</h3><p class="sx-sub">Cada conteo cierra un cuadre y abre el siguiente.</p></div></div><div class="cg-list">${countsHtml(res)}</div></div></div></div></div>`;
@@ -151,8 +165,15 @@ function sheetProducts(extra){
   const res=result(),exp=C().expectedNow(res);
   const since=K.addDays(K.today(),-60),sold=new Map();
   S.sales.forEach(r=>{if(r.sold_on>=since)sold.set(r.pos_code,(sold.get(r.pos_code)||0)+(Number(r.qty)||0))});
+  const order=K.appState()?.cigOrder;
+  if(Array.isArray(order)&&order.length){
+    const first=C().ordered(S.products,order,{all:false}),inList=new Set(first.map(p=>p.code));
+    const rest=S.products.filter(p=>!inList.has(p.code)&&(S.form?.all||(extra&&extra.has(p.code)))).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+    const list=first.concat(rest);
+    return {list,exp,hidden:S.products.length-list.length,ordered:true};
+  }
   const list=S.products.filter(p=>S.form?.all||sold.get(p.code)||exp.get(p.code)||(extra&&extra.has(p.code)));
-  return {list:list.sort((a,b)=>(sold.get(b.code)||0)-(sold.get(a.code)||0)||a.name.localeCompare(b.name,'es')),exp,hidden:S.products.length-list.length};
+  return {list:list.sort((a,b)=>(sold.get(b.code)||0)-(sold.get(a.code)||0)||a.name.localeCompare(b.name,'es')),exp,hidden:S.products.length-list.length,ordered:false};
 }
 function filterBox(hidden){
   return `<div class="cg-find"><input data-cg-q value="${K.esc(S.form.q||'')}" placeholder="Buscar producto…" aria-label="Buscar producto">${hidden&&!S.form.all?`<button type="button" class="btn" data-cg-all>Ver todos (${K.num(hidden)} más)</button>`:''}</div>`;
@@ -160,27 +181,32 @@ function filterBox(hidden){
 const match=p=>!S.form.q||p.name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').includes(String(S.form.q).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''));
 
 /* ------------------------------------------------------------ entregar cartones */
+const totalText=t=>`${t.marked?`${K.plural(t.marked,'marcado','marcados')} · `:''}${t.cartons?cart(t.cartons):'0 cartones'} · ${K.plural(t.packs,'cajetilla','cajetillas')}`;
 function deliveryTotals(){
   const its=Object.entries(S.form.items).map(([code,v])=>({code,cartons:Number(v.cartons)||0,packs:Number(v.packs)||0,factor:S.products.find(p=>p.code===code)?.factor||10}));
   const cartons=its.reduce((s,i)=>s+i.cartons,0),packs=its.reduce((s,i)=>s+i.cartons*i.factor+i.packs,0);
-  return {its,cartons,packs};
+  return {its,cartons,packs,marked:its.filter(i=>i.cartons||i.packs).length};
 }
 function deliveryForm(){
   const f=S.form;
   const {list,exp,hidden}=sheetProducts(new Set(Object.keys(f.items)));
+  const q=new Map(quiebre().rows.map(r=>[r.code,r]));
   const rows=list.filter(match).map(p=>{
-    const v=f.items[p.code]||{cartons:0,packs:0},e=exp.get(p.code);
-    return `<div class="cg-line"><div class="cg-ln"><b>${K.esc(p.name)}</b><small>${e===undefined?'sin conteo todavía':`debería haber ${n(e)} en la vitrina`}${e!==undefined&&e<5?' · <b class="cg-neg">bajo</b>':''}</small></div>
+    const v=f.items[p.code]||{cartons:0,packs:0},e=exp.get(p.code),a=q.get(p.code),on=(v.cartons||v.packs)>0;
+    const info=a?(a.when==='zero'?'<b class="cg-neg">en 0 en la vitrina</b>':`<b class="${a.when==='today'?'cg-neg':'cg-warn'}">${a.when==='today'?'se acaba hoy':a.when==='tomorrow'?'se acaba mañana':`se acaba en ${a.inDays} días`}</b> · quedan ~${K.num(a.left)}`)
+      :e===undefined?'sin conteo todavía':`debería haber ${n(e)} en la vitrina`;
+    return `<div class="cg-line${on?' on':''}"><button type="button" class="cg-chk${on?' on':''}" data-cg-tick="${K.esc(p.code)}" aria-pressed="${on}" aria-label="Entregar ${K.esc(p.name)}">${on?K.svg(K.ICON.ok):''}</button><div class="cg-ln"><b>${K.esc(p.name)}</b><small>${info}${p.factor!==10?` · cartón de ${K.num(p.factor)}`:''}</small></div>
       <div class="cg-step"><button type="button" data-cg-step="${K.esc(p.code)}" data-d="-1" aria-label="Un cartón menos de ${K.esc(p.name)}">−</button><input data-cg-c="${K.esc(p.code)}" value="${v.cartons||''}" placeholder="0" inputmode="numeric" aria-label="Cartones de ${K.esc(p.name)}"><button type="button" data-cg-step="${K.esc(p.code)}" data-d="1" aria-label="Un cartón más de ${K.esc(p.name)}">+</button></div>
       <label class="cg-loose"><input data-cg-p="${K.esc(p.code)}" value="${v.packs||''}" placeholder="0" inputmode="numeric" aria-label="Cajetillas sueltas de ${K.esc(p.name)}"><small>sueltas</small></label></div>`;
   }).join('');
-  const t=deliveryTotals();
-  return `<h3>Entregar cartones</h3><p>Un cartón son ${K.esc(String(S.products[0]?.factor||10))} cajetillas. Se suma a lo que debería haber en la vitrina${K.portal.status==='missing'?'':' y a quien recibe le llega al portal para firmar'}.</p>
+  const t=deliveryTotals(),zero=list.filter(p=>q.get(p.code)?.when==='zero').length;
+  return `<h3>Entregar cartones</h3><p>Marca con el ticket lo que repones: cada ticket es 1 cartón (con − y + cambias la cantidad). Se suma a lo que debería haber en la vitrina${K.portal.status==='missing'?'':' y a quien recibe le llega al portal para firmar'}.</p>
     <div class="sx-grid3"><label class="sx-f">Recibe<select data-f="employeeId">${K.empOptions(f.employeeId,{blank:'Nadie en particular (a la vitrina)'})}</select></label>
       <label class="sx-f">Fecha<input type="date" data-f="date" value="${K.esc(f.date)}"></label><label class="sx-f">Hora<input type="time" data-f="time" value="${K.esc(f.time)}"></label></div>
-    ${filterBox(hidden)}<div class="cg-lines">${rows||'<p class="op-dim">No hay productos que coincidan.</p>'}</div>
+    ${filterBox(hidden)}<div class="cg-bulk">${zero?`<button type="button" class="btn" data-cg-mark="zero">Marcar los en 0 (${K.num(zero)})</button>`:''}${q.size>zero?`<button type="button" class="btn" data-cg-mark="alert">Marcar los que se acaban (${K.num(q.size)})</button>`:''}<button type="button" class="btn" data-cg-mark="all">Marcar todos</button><button type="button" class="btn" data-cg-mark="none">Ninguno</button></div>
+    <div class="cg-lines">${rows||'<p class="op-dim">No hay productos que coincidan.</p>'}</div>
     <div class="sx-err">${K.esc(S.error)}</div>
-    <div class="sx-mod-acts"><span class="cg-total" data-cg-total>${t.cartons?cart(t.cartons):'0 cartones'} · ${K.plural(t.packs,'cajetilla','cajetillas')}</span><button type="button" class="btn" data-op-close>Cancelar</button><button type="button" class="btn primary" data-cg-save${S.busy?' disabled':''}>${S.busy?'Guardando…':'Guardar entrega'}</button></div>`;
+    <div class="sx-mod-acts"><span class="cg-total" data-cg-total>${totalText(t)}</span><button type="button" class="btn" data-op-close>Cancelar</button><button type="button" class="btn primary" data-cg-save${S.busy?' disabled':''}>${S.busy?'Guardando…':'Guardar entrega'}</button></div>`;
 }
 async function saveDelivery(){
   const f=S.form,t=deliveryTotals();
@@ -207,16 +233,18 @@ function deliveryView(){
 }
 
 /* ------------------------------------------------------------ contar vitrina */
+const countTotal=()=>K.plural(Object.values(S.form?.counts||{}).reduce((s,v)=>s+Math.max(0,Math.round(K.parseNum(v)||0)),0),'cajetilla contada','cajetillas contadas');
 function countForm(){
   const f=S.form;
-  const {list,hidden}=sheetProducts(new Set(Object.keys(f.counts)));
+  const {list,hidden,ordered}=sheetProducts(new Set(Object.keys(f.counts)));
   const rows=list.filter(match).map(p=>`<div class="cg-line"><div class="cg-ln"><b>${K.esc(p.name)}</b></div><label class="cg-cnt"><input data-cg-n="${K.esc(p.code)}" value="${K.esc(f.counts[p.code]??'')}" placeholder="0" inputmode="numeric" aria-label="Cajetillas de ${K.esc(p.name)} en la vitrina"><small>cajetillas</small></label></div>`).join('');
   return `<h3>Contar vitrina</h3><p>Cuenta las cajetillas de cada producto que hay en la vitrina. Aquí no se muestra lo esperado, para que el conteo sea limpio. Lo que dejes vacío cuenta como 0.</p>
     <div class="sx-grid3"><label class="sx-f">Fecha<input type="date" data-f="date" value="${K.esc(f.date)}"></label><label class="sx-f">Hora<input type="time" data-f="time" value="${K.esc(f.time)}"></label>
       <label class="sx-f">Las ventas del POS de ese día<select data-f="moment">${K.opt([['close','Ya salieron: cuento al cierre'],['open','Van después: cuento antes de abrir']],f.moment)}</select></label></div>
-    ${filterBox(hidden)}<div class="cg-lines">${rows||'<p class="op-dim">No hay productos que coincidan.</p>'}</div>
+    ${filterBox(hidden)}<div class="cg-bulk"><button type="button" class="btn" data-cg-order>${ordered?'Cambiar el orden de mi planilla':'Ordenar como mi planilla'}</button><span class="op-dim">${ordered?'En el orden de tu planilla. ':''}Con Enter pasas al siguiente.</span></div>
+    <div class="cg-lines">${rows||'<p class="op-dim">No hay productos que coincidan.</p>'}</div>
     <div class="sx-err">${K.esc(S.error)}</div>
-    <div class="sx-mod-acts"><button type="button" class="btn" data-op-close>Cancelar</button><button type="button" class="btn primary" data-cg-save-count>Guardar conteo</button></div>`;
+    <div class="sx-mod-acts"><span class="cg-total" data-cg-ctotal>${countTotal()}</span><button type="button" class="btn" data-op-close>Cancelar</button><button type="button" class="btn primary" data-cg-save-count>Guardar conteo</button></div>`;
 }
 function saveCount(){
   const f=S.form,counts={};
@@ -239,14 +267,34 @@ function countView(){
     <div class="sx-mod-acts"><button type="button" class="btn rq-no" data-cg-rm-count style="margin-right:auto">Borrar conteo</button><button type="button" class="btn" data-op-close>Cerrar</button></div>`;
 }
 
+/* ------------------------------------------------------------ orden de la planilla */
+function orderForm(){
+  const f=S.form,by=new Map(S.products.map(p=>[p.code,p]));
+  const inList=f.order.filter(c=>by.has(c));
+  const rows=inList.map((c,i)=>`<div class="cg-line"><span class="cg-pos">${i+1}</span><div class="cg-ln"><b>${K.esc(by.get(c).name)}</b></div><div class="cg-ord"><button type="button" class="btn" data-cg-mv="${K.esc(c)}" data-d="-1" aria-label="Subir ${K.esc(by.get(c).name)}"${i?'':' disabled'}>↑</button><button type="button" class="btn" data-cg-mv="${K.esc(c)}" data-d="1" aria-label="Bajar ${K.esc(by.get(c).name)}"${i<inList.length-1?'':' disabled'}>↓</button><button type="button" class="btn" data-cg-rmo="${K.esc(c)}" aria-label="Sacar ${K.esc(by.get(c).name)}">✕</button></div></div>`).join('');
+  const set=new Set(inList);
+  const left=S.products.filter(p=>!set.has(p.code)&&match(p)).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  const add=left.map(p=>`<button type="button" class="cg-add" data-cg-add="${K.esc(p.code)}">${K.svg(K.ICON.plus)}${K.esc(p.name)}</button>`).join('');
+  return `<h3>Orden de mi planilla</h3><p>Toca los productos en el mismo orden en que salen en tu planilla de papel. Ese orden se usa al contar y al entregar.</p>
+    <div class="op-two cg-order"><div><h4>Mi planilla (${K.num(inList.length)})</h4><div class="cg-lines">${rows||'<p class="op-dim">Todavía vacía: toca los productos de la derecha, de arriba hacia abajo.</p>'}</div></div>
+      <div><h4>Toca para agregar al final</h4><div class="cg-find"><input data-cg-q value="${K.esc(f.q||'')}" placeholder="Buscar producto…" aria-label="Buscar producto"></div><div class="cg-lines cg-adds">${add||'<p class="op-dim">Están todos en la planilla.</p>'}</div></div></div>
+    <div class="sx-mod-acts">${inList.length?'<button type="button" class="btn rq-no" data-cg-clear style="margin-right:auto">Empezar de cero</button>':''}<button type="button" class="btn" data-cg-back>Volver</button><button type="button" class="btn primary" data-cg-save-order>Guardar orden</button></div>`;
+}
+
 /* ------------------------------------------------------------ ventana */
 const show=()=>{
   const f=S.form;
-  const html=f.kind==='delivery'?deliveryForm():f.kind==='count'?countForm():f.kind==='dview'?deliveryView():countView();
+  const html=f.kind==='delivery'?deliveryForm():f.kind==='count'?countForm():f.kind==='order'?orderForm():f.kind==='dview'?deliveryView():countView();
   K.modal(html,{wide:true,label:'Cuadre de cigarros'});
 };
 const nowHM=()=>{const d=new Date();return `${K.pad(d.getHours())}:${K.pad(d.getMinutes())}`};
-function openDelivery(){S.error='';S.busy=false;S.form={kind:'delivery',employeeId:'',date:K.today(),time:nowHM(),items:{},q:'',all:false};show()}
+function openDelivery(codes){
+  S.error='';S.busy=false;
+  // Los que están en 0 (o los del aviso) parten marcados con 1 cartón.
+  const mark=codes||quiebre().rows.filter(r=>r.when==='zero').map(r=>r.code),items={};
+  mark.forEach(c=>{items[c]={cartons:1,packs:0}});
+  S.form={kind:'delivery',employeeId:'',date:K.today(),time:nowHM(),items,q:'',all:false};show();
+}
 function openCount(){S.error='';const h=new Date().getHours();S.form={kind:'count',date:K.today(),time:nowHM(),moment:h<12?'open':'close',counts:{},q:'',all:false};show()}
 async function syncAcks(force){
   if(!force&&Date.now()-S.synced<20000)return;S.synced=Date.now();
@@ -262,6 +310,7 @@ K.view('cigarros',{
   open(){load();syncAcks()},
   click(t){
     if(t.hasAttribute('data-cg-new'))return openDelivery();
+    if(t.hasAttribute('data-cg-refill'))return openDelivery(quiebre().rows.map(r=>r.code));
     if(t.hasAttribute('data-cg-count'))return openCount();
     if(t.hasAttribute('data-cg-reload'))return load(true);
     if(t.dataset.cgSel){S.sel=t.dataset.cgSel;return render()}
@@ -276,15 +325,34 @@ K.view('cigarros',{
       const code=t.dataset.cgC??t.dataset.cgP,n=Math.max(0,Math.round(K.parseNum(t.value)||0));
       f.items[code]=f.items[code]||{cartons:0,packs:0};f.items[code][t.dataset.cgC!==undefined?'cartons':'packs']=n;
       const tt=deliveryTotals(),el=document.querySelector('.op-ov [data-cg-total]');
-      if(el)el.textContent=`${tt.cartons?cart(tt.cartons):'0 cartones'} · ${K.plural(tt.packs,'cajetilla','cajetillas')}`;
+      if(el)el.textContent=totalText(tt);
+      const line=t.closest('.cg-line'),v=f.items[code],on=(v.cartons||v.packs)>0;
+      if(line){line.classList.toggle('on',on);const b=line.querySelector('.cg-chk');if(b){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));b.innerHTML=on?K.svg(K.ICON.ok):''}}
     }
-    if(t.dataset.cgN!==undefined)f.counts[t.dataset.cgN]=t.value;
+    if(t.dataset.cgN!==undefined){f.counts[t.dataset.cgN]=t.value;const el=document.querySelector('.op-ov [data-cg-ctotal]');if(el)el.textContent=countTotal()}
   },
   modalChange(t){if(t.dataset.f&&S.form)S.form[t.dataset.f]=t.value},
   modalClick(t){
     const f=S.form;
     if(t.dataset.cgStep){const v=f.items[t.dataset.cgStep]||{cartons:0,packs:0};v.cartons=Math.max(0,(Number(v.cartons)||0)+Number(t.dataset.d));f.items[t.dataset.cgStep]=v;show();document.querySelector(`.op-ov [data-cg-step="${CSS.escape(t.dataset.cgStep)}"][data-d="${t.dataset.d}"]`)?.focus();return}
     if(t.hasAttribute('data-cg-all')){f.all=true;return show()}
+    if(t.dataset.cgTick){const c=t.dataset.cgTick,v=f.items[c]||{cartons:0,packs:0};f.items[c]=(v.cartons||v.packs)?{cartons:0,packs:0}:{cartons:1,packs:0};show();document.querySelector(`.op-ov [data-cg-tick="${CSS.escape(c)}"]`)?.focus();return}
+    if(t.dataset.cgMark){
+      const m=t.dataset.cgMark,q=quiebre().rows;
+      if(m==='none')f.items={};
+      else{const codes=m==='zero'?q.filter(r=>r.when==='zero').map(r=>r.code):m==='alert'?q.map(r=>r.code):sheetProducts(new Set(Object.keys(f.items))).list.filter(match).map(p=>p.code);
+        codes.forEach(c=>{const v=f.items[c];if(!v||!(v.cartons||v.packs))f.items[c]={cartons:1,packs:0}})}
+      return show();
+    }
+    if(t.hasAttribute('data-cg-order')){S.back=f;S.form={kind:'order',order:[...(K.appState()?.cigOrder||[])].map(String),q:''};return show()}
+    if(t.dataset.cgAdd){f.order.push(t.dataset.cgAdd);show();document.querySelector('.op-ov [data-cg-add]')?.focus();return}
+    if(t.dataset.cgRmo){f.order=f.order.filter(c=>c!==t.dataset.cgRmo);return show()}
+    if(t.dataset.cgMv){const i=f.order.indexOf(t.dataset.cgMv),j=i+Number(t.dataset.d);if(i>=0&&j>=0&&j<f.order.length){[f.order[i],f.order[j]]=[f.order[j],f.order[i]]}show();document.querySelector(`.op-ov [data-cg-mv="${CSS.escape(t.dataset.cgMv)}"][data-d="${t.dataset.d}"]`)?.focus();return}
+    if(t.hasAttribute('data-cg-clear')){f.order=[];return show()}
+    if(t.hasAttribute('data-cg-save-order')||t.hasAttribute('data-cg-back')){
+      if(t.hasAttribute('data-cg-save-order')){K.appState().cigOrder=f.order.slice();K.save();K.toast(f.order.length?'Orden de la planilla guardado':'Orden de la planilla borrado')}
+      S.form=S.back||null;S.back=null;if(S.form){S.form.q='';return show()}return K.closeModal();
+    }
     if(t.hasAttribute('data-cg-save'))return saveDelivery();
     if(t.hasAttribute('data-cg-save-count'))return saveCount();
     if(t.hasAttribute('data-cg-paper')){const d=K.list('cigDeliveries').find(x=>x.id===f.id);if(d){d.signedAt=new Date().toISOString();d.signedVia='papel';K.save()}K.closeModal();return render()}
@@ -301,5 +369,33 @@ K.view('cigarros',{
     }
   }
 });
-window.CigarettesUI={render,load,syncAcks,state:S};
+document.addEventListener('keydown',event=>{
+  const t=event.target;
+  if(event.key!=='Enter'||!t?.closest?.('.op-ov')||t.dataset?.cgN===undefined)return;
+  event.preventDefault();
+  const all=[...document.querySelectorAll('.op-ov [data-cg-n]')],next=all[all.indexOf(t)+1];
+  if(next){next.focus();next.select?.()}else document.querySelector('.op-ov [data-cg-save-count]')?.focus();
+});
+
+/* Aviso en la Bandeja ADMIN: solo lo urgente (en 0, se acaba hoy o mañana). */
+function renderInbox(){
+  const box=K.$('cigInboxCard');if(!box)return;
+  if(!K.isAdmin()||!C()||!K.$('admin-inbox')?.classList.contains('active')){if(!K.isAdmin())box.innerHTML='';return}
+  if(S.status!=='ready'){if(S.status==='idle')load(false,600000);box.innerHTML='';return}
+  const res=result();
+  const rows=res.open?quiebre(res).rows.filter(r=>r.when!=='days'):[];
+  if(!rows.length){box.innerHTML='';return}
+  const z=rows.filter(r=>r.when==='zero').length,h=rows.filter(r=>r.when==='today').length,m=rows.length-z-h;
+  const text=[z?`${K.plural(z,'marca','marcas')} en 0`:'',h?`${K.plural(h,'se acaba','se acaban')} hoy`:'',m?`${K.plural(m,'se acaba','se acaban')} mañana`:''].filter(Boolean).join(' · ');
+  box.innerHTML=`<div class="sx"><div class="sx-card cg-inbox"><span class="cg-bang" aria-hidden="true">!</span><span class="cg-what"><b>Cigarros: ${text}</b><small>${K.esc(rows.slice(0,3).map(r=>shortName(r.name)).join(', '))}${rows.length>3?` y ${K.num(rows.length-3)} más`:''}</small></span><button type="button" class="btn" data-cg-go>Ver y reponer</button></div></div>`;
+}
+function initInbox(){
+  const sec=K.$('admin-inbox'),box=K.$('cigInboxCard');if(!sec||!box)return;
+  box.addEventListener('click',e=>{if(e.target.closest('[data-cg-go]'))window.showView?.('cigarros')});
+  let was=false;
+  new MutationObserver(()=>{const a=sec.classList.contains('active');if(a&&!was){if(S.status==='ready')load(false,600000);renderInbox()}was=a}).observe(sec,{attributes:true,attributeFilter:['class']});
+  if(sec.classList.contains('active')){was=true;renderInbox()}
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initInbox);else initInbox();
+window.CigarettesUI={render,load,syncAcks,renderInbox,state:S};
 })();

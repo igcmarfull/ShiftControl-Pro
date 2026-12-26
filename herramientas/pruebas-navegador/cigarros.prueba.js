@@ -45,13 +45,18 @@ module.exports=async function({abrir,prueba}){
     // Entrega: 4 cartones de Rojo (con +) y 2 de Azul + 3 sueltas, a la trabajadora e0.
     await p.click('[data-cg-new]');
     await p.waitForSelector('.op-mod [data-cg-c="ROJO"]');
+    // Rojo y Azul están en 0 según el cuadre: parten marcados con 1 cartón.
+    assert.strictEqual(await p.inputValue('.op-mod [data-cg-c="ROJO"]'),'1');
+    assert.strictEqual(await p.inputValue('.op-mod [data-cg-c="AZUL"]'),'1');
+    assert.strictEqual(await p.inputValue('.op-mod [data-cg-c="WILD"]'),'');
+    await p.click('.op-mod [data-cg-mark="none"]');
     await p.selectOption('.op-mod [data-f="employeeId"]','e0');
     await p.fill('.op-mod [data-f="date"]','2026-12-17');
     await p.fill('.op-mod [data-f="time"]','08:10');
     for(let i=0;i<4;i++)await p.click('.op-mod [data-cg-step="ROJO"][data-d="1"]');
     await p.fill('.op-mod [data-cg-c="AZUL"]','2');
     await p.fill('.op-mod [data-cg-p="AZUL"]','3');
-    assert.match(await p.locator('.op-mod [data-cg-total]').innerText(),/6 cartones · 63 cajetillas/);
+    assert.match(await p.locator('.op-mod [data-cg-total]').innerText(),/2 marcados · 6 cartones · 63 cajetillas/);
     await foto(p,'cigarros-entrega.png','.op-mod');
     await p.click('.op-mod [data-cg-save]');
     await p.waitForTimeout(600);
@@ -137,6 +142,69 @@ module.exports=async function({abrir,prueba}){
     const w=await p.evaluate(()=>({doc:document.documentElement.scrollWidth,win:window.innerWidth}));
     assert.ok(w.doc<=w.win,JSON.stringify(w));
     await foto(p,'cigarros-movil.png','#cigarrosRoot');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('cigarros: aviso de quiebre, entrega con ticket, orden de la planilla y aviso en la Bandeja',async()=>{
+    const s0=require('./semilla.js')();
+    // Conteo del 18 al cierre: Rojo 30, Azul 4, Wild 0 (en 0). Ventas del 19: Rojo 11, Azul 4 → Azul queda en 0, Rojo 19.
+    s0.cigCounts=[{id:'c1',date:'2026-12-18',time:'22:00',moment:'close',counts:{ROJO:30,AZUL:4},by:'Admin Demo'}];
+    const p=await abrir({estado:s0,antes:stub(false)});
+    await ir(p,'cigarros');
+    await p.waitForSelector('#cigarrosRoot .cg-alert',{timeout:8000});
+    let txt=await p.locator('#cigarrosRoot .cg-alert').innerText();
+    assert.match(txt,/Se están quedando sin stock/);
+    assert.match(txt,/2 productos en 0 · 1 se acaba en 3 días o menos/,txt);
+    assert.match(txt,/Cigarrillo Demo Azul 20[\s\S]*en 0/,txt);
+    assert.match(txt,/Cigarrillo Demo Wild 20/,txt);
+    assert.match(txt,/Demo Rojo 20[\s\S]*quedan ~19 · vende 11 al día[\s\S]*se acaba mañana/,txt);
+    assert.match(txt,/se dejan de vender ≈ \$/,txt);
+    await foto(p,'cigarros-quiebre.png','#cigarrosRoot .cg-alert');
+    // «Entregar estos 3» abre la entrega con los tres marcados.
+    await p.click('#cigarrosRoot [data-cg-refill]');
+    await p.waitForSelector('.op-mod [data-cg-tick="AZUL"]');
+    assert.match(await p.locator('.op-mod [data-cg-total]').innerText(),/3 marcados · 3 cartones · 30 cajetillas/);
+    // Fuera Wild (se saca con el ticket).
+    await p.click('.op-mod [data-cg-tick="WILD"]');
+    assert.strictEqual(await p.getAttribute('.op-mod [data-cg-tick="ROJO"]','aria-pressed'),'true');
+    assert.strictEqual(await p.getAttribute('.op-mod [data-cg-tick="WILD"]','aria-pressed'),'false');
+    await foto(p,'cigarros-entrega-rapida.png','.op-mod');
+    await p.click('.op-mod [data-cg-save]');
+    await p.waitForTimeout(500);
+    let s=await estado(p);
+    assert.deepStrictEqual(s.cigDeliveries[0].items.map(i=>[i.code,i.cartons]).sort(),[['AZUL',1],['ROJO',1]]);
+    // Orden de la planilla: Wild, Azul, Rojo.
+    await p.click('#cigarrosRoot .sx-acts [data-cg-count]');
+    await p.waitForSelector('.op-mod [data-cg-order]');
+    await p.click('.op-mod [data-cg-order]');
+    await p.waitForSelector('.op-mod [data-cg-add="WILD"]');
+    for(const c of ['WILD','AZUL','ROJO'])await p.click(`.op-mod [data-cg-add="${c}"]`);
+    await p.click('.op-mod [data-cg-save-order]');
+    await p.waitForSelector('.op-mod [data-cg-n]');
+    assert.deepStrictEqual(await p.evaluate(()=>[...document.querySelectorAll('.op-mod [data-cg-n]')].map(i=>i.dataset.cgN)),['WILD','AZUL','ROJO']);
+    s=await estado(p);
+    assert.deepStrictEqual(s.cigOrder,['WILD','AZUL','ROJO']);
+    // Con Enter pasa al siguiente.
+    await p.fill('.op-mod [data-cg-n="WILD"]','0');
+    await p.press('.op-mod [data-cg-n="WILD"]','Enter');
+    assert.strictEqual(await p.evaluate(()=>document.activeElement.dataset.cgN),'AZUL');
+    await p.keyboard.type('9');
+    await p.keyboard.press('Enter');
+    await p.keyboard.type('15');
+    assert.match(await p.locator('.op-mod [data-cg-ctotal]').innerText(),/24 cajetillas contadas/);
+    await foto(p,'cigarros-conteo.png','.op-mod');
+    await p.click('.op-mod [data-op-close]');
+    // Aviso en la Bandeja ADMIN.
+    await ir(p,'admin-inbox');
+    await p.waitForSelector('#cigInboxCard .cg-inbox',{timeout:6000});
+    txt=await p.locator('#cigInboxCard').innerText();
+    assert.match(txt,/Cigarros: 1 marca en 0/,txt);
+    assert.match(txt,/Demo Wild 20/,txt);
+    await foto(p,'cigarros-bandeja.png','#cigInboxCard');
+    await p.click('#cigInboxCard [data-cg-go]');
+    await p.waitForTimeout(500);
+    assert.ok(await p.locator('#cigarros.active').count(),'no abrió el cuadre');
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });

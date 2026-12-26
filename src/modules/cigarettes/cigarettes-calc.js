@@ -79,7 +79,44 @@ function expectedNow(result){
   return m;
 }
 
-const api={addDays,stampOf,salesThrough,factorOf,delQty,prices,windowOf,compute,expectedNow};
+/* Aviso de quiebre: lo que debería quedar en la vitrina contra lo que vende cada producto al día (promedio de los
+   últimos `days` días con ventas guardadas). Si faltan días de ventas hasta hoy, se descuenta lo que se habría vendido
+   esos días (sin contar hoy). Lista los que ya están en 0 y los que se acaban en `within` días o menos. */
+function daysBetween(a,b){return Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/86400000)}
+function stockout(result,{sales=[],today,days=14,within=3,products=[]}={}){
+  const w=result?.open;if(!w||!today)return {rows:[],lostPerDay:0,lastSale:null};
+  const last=sales.reduce((m,r)=>r.sold_on>m?r.sold_on:m,'');
+  if(!last)return {rows:[],lostPerDay:0,lastSale:null};
+  const from=addDays(last,-(days-1)),seen=new Set(),qty=new Map();
+  sales.forEach(r=>{if(r.sold_on<from||r.sold_on>last)return;seen.add(r.sold_on);qty.set(String(r.pos_code),(qty.get(String(r.pos_code))||0)+(Number(r.qty)||0))});
+  const covered=Math.max(1,seen.size),gap=Math.max(0,daysBetween(last,today)-1);
+  const rows=[];
+  // Lo que se vende pero no está en el cuadre (se contó en 0 y nadie lo entregó) también está en 0.
+  const inRows=new Set(w.rows.map(r=>r.code));
+  const extra=products.filter(p=>!inRows.has(String(p.code))&&qty.get(String(p.code))).map(p=>({code:String(p.code),name:p.name,price:result.price?.get?.(String(p.code))||0,expected:0,sold:0,delivered:0,had:0}));
+  w.rows.concat(extra).forEach(r=>{
+    const rate=(qty.get(r.code)||0)/covered;
+    if(!rate&&r.expected>0)return;
+    if(!rate&&!(r.sold||r.delivered||r.had))return;
+    const left=Math.max(0,Math.round(r.expected-rate*gap));
+    const daysLeft=rate?left/rate:(left>0?Infinity:0);
+    if(left>0&&daysLeft>within)return;
+    const when=left<=0?'zero':daysLeft<1?'today':daysLeft<2?'tomorrow':'days';
+    rows.push({code:r.code,name:r.name,price:r.price,expected:r.expected,left,rate,daysLeft,when,inDays:Math.floor(daysLeft)});
+  });
+  rows.sort((a,b)=>a.daysLeft-b.daysLeft||b.rate-a.rate||a.name.localeCompare(b.name,'es'));
+  return {rows,lostPerDay:Math.round(rows.reduce((s,r)=>s+r.rate*(r.price||0),0)),lastSale:last,gap};
+}
+// Orden de la planilla: primero los códigos guardados (que existan), después el resto si `all`.
+function ordered(products,order,{all=true}={}){
+  const by=new Map(products.map(p=>[String(p.code),p]));
+  const first=(Array.isArray(order)?order:[]).map(String).filter(c=>by.has(c)).map(c=>by.get(c));
+  if(!all)return first;
+  const inOrder=new Set(first.map(p=>String(p.code)));
+  return first.concat(products.filter(p=>!inOrder.has(String(p.code))));
+}
+
+const api={addDays,stampOf,salesThrough,factorOf,delQty,prices,windowOf,compute,expectedNow,stockout,ordered,daysBetween};
 root.CigarCalc=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
