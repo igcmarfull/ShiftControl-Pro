@@ -236,6 +236,17 @@ module.exports=async function({abrir,prueba}){
     await r.context().close();
   });
 
+  await prueba('documentos: la vista previa del contrato queda dentro de su panel',async()=>{
+    const q=await abrir();
+    await ir(q,'documents');
+    await q.click('[data-dc="use:contrato"]');
+    await q.waitForSelector('#dcPage .dc-body');
+    const caja=await q.evaluate(()=>{const w=document.querySelector('.dc-sheetwrap').getBoundingClientRect(),h=document.getElementById('dcPage').getBoundingClientRect();return {w:[w.left,w.right],h:[h.left,h.right]}});
+    assert.ok(caja.h[0]>=caja.w[0]&&caja.h[1]<=caja.w[1]+1,`hoja fuera del panel: ${JSON.stringify(caja)}`);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('admin: ventas por hora (se guarda el conteo y se ve el mapa)',async()=>{
     // XLSX falso: devuelve filas del «Reporte de Transacciones Realizadas» sin descargar nada.
     const filas=[['18/12/2026 08:10:00','SI'],['18/12/2026 08:40:00','NO'],['18/12/2026 09:05:00','NO'],['19/12/2026 18:30:00','NO'],['20/12/2026 10:00:00','NO']];
