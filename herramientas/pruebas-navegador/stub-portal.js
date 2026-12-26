@@ -74,7 +74,7 @@
       signInWithPassword:async()=>({data:{user:USER,session:{user:USER}},error:null}),refreshSession:async()=>({data:{session:{user:USER}},error:null})},
     from:t=>{window.__calls.push('from:'+t);return builder(t)},
     rpc:(name,args)=>{window.__calls.push('rpc:'+name);return builder('rpc:'+name,args)},
-    storage:{from:()=>({createSignedUrl:async p=>{window.__pdfPath=p;return {data:{signedUrl:'about:blank#'+p},error:null}}})},functions:{invoke:async(n,o)=>{window.__calls.push('fn:'+n+':'+(o&&o.body&&o.body.event));return {data:null,error:null}}},
+    storage:{from:b=>({createSignedUrl:async p=>{window.__pdfPath=p;return {data:{signedUrl:'about:blank#'+p},error:null}},upload:async(p,blob,o)=>{(window.__uploads=window.__uploads||[]).push({bucket:b,path:p,type:o&&o.contentType,size:blob&&blob.size});return {data:{path:p},error:null}}})},functions:{invoke:async(n,o)=>{window.__calls.push('fn:'+n+':'+(o&&o.body&&o.body.event));return {data:null,error:null}}},
     channel:()=>({on(){return this},subscribe(){return this},unsubscribe(){}}),removeChannel(){}
   };
   window.supabase={createClient:()=>client};

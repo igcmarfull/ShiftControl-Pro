@@ -43,7 +43,7 @@
     });
     return b;
   }
-  const storageBucket={upload:async()=>({data:{},error:null}),createSignedUrl:async()=>({data:{signedUrl:''},error:null}),list:async()=>({data:[],error:null}),remove:async()=>({data:[],error:null}),getPublicUrl:()=>({data:{publicUrl:''}}),download:async()=>({data:null,error:null})};
+  const storageBucket={upload:async()=>({data:{},error:null}),createSignedUrls:async paths=>({data:(paths||[]).map(p=>({path:p,signedUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='})),error:null}),createSignedUrl:async()=>({data:{signedUrl:''},error:null}),list:async()=>({data:[],error:null}),remove:async()=>({data:[],error:null}),getPublicUrl:()=>({data:{publicUrl:''}}),download:async()=>({data:null,error:null})};
   window.__CHANNELS=[];
   const client={
     auth:{

@@ -1,0 +1,60 @@
+/* Rendiciones de isla (island-cash.js). Prefijo ic-. */
+.sx.ic .ic-day{align-items:center;gap:6px}
+.sx.ic .ic-day .field{width:auto;min-width:150px}
+.sx.ic .ic-day .btn{padding-left:10px;padding-right:10px}
+.sx.ic .ic-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr);gap:16px;align-items:start;margin-top:16px}
+.sx.ic .ic-side{display:flex;flex-direction:column;gap:16px}
+.sx.ic .ic-side .sx-card,.sx.ic .ic-grid>.sx-card{margin:0}
+.sx.ic .ic-t td{vertical-align:middle}
+.sx.ic .ic-t td small{display:block}
+.sx.ic .ic-r{cursor:pointer}
+.sx.ic .ic-r:hover td{background:color-mix(in srgb,var(--primary,#2f6fe0) 5%,transparent)}
+.sx.ic .ic-r:focus-visible{outline:2px solid var(--primary,#2f6fe0);outline-offset:-2px}
+.sx.ic .ic-cam svg,.ic-mod .ic-ph0 svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px;opacity:.65}
+.sx.ic .ic-d,.ic-mod .ic-d{font-weight:750;font-variant-numeric:tabular-nums}
+.sx.ic .ic-d.bad,.ic-mod .ic-d.bad{color:var(--danger,#c62f3b)}
+.sx.ic .ic-d.warn,.ic-mod .ic-d.warn{color:var(--warning,#b86e00)}
+.sx.ic .ic-d.ok,.ic-mod .ic-d.ok{color:var(--success,#16804a)}
+.sx.ic .ic-nv{display:block;font-size:12px;color:var(--muted,#64748b);margin-top:2px}
+.sx.ic .ic-t td:first-child{white-space:nowrap}
+.sx.ic .ic-t td:last-child{white-space:nowrap}
+.sx.ic .ic-nv.bad{color:var(--danger,#c62f3b)}
+.sx.ic .ic-miss td{color:var(--muted,#64748b)}
+.sx.ic .ic-pend{color:var(--warning,#b86e00)!important;font-weight:650}
+.sx.ic .ic-nov{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--border,#e2e8f0)}
+.sx.ic .ic-nov:first-of-type{border-top:0}
+.sx.ic .ic-nov b{display:block;font-size:13.5px}
+.sx.ic .ic-nov small{display:block;color:var(--muted,#64748b);font-size:12px}
+.sx.ic .ic-nov .btn{white-space:nowrap}
+.sx.ic .ic-rep{display:inline-block;margin-top:3px;font-style:normal;font-size:11.5px;font-weight:700;color:var(--warning,#b86e00)}
+.sx.ic .ic-msg{padding:8px 0;border-top:1px solid var(--border,#e2e8f0);font-size:13px}
+.sx.ic .ic-msg:first-of-type{border-top:0}
+.sx.ic .ic-msg b{display:block;font-size:12px;color:var(--muted,#64748b)}
+.sx.ic .ic-p td{padding-top:7px;padding-bottom:7px}
+.ic-inbox{width:100%;display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--border,#e2e8f0);border-radius:14px;padding:11px 14px;background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;margin-top:10px}
+.ic-inbox b{display:block;font-size:14px}
+.ic-inbox small{display:block;color:var(--muted,#64748b);font-size:12px}
+.ic-mod h4{margin:16px 0 6px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#64748b)}
+.ic-mod .ic-sum{border:1px solid var(--border,#e2e8f0);border-radius:14px;padding:10px 14px;margin-top:10px}
+.ic-mod .ic-li{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--border,#e2e8f0)}
+.ic-mod .ic-sum .ic-li{border-top:0}
+.ic-mod .ic-li b{display:block;font-size:14px}
+.ic-mod .ic-li small{display:block;color:var(--muted,#64748b);font-size:12.5px}
+.ic-mod .ic-li .n,.ic-mod .ic-l b{font-variant-numeric:tabular-nums}
+.ic-mod .ic-l{display:flex;justify-content:space-between;padding:5px 0;font-size:14px}
+.ic-mod .ic-tot{border-top:1px solid var(--border,#e2e8f0);margin-top:4px;padding-top:9px;font-weight:700}
+.ic-mod .ic-ph{width:52px;height:52px;border-radius:10px;overflow:hidden;display:grid;place-items:center;background:color-mix(in srgb,var(--muted,#64748b) 12%,transparent);color:var(--muted,#64748b);flex:none}
+.ic-mod .ic-ph img{width:100%;height:100%;object-fit:cover}
+.ic-mod .ic-ph0.none{font-size:10.5px;font-weight:650;text-align:center;line-height:1.1}
+.ic-mod .ic-env{display:flex;flex-wrap:wrap;gap:6px}
+.ic-mod .ic-env span{border:1px solid var(--border,#e2e8f0);border-radius:999px;padding:4px 10px;font-size:13px;font-variant-numeric:tabular-nums}
+.ic-mod .ic-note{margin:0;font-size:14px}
+.ic-mod .sx-f{display:grid;gap:6px;margin-top:14px}
+.ic-mod .sx-f textarea{width:100%;box-sizing:border-box}
+@media (max-width:1100px){.sx.ic .ic-grid{grid-template-columns:1fr}}
+@media (max-width:640px){
+  .sx.ic .sx-head{flex-wrap:wrap}
+  .sx.ic .ic-day{width:100%}
+  .sx.ic .ic-day .field{flex:1;min-width:0}
+  .sx.ic .ic-t th,.sx.ic .ic-t td{padding-left:6px;padding-right:6px}
+}
