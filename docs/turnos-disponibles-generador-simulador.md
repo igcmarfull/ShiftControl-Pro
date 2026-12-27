@@ -11,6 +11,8 @@ Tres cambios:
 
 ## 1. Turnos disponibles
 
+> Banco de reemplazos, monto por turno y «la primera que acepta»: ver `docs/banco-reemplazos.md`.
+
 ### Cómo funciona
 
 1. El administrador publica el turno. Hay dos formas:

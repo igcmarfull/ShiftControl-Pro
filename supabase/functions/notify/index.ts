@@ -2,6 +2,9 @@
 //
 // La app la invoca con supabaseClient.functions.invoke('notify', { body: { event, ... } })
 // Turnos disponibles: open_shift_published, open_shift_taken y open_shift_assigned (body.shiftId).
+// Banco de reemplazos (migración 20270129120000): el aviso de turno publicado va primero a las del banco que pueden ese
+// día y turno (si no hay ninguna, a todas las del área), con el monto; open_shift_assigned también lo manda la
+// trabajadora que tomó primero un turno «la primera que acepta».
 // Documentos para firmar: sign_doc_reminder (body.documentId) → quien no lo ha aceptado.
 // Combustible: fuel_report (body.reportId) → administración y jefa de isla si el informe del controlador
 // recién subido trae agua sobre el límite o un combustible que alcanza para pocos días.
@@ -219,7 +222,15 @@ export function expiringDocs(state: Record<string, unknown>, today: string): { n
 // Turnos disponibles (migración 20261229120000): a quién se avisa y qué se dice.
 // staff = administración y jefas del área; employeeIds = trabajadoras (por su ficha).
 type OpenNotice = { staff?: boolean; employeeIds?: string[]; title: string; body: string; tag: string };
-export function openShiftNotices(state: Record<string, unknown>, shiftId: string, event: string, takerId = ""): { area: string; shift: Record<string, unknown>; notices: OpenNotice[] } | null {
+type PoolRow = { employee_id: string; active?: boolean; days?: Record<string, string[]> };
+// Del banco, quiénes pueden ese día y turno (1 = lunes … 7 = domingo).
+export function poolFits(pool: PoolRow[], date: string, code: string): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
+  const w = new Date(`${date}T12:00:00Z`).getUTCDay(), k = String(w === 0 ? 7 : w);
+  return (pool || []).filter((r) => r && r.active !== false && (r.days?.[k] || []).map((c) => String(c).toUpperCase()).includes(String(code).toUpperCase())).map((r) => String(r.employee_id));
+}
+const fmtMoney = (v: number) => `$${Math.round(v).toLocaleString("es-CL")}`;
+export function openShiftNotices(state: Record<string, unknown>, shiftId: string, event: string, takerId = "", pool: PoolRow[] = []): { area: string; shift: Record<string, unknown>; notices: OpenNotice[] } | null {
   const list = (Array.isArray(state?.openShifts) ? state.openShifts : []) as Record<string, unknown>[];
   const o = list.find((x) => String(x?.id) === String(shiftId));
   if (!o) return null;
@@ -231,10 +242,15 @@ export function openShiftNotices(state: Record<string, unknown>, shiftId: string
   const takers = (Array.isArray(o.takers) ? o.takers : []) as Record<string, unknown>[];
   const tag = `abierto-${o.id}`;
   const status = String(o.status || "abierto");
+  const amount = Number(o.amount) > 0 ? ` · ${fmtMoney(Number(o.amount))}` : "";
+  const first = o.mode === "first";
+  const areaIds = employees.filter((e) => e?.active !== false && areaOfEmployee(e) === area && String(e.id) !== String(o.replacedEmployeeId || "")).map((e) => String(e.id));
+  const fit = poolFits(pool, date, String(o.code || "")).filter((id) => areaIds.includes(id));
   if (event === "open_shift_published") {
     if (status !== "abierto") return null;
-    const ids = employees.filter((e) => e?.active !== false && areaOfEmployee(e) === area && String(e.id) !== String(o.replacedEmployeeId || "")).map((e) => String(e.id));
-    return { area, shift: o, notices: [{ employeeIds: ids, title: "Hay un turno disponible", body: `${when}: ${what}. Si te calza, ofrécete en tu portal.`, tag }] };
+    const ids = fit.length ? fit : areaIds;
+    const ask = first ? "La primera que lo toma en su portal se lo queda." : "Si te calza, ofrécete en tu portal.";
+    return { area, shift: o, notices: [{ employeeIds: ids, title: fit.length ? "¿Puedes cubrir un turno?" : "Hay un turno disponible", body: `${when}: ${what}${amount}. ${ask}`, tag }] };
   }
   if (event === "open_shift_taken") {
     const t = takers.find((x) => String(x?.employeeId) === String(takerId));
@@ -242,6 +258,14 @@ export function openShiftNotices(state: Record<string, unknown>, shiftId: string
     const name = String(t.name || employees.find((e) => String(e.id) === String(takerId))?.name || "Una trabajadora");
     const n = takers.length;
     return { area, shift: { ...o, takenAt: t.at }, notices: [{ staff: true, title: "Se ofrecieron para un turno", body: `${name} quiere el ${what} del ${when}.${n > 1 ? ` Ya son ${n} interesadas.` : ""} Elige en Solicitudes → Turnos disponibles.`, tag }] };
+  }
+  if (event === "open_shift_assigned" && o.autoAssigned) {
+    if (status !== "asignado" || !o.assignedTo || (takerId && String(o.assignedTo) !== String(takerId))) return null;
+    const name = String(employees.find((e) => String(e.id) === String(o.assignedTo))?.name || "Una trabajadora");
+    const others = (fit.length ? fit : areaIds).filter((id) => id !== String(o.assignedTo));
+    const notices: OpenNotice[] = [{ staff: true, title: "Turno cubierto", body: `${name} tomó el ${what} del ${when}. Pasa solo a la planificación.`, tag }];
+    if (others.length) notices.push({ employeeIds: others, title: "Ese turno ya se tomó", body: `El ${what} del ${when} ya lo tomó una compañera. Gracias igual.`, tag });
+    return { area, shift: o, notices };
   }
   if (event === "open_shift_assigned") {
     if (status !== "asignado" || !o.assignedTo) return null;
@@ -708,9 +732,17 @@ async function handle(req: Request): Promise<Response> {
   if (event === "open_shift_published" || event === "open_shift_taken" || event === "open_shift_assigned") {
     const pref = event === "open_shift_taken" ? prefs.events.requests : event === "open_shift_assigned" ? prefs.events.answers : prefs.events.shifts;
     if (!pref) return skip("apagado");
-    const r = openShiftNotices(state, String(body.shiftId || ""), event, caller.employeeId || "");
+    let pool: PoolRow[] = [];
+    if (event !== "open_shift_taken") {
+      const { data: rows, error: poolError } = await db.from("relief_pool").select("employee_id, active, days").eq("company_id", caller.companyId);
+      if (!poolError) pool = (rows || []) as PoolRow[];
+    }
+    const r = openShiftNotices(state, String(body.shiftId || ""), event, caller.role === "WORKER" ? caller.employeeId || "" : "", pool);
     if (!r) return skip("sin turno disponible");
-    if (event === "open_shift_taken") {
+    if (event === "open_shift_assigned" && caller.role === "WORKER") {
+      if (!r.shift.autoAssigned || String(r.shift.assignedTo) !== String(caller.employeeId)) return jsonResponse({ error: "No autorizado." }, 403);
+      if (!recent(r.shift.assignedAt)) return skip("sin cambio nuevo");
+    } else if (event === "open_shift_taken") {
       if (caller.role !== "WORKER") return jsonResponse({ error: "No autorizado." }, 403);
       const me = emp(caller.employeeId);
       if (!me || areaOfEmployee(me) !== r.area) return jsonResponse({ error: "No autorizado." }, 403);

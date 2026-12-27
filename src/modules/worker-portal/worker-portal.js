@@ -371,18 +371,20 @@ function openCard(m){
   if(!list.length)return '';
   const rank=o=>o.assignedToMe?0:o.mine?2:o.reason?3:1;
   const sorted=list.slice().sort((a,b)=>rank(a)-rank(b)||String(a.date).localeCompare(String(b.date)));
-  const can=list.filter(o=>!o.reason&&!o.mine&&!o.assignedToMe).length;
+  const can=list.filter(o=>!o.reason&&!o.mine&&!o.assignedToMe&&!o.declined).length;
   const head=can?`${can===1?'1 puedes tomar':`${can} puedes tomar`}`:list.some(o=>o.assignedToMe)?'tienes uno asignado':list.some(o=>o.mine)?'esperando respuesta':'ninguno te calza';
   return `<section class="wp-card wp-offers wp-open"><div class="wp-h"><b>Turnos disponibles</b><span>${esc(head)}</span></div>${sorted.slice(0,5).map(o=>{
     const l=openShiftLine(o,m);
     const busy=S.taking===o.id;
     let foot;
-    if(o.assignedToMe)foot='<p class="wp-offer-ok ok">Es tuyo: ya quedó en tu planificación.</p>';
+    if(o.assignedToMe)foot=o.auto?'<p class="wp-offer-ok ok">Es tuyo: lo tomaste primero. Tu jefatura ya sabe.</p>':'<p class="wp-offer-ok ok">Es tuyo: ya quedó en tu planificación.</p>';
     else if(o.mine)foot=`<div class="wp-open-b"><p class="wp-offer-ok">Te ofreciste. Tu jefatura elige y te avisamos.</p><button type="button" class="wp-ghost" data-wp-drop="${esc(o.id)}"${busy?' disabled':''}>${busy?'…':'Retirarme'}</button></div>`;
     else if(o.reason)foot=`<p class="wp-open-no">${svg('x')}${esc(o.reason)}</p>`;
-    else foot=`<button type="button" class="wp-primary" data-wp-take="${esc(o.id)}"${busy?' disabled':''}>${svg('plus')}Lo quiero</button>`;
-    const others=o.takers&&!o.mine&&!o.assignedToMe?`<small>${o.takers===1?'1 compañera ya se ofreció':`${o.takers} compañeras ya se ofrecieron`}</small>`:'';
-    return `<div class="wp-offer${o.reason&&!o.mine?' off':''}"><div class="wp-offer-t">${chip(o.code)}<div><b>${esc(l.title)}</b><small>${l.sub}</small>${o.note?`<small class="wp-note">«${esc(o.note)}»</small>`:''}${others}</div></div>${foot}</div>`;
+    else if(o.declined)foot=`<div class="wp-open-b"><p class="wp-offer-ok">Avisaste que esta vez no puedes.</p><button type="button" class="wp-ghost" data-wp-take="${esc(o.id)}"${busy?' disabled':''}>Sí puedo</button></div>`;
+    else foot=`<div class="wp-open-yn"><button type="button" class="wp-ghost" data-wp-decline="${esc(o.id)}"${busy?' disabled':''}>Esta vez no puedo</button><button type="button" class="wp-primary" data-wp-take="${esc(o.id)}"${busy?' disabled':''}>${svg(o.mode==='first'?'check':'plus')}${o.mode==='first'?'Tomo el turno':'Lo quiero'}</button></div>`;
+    const others=o.takers&&!o.mine&&!o.assignedToMe&&o.mode!=='first'?`<small>${o.takers===1?'1 compañera ya se ofreció':`${o.takers} compañeras ya se ofrecieron`}</small>`:'';
+    const extra=!o.assignedToMe&&!o.reason?[o.amount?`<em class="wp-open-pay">${esc(money(o.amount))}</em>`:'',o.mode==='first'?'<em class="wp-open-first">La primera que acepta se lo queda</em>':'',o.fits?'<em class="wp-open-fit">Calza con tu banco</em>':''].filter(Boolean).join(''):'';
+    return `<div class="wp-offer${o.reason&&!o.mine?' off':''}"><div class="wp-offer-t">${chip(o.code)}<div><b>${esc(l.title)}</b><small>${l.sub}</small>${extra?`<span class="wp-open-tags">${extra}</span>`:''}${o.note?`<small class="wp-note">«${esc(o.note)}»</small>`:''}${others}</div></div>${foot}</div>`;
   }).join('')}</section>`;
 }
 function takeHtml(m){
@@ -390,12 +392,27 @@ function takeHtml(m){
   if(!o)return '<p class="wp-sub">Ese turno ya no está disponible.</p>';
   const l=openShiftLine(o,m);
   const busy=S.taking===o.id;
-  const hours=l.sh?C.hoursText(l.sh.hours-(l.sh.minutes>360?0.5:0)):'';
+  const first=o.mode==='first';
+  const pay=o.amount?`<li>${svg('check')}<span>Se paga ${esc(money(o.amount))} como jornada adicional.</span></li>`:'';
   return `<div class="wp-take">${chip(o.code)}<div><b>${esc(l.title)}</b><small>${l.sub}</small></div></div>
-    <ul class="wp-take-l"><li>${svg('check')}<span>Te cabe en tu jornada semanal${hours?` (suma ${esc(hours)})`:''}, con tu descanso de 12 horas.</span></li>
-    <li>${svg('users')}<span>Pueden ofrecerse otras compañeras: tu jefatura elige y te avisamos.</span></li>
-    <li>${svg('cal')}<span>Si te lo dan, aparece en tus turnos. Hasta entonces puedes retirarte.</span></li></ul>
-    <div class="wp-offer-b"><button type="button" class="wp-ghost" data-wp-close>Ahora no</button><button type="button" class="wp-primary" data-wp-take-ok="${esc(o.id)}"${busy?' disabled':''}>${svg('check')}${busy?'Enviando…':'Me ofrezco'}</button></div>`;
+    <ul class="wp-take-l">${pay}
+    ${first?`<li>${svg('users')}<span>La primera que acepta se lo queda: si confirmas, el turno es tuyo al tiro.</span></li>
+    <li>${svg('cal')}<span>Después de tomarlo, si no puedes ir, habla con tu jefatura.</span></li>`
+    :`<li>${svg('users')}<span>Pueden ofrecerse otras compañeras: tu jefatura elige y te avisamos.</span></li>
+    <li>${svg('cal')}<span>Si te lo dan, aparece en tus turnos. Hasta entonces puedes retirarte.</span></li>`}</ul>
+    <div class="wp-offer-b"><button type="button" class="wp-ghost" data-wp-close>Ahora no</button><button type="button" class="wp-primary" data-wp-take-ok="${esc(o.id)}"${busy?' disabled':''}>${svg('check')}${busy?'Enviando…':first?'Tomo el turno':'Me ofrezco'}</button></div>`;
+}
+// «Esta vez no puedo» (migración 20270129120000). Sin la función, avisa y nada más cambia.
+async function declineShift(id){
+  if(!id||S.taking)return;
+  S.taking=id;render();
+  try{
+    const {error}=await client().rpc('worker_portal_decline_shift',{p_key:stateKey(),p_id:id});
+    if(error)throw error;
+    S.open=S.open.map(o=>o.id===id?{...o,declined:true}:o);
+    toast('Listo. Gracias por avisar.');
+  }catch(error){toast(missingFunction(error)?'Esta opción todavía no está activa en el servidor.':friendly(error))}
+  S.taking='';render();
 }
 async function takeShift(id,take){
   if(!id||S.taking)return;
@@ -404,11 +421,12 @@ async function takeShift(id,take){
   try{
     const {data,error}=await client().rpc('worker_portal_take_shift',{p_key:stateKey(),p_id:id,p_take:take});
     if(error)throw error;
-    if(take)window.ShiftControlPush?.send?.('open_shift_taken',{shiftId:id});
-    S.open=S.open.map(o=>o.id===id&&data?{...o,...data}:o);
+    const mineNow=take&&data?.status==='asignado'&&data?.assignedToMe;
+    if(take)window.ShiftControlPush?.send?.(mineNow?'open_shift_assigned':'open_shift_taken',{shiftId:id});
+    S.open=S.open.map(o=>o.id===id&&data?{...o,...data,declined:false}:o);
     S.taking='';
     if(S.sheet==='take'){S.sheet=null;S.takeId=''}
-    toast(take?'Listo. Le avisamos a tu jefatura.':'Listo. Te retiraste de ese turno.');
+    toast(mineNow?'¡Listo! El turno es tuyo. Le avisamos a tu jefatura.':take?'Listo. Le avisamos a tu jefatura.':'Listo. Te retiraste de ese turno.');
     S.openState='ok';loadOpen();
   }catch(error){
     S.taking='';
@@ -1034,6 +1052,7 @@ function onClick(event){
   if(ds.wpSwap){answerSwap(ds.wpSwap,ds.wpAns==='si');return}
   if(ds.wpTake){S.takeId=ds.wpTake;S.sheet='take';render();root.querySelector('[data-wp-sheet]')?.focus({preventScroll:true});return}
   if(ds.wpTakeOk){takeShift(ds.wpTakeOk,true);return}
+  if(ds.wpDecline){declineShift(ds.wpDecline);return}
   if(ds.wpSign){S.signId=ds.wpSign;S.signRead=false;S.sheet='sign';render();root.querySelector('[data-wp-sheet]')?.focus({preventScroll:true});return}
   if(ds.wpRead!==undefined){S.signRead=!S.signRead;render();return}
   if(ds.wpSignOk){signDoc(ds.wpSignOk);return}

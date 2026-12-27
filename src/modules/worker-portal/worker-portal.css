@@ -535,6 +535,15 @@ body.worker-mode>*:not(#workerPortal):not(.wp-toast):not(script):not(style):not(
 #workerPortal .wp-open-b{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
 #workerPortal .wp-open-b button{margin:0;min-height:38px;padding:0 14px}
 #workerPortal .wp-offer-ok.ok{color:var(--ok,#1f9d55);background:color-mix(in srgb,var(--ok,#1f9d55) 12%,transparent)}
+/* Banco de reemplazos (migración 20270129120000): monto, «la primera que acepta» y «esta vez no puedo». */
+#workerPortal .wp-open-yn{display:grid;grid-template-columns:auto 1fr;gap:8px}
+#workerPortal .wp-open-yn button{margin:0;min-height:42px}
+#workerPortal .wp-open-yn .wp-ghost{padding:0 12px;font-size:13px}
+#workerPortal .wp-open-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+#workerPortal .wp-open-tags em{font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 8px;background:color-mix(in srgb,var(--muted) 12%,transparent);color:var(--muted)}
+#workerPortal .wp-open-tags .wp-open-pay{color:var(--ok,#1f9d55);background:color-mix(in srgb,var(--ok,#1f9d55) 13%,transparent);font-variant-numeric:tabular-nums}
+#workerPortal .wp-open-tags .wp-open-first{color:var(--primary,#1d4ed8);background:color-mix(in srgb,var(--primary,#1d4ed8) 12%,transparent)}
+#workerPortal .wp-open-tags .wp-open-fit{color:var(--warn,#b86e00);background:color-mix(in srgb,var(--warn,#b86e00) 13%,transparent)}
 #workerPortal .wp-take{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center}
 #workerPortal .wp-take b{display:block;font-size:16px}
 #workerPortal .wp-take small{display:block;color:var(--muted);font-size:13px;margin-top:2px}

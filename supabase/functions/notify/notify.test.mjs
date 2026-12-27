@@ -117,6 +117,29 @@ await ok('turnos disponibles: a quién se avisa', async () => {
   assert.strictEqual(N.openShiftNotices(state, 'os2', 'open_shift_published'), null, 'ya asignado');
 });
 
+await ok('banco de reemplazos: primero a las del banco, con monto, y «la primera que acepta»', async () => {
+  const state = { settings: {}, employees: [
+    { id: 'e1', name: 'Ana Demo', area: 'Isla' }, { id: 'e2', name: 'Bea Demo', area: 'Isla' }, { id: 'e5', name: 'Eva Demo', area: 'Isla' },
+    { id: 'e3', name: 'Cata Demo', area: 'Tienda' }],
+    openShifts: [
+      { id: 'b1', date: '2026-12-23', code: 'B', area: 'ISLA', status: 'abierto', mode: 'first', amount: 35000, takers: [] },
+      { id: 'b2', date: '2026-12-23', code: 'B', area: 'ISLA', status: 'asignado', mode: 'first', autoAssigned: true, assignedTo: 'e1', takers: [{ employeeId: 'e1' }] }] };
+  // 23-12-2026 es miércoles (3).
+  const pool = [{ employee_id: 'e1', days: { 3: ['B'] } }, { employee_id: 'e2', days: { 3: ['C'] } }, { employee_id: 'e3', days: { 3: ['B'] } }, { employee_id: 'e5', active: false, days: { 3: ['B'] } }];
+  assert.deepStrictEqual(N.poolFits(pool, '2026-12-23', 'B'), ['e1', 'e3']);
+  const pub = N.openShiftNotices(state, 'b1', 'open_shift_published', '', pool);
+  assert.deepStrictEqual(pub.notices[0].employeeIds, ['e1'], 'solo la del banco del área que puede');
+  assert.strictEqual(pub.notices[0].title, '¿Puedes cubrir un turno?');
+  assert.match(pub.notices[0].body, /\$35\.000\. La primera que lo toma en su portal se lo queda\./);
+  const all = N.openShiftNotices(state, 'b1', 'open_shift_published', '', []);
+  assert.deepStrictEqual(all.notices[0].employeeIds, ['e1', 'e2', 'e5'], 'sin banco, a todas las del área');
+  const asg = N.openShiftNotices(state, 'b2', 'open_shift_assigned', 'e1', []);
+  assert.strictEqual(asg.notices[0].staff, true);
+  assert.match(asg.notices[0].body, /Ana Demo tomó el turno B/);
+  assert.deepStrictEqual(asg.notices[1].employeeIds, ['e2', 'e5']);
+  assert.strictEqual(N.openShiftNotices(state, 'b2', 'open_shift_assigned', 'e2', []), null, 'no la tomó ella');
+});
+
 await ok('recordatorio de documento: activas sin firma', async () => {
   const state = { employees: [{ id: 'e1', active: true }, { id: 'e2' }, { id: 'e3', active: false }, { id: 'e4', active: 'false' }] };
   assert.deepStrictEqual(N.signReminderTargets(state, ['e1']), ['e2']);
