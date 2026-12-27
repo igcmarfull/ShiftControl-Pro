@@ -58,3 +58,6 @@
   .sx.ic .ic-day .field{flex:1;min-width:0}
   .sx.ic .ic-t th,.sx.ic .ic-t td{padding-left:6px;padding-right:6px}
 }
+
+.ic-x{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:11px;font-weight:700;color:var(--warning,#b86e00);background:color-mix(in srgb,var(--warning,#b86e00) 16%,transparent);vertical-align:1px;white-space:nowrap}
+.ic-xt{color:var(--warning,#b86e00);font-weight:700}

@@ -57,6 +57,7 @@ function due(date){
   all.forEach(p=>{const w=W?.shiftWindow?.(date,p.code,settings);(w&&w.end.getTime()>now?later:ended).push(p)});
   return {ended,later};
 }
+const extraOf=r=>!planned(String(r.shift_date).slice(0,10)).some(p=>p.employeeId===String(r.employee_id)&&p.code===String(r.shift_code).toUpperCase());
 const nameOf=r=>K.empById(r.employee_id)?.name||r.employee_name||'Atendedora';
 const statusOf=r=>{
   if(r.reviewed_at)return ['revisada','info'];
@@ -77,6 +78,8 @@ function render(){
   if(S.status==='missing'){root.innerHTML=`<div class="sx op ic">${head}<div class="sx-card"><div class="sx-empty"><span class="sx-ico info">${K.svg(ICO.cash)}</span><b>Falta activar la rendición en la base</b>Aplica la migración <code>20270127120000_rendicion_isla.sql</code> en Supabase. Mientras tanto el portal no muestra la rendición y todo lo demás funciona igual.</div></div></div>`;return}
   if(S.status==='error'){root.innerHTML=`<div class="sx op ic">${head}<div class="sx-card"><p class="op-note op-warn">${K.esc(S.message)} <button type="button" class="btn" data-ic-reload>Reintentar</button></p></div></div>`;return}
   const plan=due(S.date),day=C().day(S.rows,plan.ended,S.date);
+  const planKeys=new Set(planned(S.date).map(p=>`${p.employeeId}|${p.code}`));
+  const isExtra=r=>!planKeys.has(`${String(r.employee_id)}|${String(r.shift_code).toUpperCase()}`);
   const sentKeys=new Set(day.list.map(r=>`${r.employee_id}|${String(r.shift_code).toUpperCase()}`));
   const later=plan.later.filter(p=>!sentKeys.has(`${p.employeeId}|${p.code}`));
   const month=S.date.slice(0,7),fg=C().fugas(S.rows,month);
@@ -86,7 +89,7 @@ function render(){
     ${K.kpi('Fugas sin pagar del mes',K.money(fg.amount),fg.count?K.plural(fg.count,'fuga','fugas'):'ninguna',fg.count?'bad':'')}</div>`;
   const rows=day.list.map(r=>{
     const [st,tone]=statusOf(r),nov=(r.data?.novedades||[]).map(novText).join(' · ');
-    return `<tr class="ic-r" data-ic-open="${K.esc(r.id)}" data-op-click tabindex="0"><td><b>Turno ${K.esc(r.shift_code)}</b><small>${K.esc(SHIFT_NAME[r.shift_code]||'')}</small></td><td>${K.esc(nameOf(r))}${nov?`<small class="ic-nv${/fuga/.test(nov)?' bad':''}">${K.esc(nov)}</small>`:''}</td>
+    return `<tr class="ic-r" data-ic-open="${K.esc(r.id)}" data-op-click tabindex="0"><td><b>Turno ${K.esc(r.shift_code)}</b><small>${K.esc(SHIFT_NAME[r.shift_code]||'')}</small></td><td>${K.esc(nameOf(r))}${isExtra(r)?' <span class="ic-x" title="No estaba en la planificación de ese día">turno extra</span>':''}${nov?`<small class="ic-nv${/fuga/.test(nov)?' bad':''}">${K.esc(nov)}</small>`:''}</td>
       <td class="n">${K.money(r.rendible)}${r.data?.rendible_photo?` <span class="ic-cam" title="Con foto del papel">${K.svg(ICO.photo)}</span>`:''}</td><td class="n">${K.money(r.brinks_total)}</td><td class="n">${K.money(r.envelope_total)}</td>
       <td class="n ic-d ${C().tone(Number(r.difference)||0)}">${signed(r.difference)}</td><td class="n">${K.chip(st,tone)}</td></tr>`;
   }).join('')+day.missing.map(p=>`<tr class="ic-miss"><td><b>Turno ${K.esc(p.code)}</b><small>${K.esc(SHIFT_NAME[p.code]||'')}</small></td><td>${K.esc(K.nameOf(p.employeeId))}</td><td colspan="4" class="ic-pend">No ha enviado la rendición</td><td class="n">${K.chip('pendiente','warn')}</td></tr>`).join('')
@@ -135,7 +138,7 @@ function detail(){
     return `<div class="ic-li">${pic(n.photo,NOV[n.type]||'Novedad')}<div><b>${K.esc(NOV[n.type]||'Novedad')}${n.time?` · ${K.esc(n.time)}`:''}</b><small>${K.esc(body)}</small></div>${n.type==='surtidor'?(inc?K.chip('incidencia creada','ok'):`<button type="button" class="btn" data-ic-inc="${K.esc(r.id)}" data-i="${i}">Crear incidencia</button>`):''}</div>`;
   }).join('');
   const [st,tone]=statusOf(r);
-  K.modal(`<div class="op-mod ic-mod"><div class="sx-ph"><div><h3>${K.esc(nameOf(r))} · turno ${K.esc(r.shift_code)}</h3><p class="sx-sub">${K.esc(cap(K.wdm(r.shift_date)))} · enviada a las ${K.esc(K.hm(r.created_at))}</p></div>${K.chip(st,tone)}</div>
+  K.modal(`<div class="op-mod ic-mod"><div class="sx-ph"><div><h3>${K.esc(nameOf(r))} · turno ${K.esc(r.shift_code)}</h3><p class="sx-sub">${K.esc(cap(K.wdm(r.shift_date)))} · enviada a las ${K.esc(K.hm(r.created_at))}${extraOf(r)?' · <b class="ic-xt">turno extra: no estaba en la planificación</b>':''}</p></div>${K.chip(st,tone)}</div>
     <div class="ic-sum"><div class="ic-li">${pic(d.rendible_photo,'Papel con el rendible')}<div><b>Rendible</b><small>Según su papel</small></div><b class="n">${K.money(r.rendible)}</b></div>
       <div class="ic-l"><span>Brinks (${(d.brinks||[]).length})</span><b>${K.money(r.brinks_total)}</b></div><div class="ic-l"><span>Sobre${r.envelope_number?` N° ${K.esc(r.envelope_number)}`:''}</span><b>${K.money(r.envelope_total)}</b></div>
       <div class="ic-l ic-tot"><span>Diferencia</span><b class="ic-d ${C().tone(diff)}">${K.esc(C().diffText(diff,K.money))}</b></div></div>

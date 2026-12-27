@@ -30,6 +30,19 @@ const portalTests=async function({abrir,prueba}){
     await marca(p);await foto(p,'isla-portal-tarjeta.png','.wp-is-card');
     await p.click('[data-wp-is-open]');
     await p.waitForSelector('[data-wp-sheet="isla"]');
+    // El turno va arriba: el de su planificación, y se puede cambiar (turno extra).
+    let head=await p.locator('.wp-is-head').innerText();
+    assert.ok(/Turno B · hoy/.test(head)&&/de tu planificación/.test(head)&&/Cambiar/.test(head),head);
+    assert.strictEqual(await p.locator('.wp-is-head .wp-is-shift').count(),0);
+    await p.click('[data-wp-is-pick]');
+    await p.click('[data-wp-is-code="C"]');
+    head=await p.locator('.wp-is-head').innerText();
+    assert.ok(/Turno C · hoy/.test(head)&&/turno extra · no está en tu planificación/.test(head),head);
+    await foto(p,'isla-portal-turno.png','[data-wp-sheet="isla"]');
+    await p.click('[data-wp-is-code="B"]');
+    await p.click('[data-wp-is-pick]');
+    assert.strictEqual(await p.locator('.wp-is-head .wp-is-shift').count(),0);
+    assert.ok(/de tu planificación/.test(await p.locator('.wp-is-head').innerText()));
     // Rendible con foto.
     await p.fill('[data-wp-is-f="rendible"]','1044100');
     assert.strictEqual(await p.inputValue('[data-wp-is-f="rendible"]'),'1.044.100');
@@ -77,6 +90,7 @@ const portalTests=async function({abrir,prueba}){
     assert.ok(/Rendible\s+\$1\.044\.100/.test(txt)&&/Brinks \(3 depósitos\)\s+\$1\.000\.000/.test(txt)&&/Sobre N° 0418\s+\$42\.600/.test(txt)&&/Faltan \$1\.500/.test(txt),txt);
     assert.ok(/se fue sin pagar \$15\.000 · surtidor 4 · Diésel/.test(txt),txt);
     assert.ok(/Falta alguna foto/.test(txt));
+    assert.strictEqual(await p.locator('.wp-is-shift').count(),0,'el turno se cambia arriba, no en Enviar');
     await p.click('[data-wp-is-send]');
     assert.ok(/Marca la confirmación/.test(await p.locator('[data-wp-sheet="isla"]').innerText()));
     await p.check('[data-wp-is-f="confirm"]');
@@ -182,6 +196,24 @@ const adminTests=async function({abrir,prueba}){
     txt=await p.locator('#rendicionesIslaRoot').innerText();
     assert.ok(/Rendiciones del día\s+1 de 5\s+4 faltan por rendir/i.test(txt),txt.slice(0,600));
     assert.strictEqual((txt.match(/No ha enviado la rendición/g)||[]).length,4);
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
+  await prueba('rendiciones de isla: marca el turno extra (no estaba en la planificación)',async()=>{
+    const semilla=require('./semilla.js')();
+    // e3 no tiene turno el 20-12 en la semilla: su rendición es de un turno extra.
+    const filas=[FILAS[0],{...FILAS[1],id:'x1',employee_id:'e3',employee_name:'Demo Extra',shift_code:'C',reviewed_at:null,links:{}}];
+    const p=await abrir({estado:semilla,antes:`window.__TABLES={island_rendiciones:${JSON.stringify(filas)}};`});
+    await ir(p,'rendicionesIsla');
+    await p.waitForSelector('.ic-t',{timeout:5000});
+    assert.strictEqual(await p.locator('tr[data-ic-open="x1"] .ic-x').innerText(),'turno extra');
+    assert.strictEqual(await p.locator('tr[data-ic-open="r1"] .ic-x').count(),0);
+    await marca(p);await foto(p,'isla-admin-extra.png','.ic-t');
+    await p.click('tr[data-ic-open="x1"]');
+    await p.waitForSelector('.ic-mod');
+    assert.ok(/turno extra: no estaba en la planificación/.test(await p.locator('.ic-mod').innerText()));
+    await p.click('.ic-mod [data-op-close]');
     assert.deepStrictEqual(p.errores,[]);
     await p.context().close();
   });

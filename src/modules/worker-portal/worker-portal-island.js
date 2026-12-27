@@ -8,7 +8,7 @@
 'use strict';
 
 const BUCKET='island-cash';
-const R={state:'',info:null,step:0,d:null,busy:'',error:'',up:{}};
+const R={state:'',info:null,step:0,d:null,busy:'',error:'',up:{},pick:false};
 const Calc=()=>window.IslandCashCalc;
 const WPC=()=>window.WorkerPortalCalc;
 const money=v=>`$${Math.round(Number(v)||0).toLocaleString('es-CL')}`;
@@ -65,6 +65,7 @@ const isIsland=api=>{
   const area=String(R.info.area||api.model()?.emp?.area||'').toUpperCase();
   return !/TIENDA/.test(area);
 };
+const inPlan=(api,date,code)=>(api.model()?.plans||[]).some(p=>p&&p.date===date&&String(p.code||'').toUpperCase()===code);
 const sentFor=(date,code)=>(R.info?.recent||[]).find(r=>String(r.shift_date).slice(0,10)===date&&String(r.shift_code).toUpperCase()===code)||null;
 
 /* ------------------------------------------------------------ tarjeta en Inicio */
@@ -137,10 +138,7 @@ function stepEnviar(api){
   const line=(a,b,cls='')=>`<div class="wp-is-l ${cls}"><span>${a}</span><b>${b}</b></div>`;
   const nov=d.novedades.map(n=>n.type==='fuga'?`se fue sin pagar${digits(n.amount)?` ${money(digits(n.amount))}`:''}`:n.type==='surtidor'?`surtidor ${String(n.pump||'').replace(/^surtidor\s*/i,'')}`.trim():'otra novedad');
   const noPhoto=!d.rendiblePhoto||d.brinks.some(b=>!b.photo);
-  return `<p class="wp-hint">Revisa antes de enviar. Después de enviada ya no se puede cambiar.</p>
-    <div class="wp-is-shift">${['A','B','C'].map(c=>`<button type="button" class="${d.code===c?'on':''}" data-wp-is-code="${c}">Turno ${c}</button>`).join('')}
-      <select data-wp-is-f="date" aria-label="Fecha del turno">${[-1,0,1].map(o=>{const v=Calc().addDays(isoOf(new Date()),o);return `<option value="${v}"${d.date===v?' selected':''}>${esc(dayText(v))}</option>`}).join('')}</select></div>
-    ${sentFor(d.date,d.code)?`<p class="wp-is-err">Ya enviaste la rendición del turno ${esc(d.code)} de ${esc(dayText(d.date))}. Revisa el turno.</p>`:''}
+  return `<p class="wp-hint">Revisa antes de enviar, también el turno de arriba. Después de enviada ya no se puede cambiar.</p>
     <section class="wp-is-box">${line('Rendible',money(t.rendible))}${line(`Brinks (${d.brinks.length} ${d.brinks.length===1?'depósito':'depósitos'})`,money(t.brinks))}${line(`Sobre${d.envNumber?` N° ${esc(d.envNumber)}`:''}`,money(t.envelope))}
       ${line('Diferencia',esc(t.rendible?Calc().diffText(t.diff,money):'Falta el rendible'),`wp-is-dif ${tone}`)}</section>
     <section class="wp-is-box">${line('Novedades',String(d.novedades.length))}${nov.length?`<small class="wp-is-sm">${esc(nov.join(' · '))}</small>`:''}</section>
@@ -149,11 +147,20 @@ function stepEnviar(api){
     ${R.error?`<p class="wp-is-err" role="alert">${esc(R.error)}</p>`:''}
     <button type="button" class="wp-primary wp-is-next" data-wp-is-send${R.busy||Object.values(R.up).some(Boolean)?' disabled':''}>${svg('check')}${R.busy==='send'?'Enviando…':'Enviar rendición'}</button>`;
 }
+function shiftHead(api){
+  const {esc}=api,d=R.d,planned=inPlan(api,d.date,d.code);
+  const tag=planned?'<small class="wp-is-tag">de tu planificación</small>':'<small class="wp-is-tag extra">turno extra · no está en tu planificación</small>';
+  const picker=R.pick?`<div class="wp-is-shift">${['A','B','C'].map(c=>`<button type="button" class="${d.code===c?'on':''}" data-wp-is-code="${c}">Turno ${c}</button>`).join('')}
+      <select data-wp-is-f="date" aria-label="Fecha del turno">${[-1,0,1].map(o=>{const v=Calc().addDays(isoOf(new Date()),o);return `<option value="${v}"${d.date===v?' selected':''}>${esc(dayText(v))}</option>`}).join('')}</select></div>`:'';
+  return `<section class="wp-is-box wp-is-head"><div class="wp-is-hrow"><div><b data-wp-is-cur>Turno ${esc(d.code)} · ${esc(dayText(d.date))}</b>${tag}</div>
+      <button type="button" class="wp-is-chg" data-wp-is-pick aria-expanded="${!!R.pick}">${R.pick?'Listo':'Cambiar'}</button></div>${picker}
+    ${sentFor(d.date,d.code)?`<p class="wp-is-err">Ya enviaste la rendición del turno ${esc(d.code)} de ${esc(dayText(d.date))}. Elige otro turno.</p>`:''}</section>`;
+}
 function sheet(api){
   if(!R.d)R.d=loadDraft(api)||emptyDraft(api);
   const steps=['Rendir','Novedades','Enviar'];
   const tabs=`<div class="wp-is-tabs" role="tablist">${steps.map((s,i)=>`<button type="button" role="tab" class="${R.step===i?'on':''}" aria-selected="${R.step===i}" data-wp-is-step="${i}">${i<R.step?api.svg('check'):''}${s}</button>`).join('')}</div>`;
-  return `<div class="wp-is">${tabs}<p class="wp-is-sub">Turno ${api.esc(R.d.code)} · ${api.esc(dayText(R.d.date))}</p>${[stepRendir,stepNovedades,stepEnviar][R.step](api)}</div>`;
+  return `<div class="wp-is">${tabs}${shiftHead(api)}${[stepRendir,stepNovedades,stepEnviar][R.step](api)}</div>`;
 }
 
 /* ------------------------------------------------------------ acciones */
@@ -231,11 +238,12 @@ function removeItem(api,key){
   card(api){return card(api)},
   sheets:{isla:['Rendición de isla',api=>sheet(api)]},
   click(api,ds){
-    if(ds.wpIsOpen!==undefined){R.d=loadDraft(api)||emptyDraft(api);R.step=0;R.error='';api.openSheet('isla');return true}
+    if(ds.wpIsOpen!==undefined){R.d=loadDraft(api)||emptyDraft(api);R.step=0;R.error='';R.pick=!inPlan(api,R.d.date,R.d.code);api.openSheet('isla');return true}
     if(ds.wpIsStep!==undefined){R.step=Number(ds.wpIsStep)||0;R.error='';api.render();document.querySelector('#workerPortal [data-wp-sheet]')?.scrollTo(0,0);return true}
     if(ds.wpIsAddb!==undefined){R.d.brinks.push({id:uuid().slice(0,8),voucher:'',amount:'',time:hhmm(new Date()),photo:''});saveDraft(api);api.render();return true}
     if(ds.wpIsAddn){R.d.novedades.push({id:uuid().slice(0,8),type:ds.wpIsAddn,time:hhmm(new Date()),plate:'',amount:'',pump:'',text:'',photo:''});saveDraft(api);api.render();return true}
     if(ds.wpIsDel){removeItem(api,ds.wpIsDel);return true}
+    if(ds.wpIsPick!==undefined){R.pick=!R.pick;api.render();return true}
     if(ds.wpIsCode){R.d.code=ds.wpIsCode;R.error='';saveDraft(api);api.render();return true}
     if(ds.wpIsSend!==undefined){send(api);return true}
     return false;
