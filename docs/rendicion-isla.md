@@ -20,7 +20,7 @@ La hoja tiene tres pasos:
 
 El borrador queda guardado en el teléfono hasta que se envía (si se cierra la hoja o se recarga la página, sigue donde estaba). Las fotos se achican a 1600 px y se suben al momento de sacarlas.
 
-Las atendedoras de tienda no ven la tarjeta. La planilla de tienda viene después.
+Las atendedoras de tienda no ven la tarjeta: ellas llenan la planilla de tienda (`docs/planilla-tienda.md`).
 
 ## En la administración
 

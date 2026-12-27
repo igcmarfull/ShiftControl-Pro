@@ -1,0 +1,6 @@
+/* Planillas de tienda (store-sheet.js). Usa los estilos ic-* de island-cash.css; aquí solo lo propio (st-). */
+.st-mod .st-cig{font-size:13px;width:100%;min-width:0!important}
+.st-mod .st-cig td,.st-mod .st-cig th{padding-top:5px;padding-bottom:5px}
+.st-mod .st-cig .st-odd td{color:var(--danger,#c62f3b)}
+.st-mod .sx-sub{margin:6px 0 0}
+.st-mod .ic-l small{font-size:12px}

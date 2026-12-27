@@ -1,0 +1,29 @@
+/* Portal · Planilla de tienda (worker-portal-tienda.js). Usa los estilos wp-is-* de la rendición de isla. */
+#workerPortal .wp-ts-card .wp-h span{font-size:12px;color:var(--muted);font-weight:650}
+#workerPortal .sh-tienda{gap:10px}
+#workerPortal .wp-ts .wp-is-tabs{grid-template-columns:repeat(4,1fr)}
+#workerPortal .wp-ts .wp-is-tabs button{font-size:12px;padding:9px 2px}
+#workerPortal .wp-ts-prog{font-size:12px;color:var(--muted);font-weight:700}
+#workerPortal .wp-ts-pbar{height:5px;border-radius:3px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden}
+#workerPortal .wp-ts-pbar i{display:block;height:100%;background:var(--primary);border-radius:3px;transition:width .2s}
+#workerPortal .wp-ts-hd{display:grid;grid-template-columns:1fr 64px 42px;gap:8px;font-size:10.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+#workerPortal .wp-ts-hd span:nth-child(2){text-align:center}#workerPortal .wp-ts-hd span:nth-child(3){text-align:right}
+#workerPortal .wp-ts-it{display:grid;grid-template-columns:1fr 64px 42px;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+#workerPortal .wp-ts-nm{min-width:0}
+#workerPortal .wp-ts-nm b{display:block;font-size:13.5px;line-height:1.25}
+#workerPortal .wp-ts-nm small{display:block;font-size:11.5px;color:var(--muted)}
+#workerPortal .wp-ts-nm em{font-style:normal;color:var(--primary);font-weight:750}
+#workerPortal .wp-ts-it input{text-align:center;font-weight:750;padding:8px 4px!important;font-variant-numeric:tabular-nums}
+#workerPortal .wp-ts-sold{text-align:right;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+#workerPortal .wp-ts-it.odd .wp-ts-sold{color:var(--bad);font-weight:750}
+#workerPortal .wp-ts-cons{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding-top:6px;border-top:1px solid var(--line)}
+#workerPortal .wp-ts-det{grid-column:1/-1;padding:7px 9px!important;font-size:13.5px!important}
+#workerPortal .wp-ts-buy{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;padding-top:6px;border-top:1px solid var(--line)}
+#workerPortal .wp-ts-bf{display:grid;gap:5px;min-width:0}
+#workerPortal .wp-ts-bf input{padding:7px 9px!important;font-size:13.5px!important}
+#workerPortal .wp-ts-pl{padding:0 4px;font-size:13px;color:var(--muted)}
+#workerPortal .wp-is-next small{font-weight:650;opacity:.85}
+@media (max-width:380px){
+  #workerPortal .wp-ts-buy{grid-template-columns:auto 1fr auto}
+  #workerPortal .wp-ts-buy .wp-is-del{grid-column:3}
+}
