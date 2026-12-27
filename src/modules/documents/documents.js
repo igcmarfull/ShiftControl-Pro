@@ -58,7 +58,7 @@ function libraryHtml(){
   return `<div class="dc-head"><h1>Documentos</h1><p>Modelos de contratos, finiquitos, cartas y constancias con el membrete de Prosercom. Elige un modelo, completa los datos y descárgalo en PDF o Word, listo para imprimir y firmar.</p></div>
     <div class="dc-tools"><input type="search" id="dcSearch" placeholder="Buscar un modelo…" value="${esc(S.q)}" autocomplete="off">${chips}</div>
     <div class="dc-cards">${cards||'<p class="dc-empty">No hay modelos que coincidan.</p>'}</div>
-    <p class="dc-note">Los modelos son un punto de partida. Un asesor laboral debería revisar una vez cada uno antes de darlo por oficial. La app genera el documento: la firma y la ratificación (notaría o Inspección del Trabajo) siguen siendo trámite tuyo. Nada de lo que escribes aquí se guarda en el servidor.</p>`;
+    <p class="dc-note">Los modelos son un punto de partida. Un asesor laboral debería revisar una vez cada uno antes de darlo por oficial. La app genera el documento: la firma y la ratificación (notaría o Inspección del Trabajo) siguen siendo trámite tuyo. Lo que escribes no se guarda, salvo los contratos, anexos y amonestaciones que guardes en la ficha (quedan en Gestión de personas).</p>`;
 }
 function fieldHtml(field){
   const value=S.values[field.key];
@@ -88,8 +88,23 @@ function formHtml(){
   return `<div class="dc-head"><button type="button" class="dc-btn" data-dc="back">← Volver a Documentos</button><h1>${esc(t.name)}</h1><p>Completa los datos. Lo que escribes aparece resaltado en la vista previa. Los datos que faltan quedan como línea en blanco.</p></div>
     ${S.message?`<p class="dc-err">${esc(S.message)}</p>`:''}
     <div class="dc-split"><div class="dc-form"><h3>Datos del documento</h3><div class="dc-grid" id="dcFields">${picker}${formFieldsHtml()}</div>
-      <div class="dc-acts"><button type="button" class="dc-btn pri" data-dc="pdf">Imprimir / guardar PDF</button><button type="button" class="dc-btn" data-dc="docx"${S.busy?' disabled':''}>${S.busy?'Generando…':'Descargar Word'}</button></div></div>
+      <div class="dc-acts"><button type="button" class="dc-btn pri" data-dc="pdf">Imprimir / guardar PDF</button><button type="button" class="dc-btn" data-dc="docx"${S.busy?' disabled':''}>${S.busy?'Generando…':'Descargar Word'}</button></div>${hrActs()}</div>
       <div class="dc-sheetwrap"><p class="dc-pv">Vista previa · hoja carta</p><div class="dc-page" id="dcPage"></div><p class="dc-pages" id="dcPages"></p></div></div>`;
+}
+// Gestión de personas: contrato, anexo y amonestación se pueden guardar en la ficha y mandar a su portal para firmar.
+function hrActs(){
+  const kind=window.HRUI?.kindOfTemplate?.(S.tpl?.id);
+  if(!kind)return '';
+  if(!S.employeeId)return '<p class="dc-hrnote">Elige a la persona de la lista para guardarlo en su ficha y enviarlo a su portal.</p>';
+  return `<div class="dc-acts dc-hr"><button type="button" class="dc-btn pri" data-dc="hrsend"${S.hrBusy?' disabled':''}>${S.hrBusy?'Enviando…':kind==='warning'?'Guardar y enviar para acusar recibo':'Guardar y enviar a firmar'}</button><button type="button" class="dc-btn" data-dc="hrsave"${S.hrBusy?' disabled':''}>Solo guardar en la ficha</button></div>
+    <p class="dc-hrnote">Queda en Gestión de personas. En su portal lo lee completo y ${kind==='warning'?'acusa recibo':'lo firma'}.</p>`;
+}
+async function hrSave(send){
+  if(S.hrBusy||!window.HRUI)return;
+  S.hrBusy=true;render();
+  try{await window.HRUI.saveFromDocuments({tplId:S.tpl.id,employeeId:S.employeeId,values:{...S.values},doc:currentDoc(),send})}
+  catch(error){console.error(error);S.message=error?.message||'No se pudo guardar.'}
+  S.hrBusy=false;render();
 }
 function renderPreview(){
   const holder=$('dcPage');
@@ -127,6 +142,10 @@ function pickEmployee(id){
     S.tpl.fields.filter(field=>field.auto).forEach(field=>{
       if(map[field.auto]){S.values[field.key]=map[field.auto];S.auto.add(field.key)}
     });
+    // Otros datos de la ficha que algunos modelos piden (domicilio, AFP, salud…), si están anotados.
+    const extra={address:employee.address,afp:employee.afp,health:employee.healthSystem,birth:employee.birth,nationality:employee.nationality,civil:employee.civil,
+      netSalary:employee.netSalary?String(employee.netSalary):''};
+    S.tpl.fields.filter(field=>!field.auto&&extra[field.key]).forEach(field=>{S.values[field.key]=extra[field.key];S.auto.add(field.key)});
   }
   render();
 }
@@ -284,6 +303,8 @@ function onClick(event){
   else if(action==='cat'){S.cat=arg;render()}
   else if(action==='pdf')printDoc();
   else if(action==='docx')downloadDocx();
+  else if(action==='hrsend')hrSave(true);
+  else if(action==='hrsave')hrSave(false);
 }
 function init(){
   const section=$('documents');

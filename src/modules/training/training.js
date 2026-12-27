@@ -172,5 +172,12 @@ K.view('capacitaciones',{
     if(t.hasAttribute('data-tr-save-tpl')){const tpl=K.obj('inductionTemplates');tpl[S.form.role]=fromText(S.form.text).map(x=>({phase:x.phase,text:x.text,sign:x.sign}));K.save();K.closeModal();render();K.toast('Plantilla guardada: se usa en las inducciones nuevas');return}
   }
 });
-window.TrainingUI={render,syncAcks};
+// Desde Gestión de personas: abre la inducción nueva de esa persona (área y fecha de ingreso desde su ficha).
+function newInduction(empId){
+  K.go('capacitaciones');
+  const e=K.empById(empId);
+  S.form={kind:'ind',employeeId:empId||'',role:/tienda/i.test(e?.area||'')?'tienda':'isla',start:/^\d{4}-\d{2}-\d{2}$/.test(e?.start||'')?e.start:K.today(),buddyId:''};S.error='';
+  setTimeout(show,80);
+}
+window.TrainingUI={render,syncAcks,newInduction};
 })();

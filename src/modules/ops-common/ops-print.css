@@ -1,0 +1,25 @@
+/* Hojas para imprimir de ops-print.js */
+#printPortal .opp-page{font:12px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#101828;page-break-after:always;break-after:page;padding:4mm 2mm}
+#printPortal .opp-page:last-child{page-break-after:auto;break-after:auto}
+#printPortal .opp-head{border-bottom:2px solid #101828;padding-bottom:8px;margin-bottom:14px}
+#printPortal .opp-head small{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#475467}
+#printPortal .opp-head h1{font-size:19px;margin:2px 0 2px}
+#printPortal .opp-head p{margin:0;color:#475467}
+#printPortal .opp-page h2{font-size:14px;margin:16px 0 6px}
+#printPortal .opp-page table{width:100%;border-collapse:collapse;margin:6px 0 10px}
+#printPortal .opp-page th,#printPortal .opp-page td{border-bottom:1px solid #d0d5dd;padding:5px 6px;text-align:left;vertical-align:top}
+#printPortal .opp-page th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:#475467}
+#printPortal .opp-page td.n,#printPortal .opp-page th.n{text-align:right;font-variant-numeric:tabular-nums}
+#printPortal .opp-page tr.tot td{font-weight:700;border-top:2px solid #101828}
+#printPortal .opp-page .opp-note{font-size:10.5px;color:#475467;margin-top:10px}
+#printPortal .opp-page .opp-pre{white-space:pre-wrap;font-size:11.5px}
+#printPortal .opp-page .opp-sign{display:flex;gap:40px;margin-top:46px}
+#printPortal .opp-page .opp-sign div{flex:1;border-top:1px solid #101828;padding-top:4px;text-align:center;font-size:11px}
+#printPortal .opp-page .opp-cert{text-align:center;padding-top:40mm}
+#printPortal .opp-page .opp-cert h1{font-size:28px;margin:0 0 18px}
+#printPortal .opp-page .opp-cert p{font-size:14px;margin:6px 0}
+#printPortal .opp-page .opp-cert b.big{display:block;font-size:22px;margin:14px 0}
+#printPortal .opp-page .opp-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0 12px}
+#printPortal .opp-page .opp-kpis div{border:1px solid #d0d5dd;border-radius:6px;padding:7px 8px}
+#printPortal .opp-page .opp-kpis small{display:block;font-size:9.5px;text-transform:uppercase;color:#475467}
+#printPortal .opp-page .opp-kpis b{font-size:15px}

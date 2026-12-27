@@ -1,0 +1,9 @@
+/* Portal: documentos para firmar (worker-portal-rrhh.js) */
+.wp-rr-text{white-space:pre-wrap;font-size:13.5px;line-height:1.5;max-height:46vh;overflow:auto;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--text);margin:8px 0 10px}
+#workerPortal .wp-sheet label.wp-rr-chk,.wp-rr-chk{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;font-weight:650;margin:10px 0 12px;font-size:14px;color:var(--text);text-transform:none;letter-spacing:0}
+#workerPortal .wp-sheet label.wp-rr-chk input,.wp-rr-chk input{width:22px;height:22px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--primary)}
+.wp-rr-ok{display:flex;align-items:center;gap:8px;color:var(--ok);font-weight:650;margin:8px 0}
+.wp-rr-ok svg{width:18px;height:18px;flex:none}
+.wp-rr-row{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;padding:10px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--text);font:inherit;cursor:pointer}
+.wp-rr-row:first-of-type{border-top:0}
+.wp-rr-row small{color:var(--muted)}
