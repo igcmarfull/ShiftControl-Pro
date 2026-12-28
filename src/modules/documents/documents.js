@@ -234,23 +234,30 @@ function buildDocx(lib,doc,logo){
   const noBorders={top:none,bottom:none,left:none,right:none};
   const align={justify:AlignmentType.JUSTIFIED,right:AlignmentType.RIGHT,center:AlignmentType.CENTER};
   const runs=list=>list.map(run=>new TextRun({text:run.text,bold:!!run.b,font:FONT,size:SIZE}));
+  // Anchos en twips (no en %): Gmail y Google Docs dibujan las columnas según la grilla de la tabla, y con % la
+  // grilla queda en ~2 mm y el logo y las firmas no se ven. Ancho útil = carta (12240) − márgenes (2 × 1300).
+  const PAGE_W=9640;
+  const dx=pct=>Math.round(PAGE_W*pct/100);
+  const tableW=pct=>({size:dx(pct),type:WidthType.DXA});
+  const cellW=pct=>({size:dx(pct),type:WidthType.DXA});
   const children=[];
   Render().withKeep(doc.blocks).forEach(block=>{
     if(block.t==='title'||block.t==='heading')children.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:dens==='roomy'?360:120,after:dens==='roomy'?420:240},children:[new TextRun({text:block.text,bold:true,color:BLUE,font:'Arial',size:27,characterSpacing:20})]}));
     else if(block.t==='p')children.push(new Paragraph({keepNext:!!block.keep,keepLines:true,alignment:align[block.align]||AlignmentType.LEFT,indent:block.indent?{left:440}:undefined,spacing:{after:block.after!==undefined?block.after*15:AFTER,line:LINE},children:runs(block.runs)}));
     else if(block.t==='table'){
-      const cell=(text,opts={})=>new TableCell({width:{size:opts.size,type:WidthType.PERCENTAGE},shading:opts.head?{fill:'E8EFFB'}:undefined,margins:{top:50,bottom:50,left:100,right:100},borders:{top:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},bottom:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},left:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},right:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'}},children:[new Paragraph({alignment:opts.center?AlignmentType.CENTER:AlignmentType.LEFT,spacing:{after:0},children:[new TextRun({text:String(text),bold:!!opts.head,font:opts.head?'Arial':FONT,size:opts.head?19:SIZE})]})]});
+      const cell=(text,opts={})=>new TableCell({width:cellW(opts.size),shading:opts.head?{fill:'E8EFFB'}:undefined,margins:{top:50,bottom:50,left:100,right:100},borders:{top:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},bottom:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},left:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},right:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'}},children:[new Paragraph({alignment:opts.center?AlignmentType.CENTER:AlignmentType.LEFT,spacing:{after:0},children:[new TextRun({text:String(text),bold:!!opts.head,font:opts.head?'Arial':FONT,size:opts.head?19:SIZE})]})]});
       const sizes=[64,18,18];
-      children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},rows:[new TableRow({tableHeader:true,cantSplit:true,children:block.head.map((text,i)=>cell(text,{head:true,size:sizes[i],center:i>0}))}),...block.body.map(row=>new TableRow({cantSplit:true,children:row.map((text,i)=>cell(text,{size:sizes[i],center:i>0}))}))]}));
+      children.push(new Table({width:tableW(100),columnWidths:sizes.map(dx),rows:[new TableRow({tableHeader:true,cantSplit:true,children:block.head.map((text,i)=>cell(text,{head:true,size:sizes[i],center:i>0}))}),...block.body.map(row=>new TableRow({cantSplit:true,children:row.map((text,i)=>cell(text,{size:sizes[i],center:i>0}))}))]}));
       children.push(new Paragraph({spacing:{after:80},children:[]}));
     }
-    else if(block.t==='amounts')children.push(new Table({width:{size:82,type:WidthType.PERCENTAGE},indent:{size:440,type:WidthType.DXA},borders:{...noBorders,insideHorizontal:none,insideVertical:none},rows:block.rows.map(row=>new TableRow({children:[
-      new TableCell({borders:{...noBorders,top:row.bold?{style:BorderStyle.SINGLE,size:6,color:'555555'}:none},width:{size:72,type:WidthType.PERCENTAGE},children:[new Paragraph({children:[new TextRun({text:row.label,bold:!!row.bold,font:FONT,size:SIZE})]})]}),
-      new TableCell({borders:{...noBorders,top:row.bold?{style:BorderStyle.SINGLE,size:6,color:'555555'}:none},width:{size:28,type:WidthType.PERCENTAGE},children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:row.amount,bold:!!row.bold,font:FONT,size:SIZE})]})]})]}))}));
+    else if(block.t==='amounts')children.push(new Table({width:tableW(82),columnWidths:[dx(82*0.72),dx(82*0.28)],indent:{size:440,type:WidthType.DXA},borders:{...noBorders,insideHorizontal:none,insideVertical:none},rows:block.rows.map(row=>new TableRow({children:[
+      new TableCell({borders:{...noBorders,top:row.bold?{style:BorderStyle.SINGLE,size:6,color:'555555'}:none},width:{size:dx(82*0.72),type:WidthType.DXA},children:[new Paragraph({children:[new TextRun({text:row.label,bold:!!row.bold,font:FONT,size:SIZE})]})]}),
+      new TableCell({borders:{...noBorders,top:row.bold?{style:BorderStyle.SINGLE,size:6,color:'555555'}:none},width:{size:dx(82*0.28),type:WidthType.DXA},children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({text:row.amount,bold:!!row.bold,font:FONT,size:SIZE})]})]})]}))}));
     else if(block.t==='sign'){
       children.push(new Paragraph({keepNext:true,spacing:{before:SIGN_BEFORE,after:0},children:[]}));
       const n=block.cols.length;
-      children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:{...noBorders,insideHorizontal:none,insideVertical:none},rows:[new TableRow({cantSplit:true,children:block.cols.map(col=>new TableCell({borders:noBorders,width:{size:Math.floor(100/n),type:WidthType.PERCENTAGE},verticalAlign:VerticalAlign.TOP,
+      // Entre columnas queda un espacio, para que las líneas de firma no se toquen.
+      children.push(new Table({width:tableW(100),columnWidths:block.cols.map(()=>Math.floor(PAGE_W/n)),borders:{...noBorders,insideHorizontal:none,insideVertical:none},rows:[new TableRow({cantSplit:true,children:block.cols.map(col=>new TableCell({borders:noBorders,margins:{left:n>1?280:0,right:n>1?280:0},width:{size:Math.floor(PAGE_W/n),type:WidthType.DXA},verticalAlign:VerticalAlign.TOP,
         children:[new Paragraph({alignment:AlignmentType.CENTER,border:{top:{style:BorderStyle.SINGLE,size:6,color:'555555',space:4}},spacing:{before:0,after:40},children:[new TextRun({text:'',font:FONT,size:SIZE})]}),
           ...col.filter(Boolean).map((line,i)=>new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:0},children:[new TextRun({text:line,bold:i===0,font:FONT,size:21})]}))]}))})]}));
       children.push(new Paragraph({spacing:{after:160},children:[]}));
@@ -258,10 +265,10 @@ function buildDocx(lib,doc,logo){
     else if(block.t==='break')children.push(new Paragraph({children:[new PageBreak()]}));
     else if(block.t==='spacer')children.push(new Paragraph({spacing:{after:(block.h||10)*15},children:[]}));
   });
-  const logoCell=new TableCell({borders:noBorders,width:{size:30,type:WidthType.PERCENTAGE},children:[new Paragraph({children:logo?[new ImageRun({type:'png',data:logo.data,transformation:{width:64,height:Math.round(64*logo.h/logo.w)}})]:[]})]});
+  const logoCell=new TableCell({borders:noBorders,width:cellW(30),children:[new Paragraph({children:logo?[new ImageRun({type:'png',data:logo.data,transformation:{width:64,height:Math.round(64*logo.h/logo.w)}})]:[]})]});
   const header=new Header({children:[
-    new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:{...noBorders,insideHorizontal:none,insideVertical:none},rows:[new TableRow({children:[logoCell,
-      new TableCell({borders:noBorders,width:{size:70,type:WidthType.PERCENTAGE},verticalAlign:VerticalAlign.CENTER,children:[
+    new Table({width:tableW(100),columnWidths:[dx(30),dx(70)],borders:{...noBorders,insideHorizontal:none,insideVertical:none},rows:[new TableRow({children:[logoCell,
+      new TableCell({borders:noBorders,width:cellW(70),verticalAlign:VerticalAlign.CENTER,children:[
         new Paragraph({alignment:AlignmentType.RIGHT,spacing:{after:0},children:[new TextRun({text:co.name,bold:true,color:BLUE,font:'Arial',size:24})]}),
         new Paragraph({alignment:AlignmentType.RIGHT,spacing:{after:0},children:[new TextRun({text:`RUT ${co.rut}`,color:GREY,font:'Arial',size:18})]}),
         new Paragraph({alignment:AlignmentType.RIGHT,spacing:{after:0},children:[new TextRun({text:`${co.address} · ${co.city}`,color:GREY,font:'Arial',size:18})]})]})]})]}),

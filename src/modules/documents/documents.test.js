@@ -127,4 +127,9 @@ const kept=R.withKeep(D.get('constancia_vehiculo').build(D.defaults(D.get('const
 assert.ok(kept[kept.length-2].keep===true&&!kept[0].keep);
 assert.ok(R.printHtml(D.get('constancia_vehiculo').build(D.defaults(D.get('constancia_vehiculo'))),{company:COMPANY}).includes('dc-p al-justify keep'));
 console.log('ok  la firma no queda sola en una hoja');
+// Word: las tablas (logo, firmas, montos) con anchos fijos. Con % el visor de Gmail y Google Docs las deja de ~2 mm.
+{const src=require('fs').readFileSync(require('path').join(__dirname,'documents.js'),'utf8');
+  assert.ok(!/WidthType\.PERCENTAGE/.test(src),'el Word no debe usar anchos en %');
+  assert.strictEqual((src.match(/new Table\(\{/g)||[]).length,(src.match(/new Table\(\{[^\n]*columnWidths:/g)||[]).length,'cada tabla del Word con su grilla');}
+console.log('ok  el Word se ve bien en Gmail y Google Docs (anchos fijos)');
 console.log('\nTODAS LAS PRUEBAS PASARON');
