@@ -85,7 +85,7 @@ console.log('ok  campos que aparecen según otros');
 const con=D.get('contrato');
 v={...D.defaults(con),workerName:'Persona de Prueba',workerRut:'12.345.678-9',legalRep:'Rep Prueba',netSalary:'553553',startDate:'2026-06-26',date:'2026-06-26',term:'Plazo fijo',endDate:'2026-07-09'};
 doc=con.build(v);text=textOf(doc);
-assert.ok(text.includes('El sueldo líquido será de $ 553.553 (quinientos cincuenta y tres mil quinientos cincuenta y tres pesos).'));
+assert.ok(text.includes('El sueldo base mensual será de $ 553.553 (quinientos cincuenta y tres mil quinientos cincuenta y tres pesos).'));
 assert.ok(text.includes('tendrá una duración hasta el 9 de julio de 2026'));
 assert.ok(text.includes('ANEXO DE CONTRATO')&&text.includes('TRIGÉSIMO CUARTO: Cláusula de confidencialidad')&&text.includes('ACUSE DE RECIBO'));
 assert.strictEqual((text.match(/^[A-ZÁÉÍÓÚ ]+: /gm)||[]).filter(x=>/PRIMERO|SEGUNDO/.test(x)).length>=4,true);
