@@ -173,7 +173,11 @@ function render(){
 }
 // Mapa de calor de ventas por hora (sales-hourly.js). Si algo falla ahí, el resto de la pantalla sigue igual.
 function heatHtml(){
-  try{return window.SalesHourlyUI?.html?.()||''}catch(error){console.error(error);return ''}
+  let out='';
+  try{out=window.SalesHourlyUI?.html?.()||''}catch(error){console.error(error)}
+  // ¿Cuánto cuesta cada turno? (shift-cost.js), con las mismas ventas por hora.
+  try{out+=window.ShiftCostUI?.html?.()||''}catch(error){console.error(error)}
+  return out;
 }
 
 /* ------------------------------------------------------------ acciones */

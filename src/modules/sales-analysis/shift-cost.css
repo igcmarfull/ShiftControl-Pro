@@ -1,0 +1,36 @@
+/* ¿Cuánto cuesta cada turno? Usa los estilos base de sales-hourly.css (.sh, .sh-k, .sh-seg, .sh-box).
+   Rampa secuencial ámbar: más oscuro/intenso = más sueldo por cada venta. */
+.sc{--sc-1:color-mix(in srgb,var(--sh-warm) 14%,var(--panel2));--sc-2:color-mix(in srgb,var(--sh-warm) 26%,var(--panel2));
+  --sc-3:color-mix(in srgb,var(--sh-warm) 38%,var(--panel2));--sc-4:color-mix(in srgb,var(--sh-warm) 50%,var(--panel2));
+  --sc-5:color-mix(in srgb,var(--sh-warm) 64%,var(--panel2))}
+.sc-ctl{display:grid;grid-template-columns:auto auto 1fr;gap:10px 14px;align-items:end;margin-bottom:14px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.sc-ctl .sh-ctl{grid-column:1/-1}
+.sc-in{display:grid;gap:4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);position:relative}
+.sc-in input{width:140px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:inherit;font-size:14px;font-weight:650;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+.sc-in.sm input{width:84px;padding-right:26px}
+.sc-in .sc-pct{position:relative;display:block;width:84px;padding:0;margin:0}
+.sc-in .sc-pct em{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-style:normal;font-size:13px;color:var(--muted);letter-spacing:0}
+.sc-eq{font-size:12.5px;color:var(--muted);line-height:1.5;align-self:center}.sc-eq b{color:var(--text);font-weight:700}
+.sc-tw{overflow:auto}
+.sc-t{border-collapse:separate;border-spacing:3px;width:100%;min-width:720px;font-variant-numeric:tabular-nums}
+.sc-t thead th{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:center;padding:4px}
+.sc-t thead th:first-child{text-align:left}
+.sc-t tbody th{text-align:left;padding:6px 10px 6px 0;white-space:nowrap}
+.sc-t tbody th,.sc-t thead th:first-child{position:sticky;left:0;z-index:1;background:var(--panel)}
+.sc-t tbody th b{display:block;font-size:14px}.sc-t tbody th small{color:var(--muted);font-size:11.5px;font-weight:500}
+.sc-c{padding:8px 6px;border-radius:10px;text-align:center;background:var(--panel2);cursor:default}
+.sc-c b{display:block;font-size:14px;color:var(--text)}.sc-c small{display:block;font-size:10.5px;color:var(--muted);margin-top:2px;white-space:nowrap}
+.sc-c.l1{background:var(--sc-1)}.sc-c.l2{background:var(--sc-2)}.sc-c.l3{background:var(--sc-3)}.sc-c.l4{background:var(--sc-4)}.sc-c.l5{background:var(--sc-5)}
+.sc-c.l4 small,.sc-c.l5 small{color:var(--text)}
+.sc-c.lx{background:var(--sh-x)}.sc-c.lx b{color:var(--muted);font-weight:500}
+.sc-c.la{background:transparent;border:1px solid var(--line)}
+.sc-leg{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:12px;font-size:11.5px;color:var(--muted)}
+.sc-leg i{display:inline-block;width:22px;height:12px;border-radius:4px;padding:0}
+.sc-leg small{margin-left:10px;font-size:11.5px}
+.sc-save{margin-top:14px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.sc-save h3{margin:0 0 8px;font-size:17px;letter-spacing:-.02em}
+.sc-save ol{margin:0;padding-left:20px;display:grid;gap:8px;font-size:13.5px;line-height:1.5}
+.sc-save em{color:var(--sh-warm);font-style:normal;font-weight:600}
+.sc-none{margin:0;font-size:13.5px;color:var(--muted)}
+.sc-note,.sc-foot{margin:10px 0 0;font-size:12px;color:var(--muted);line-height:1.5;max-width:860px}
+@media (max-width:760px){.sc-ctl{grid-template-columns:1fr 1fr}.sc-eq{grid-column:1/-1}.sc-in input{width:100%}}

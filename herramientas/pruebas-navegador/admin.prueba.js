@@ -274,6 +274,18 @@ module.exports=async function({abrir,prueba}){
     await q.click('[data-sh-weeks="0"]');
     assert.strictEqual(await q.locator('[data-sh-weeks="0"].on').count(),1);
     assert.strictEqual(await q.locator('#salesHourly .sh-grid .sh-c').count(),7*24);
+    // ¿Cuánto cuesta cada turno?: guarda el monto por hora aparte (sin la anulada) y cruza con la planificación.
+    const montos=(await estado(q)).salesHourlyAmount;
+    assert.strictEqual(montos['2026-12-18'].split(',').map(Number)[8],10000);
+    assert.ok(!/CLIENTE/.test(JSON.stringify(montos)));
+    await q.click('[data-sc-area=""]');
+    await q.waitForTimeout(100);
+    assert.strictEqual(await q.locator('#shiftCost .sc-t tbody tr').count(),3);
+    assert.ok(/sueldo por venta/i.test(await q.locator('#shiftCost .sh-kpis').innerText()));
+    await q.fill('[data-sc-input="base"]','600.000');
+    await q.locator('[data-sc-input="base"]').dispatchEvent('change');
+    await q.waitForTimeout(100);
+    assert.ok(/\$ 600\.000 \+ \$ 150\.000 gratificación/.test(await q.locator('#shiftCost .sc-eq').innerText()));
     assert.deepStrictEqual(q.errores,[]);
     await q.context().close();
   });

@@ -34,10 +34,14 @@ function store(transactions){
   const fresh=C().countsFrom(transactions,todayIso());
   if(!Object.keys(fresh).length)return {added:0,updated:0};
   const result=C().merge(st.salesHourly,fresh);
-  if(result.added||result.updated){
-    st.salesHourly=result.value;
-    window.ShiftControlState?.save?.();
-  }
+  let changed=false;
+  if(result.added||result.updated){st.salesHourly=result.value;changed=true}
+  // Monto vendido por hora para «¿Cuánto cuesta cada turno?» (shift-cost.js). Si falla, el conteo queda igual.
+  try{
+    const A=window.ShiftCostCalc;
+    if(A){const m=C().merge(st.salesHourlyAmount,A.amountsFrom(transactions,todayIso()));if(m.added||m.updated){st.salesHourlyAmount=m.value;changed=true}}
+  }catch(error){console.error(error)}
+  if(changed)window.ShiftControlState?.save?.();
   const n=result.added+result.updated;
   S.message=n?`Se sumaron ${n} día${n===1?'':'s'} al mapa de ventas por hora.`:'';
   return result;
@@ -73,7 +77,7 @@ function seg(name,options,current){
 
 function emptyHtml(){
   return `<section class="sh" id="salesHourly"><div class="sh-head"><h2>¿Cuándo hay más pega?</h2>
-    <p>Cuando subas el reporte de transacciones, aquí aparece un mapa con las ventas promedio por día y hora, y cuántas ventas por hora le tocan a cada persona en cada turno según la planificación. Se guarda solo el número de ventas por hora, sin clientes, montos ni RUT.</p></div>
+    <p>Cuando subas el reporte de transacciones, aquí aparece un mapa con las ventas promedio por día y hora, y cuántas ventas por hora le tocan a cada persona en cada turno según la planificación. Se guarda solo el número y el monto de ventas por hora, sin clientes ni RUT.</p></div>
     <div class="sh-empty">Todavía no hay ventas por hora guardadas.</div></section>`;
 }
 
@@ -149,7 +153,7 @@ function html(){
   const data=compute();
   if(!data)return emptyHtml();
   return `<section class="sh" id="salesHourly"><div class="sh-head"><h2>¿Cuándo hay más pega?</h2>
-    <p>Ventas promedio por día y hora, de los reportes del POS que has subido (se guarda solo el conteo por hora, sin clientes, montos ni RUT). Abajo, cuántas personas hay en cada turno según la planificación.</p></div>
+    <p>Ventas promedio por día y hora, de los reportes del POS que has subido (se guarda solo el conteo y el monto por hora, sin clientes ni RUT). Abajo, cuántas personas hay en cada turno según la planificación.</p></div>
     ${S.message?`<div class="sh-msg">${esc(S.message)}</div>`:''}
     ${kpisHtml(data)}
     <div class="sh-box"><div class="sh-bh"><div><h3>Ventas por hora (promedio)</h3><small>Más intenso = más ventas · toca o pasa el mouse sobre un cuadro para ver el número</small></div>

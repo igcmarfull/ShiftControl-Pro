@@ -4,7 +4,7 @@ Pantalla «Análisis de ventas» (grupo Administración, solo administrador). Se
 
 ## Comportamiento activo
 - **Lectura:** el `.xlsx` se lee en el navegador con SheetJS (`xlsx@0.18.5` desde jsDelivr, como «Importar ventas»). Se busca la fila de títulos (Fecha Transacción, Operador, Cliente, $Total ticket…); solo se consideran las filas «Sale». Hasta 8 MB.
-- **No guarda las transacciones ni las alertas:** no toca ventas ni inventario. Esto se eligió porque el reporte trae RUT de personas. Lo único que se guarda en el estado principal es cuántas ventas hubo en cada hora de cada día (`state.salesHourly`, sin clientes, RUT ni montos), para el mapa «¿Cuándo hay más pega?» (ver `docs/resumen-costo-firma-ventas-hora.md`).
+- **No guarda las transacciones ni las alertas:** no toca ventas ni inventario. Esto se eligió porque el reporte trae RUT de personas. Lo único que se guarda en el estado principal es cuántas ventas hubo en cada hora de cada día (`state.salesHourly`) y cuánto se vendió en cada hora (`state.salesHourlyAmount`), sin clientes ni RUT, para el mapa «¿Cuándo hay más pega?» (ver `docs/resumen-costo-firma-ventas-hora.md`) y el informe «¿Cuánto cuesta cada turno?» (ver más abajo).
 - **Lo que sí se recuerda, en el navegador** (`localStorage`, clave `shiftcontrol.salesAnalysis.prefs`): la sensibilidad de las alertas, qué trabajador de la app es cada nombre del POS y los «clientes de confianza». No se comparte entre navegadores.
 - **Alertas** (cada una se abre y muestra las ventas que la componen):
   - *Cliente repetido* (Media/Alta/Para mirar): una operadora vende N veces (por omisión 3) al mismo cliente, o ese cliente es el X % (por omisión 40 %) de lo que vendió ella, con al menos 5 ventas. Es Alta si cumple ambas y pasa del 60 %.
@@ -22,8 +22,16 @@ Pantalla «Análisis de ventas» (grupo Administración, solo administrador). Se
 - Con pocos días de datos las alertas son pocas; el análisis rinde con un mes.
 - No hay historial: cada análisis se hace al subir el archivo. Guardar resultados requeriría una tabla (no existe).
 
+## ¿Cuánto cuesta cada turno?
+Debajo del mapa de calor. Cruza los sueldos de cada turno con lo que se vende en ese turno, para ver dónde sobra o falta gente.
+- **Costo de un turno:** sueldo base (el que se escribe ahí; si no, el del simulador de Planificación rol; si no, el ingreso mínimo de $553.553) + gratificación del 25 % (con tope de 4,75 ingresos mínimos al año) + aportes del empleador (6 % por defecto, editable). Eso es lo que cuesta una persona al mes, y se divide por 24,3 turnos (jornada de 42 h semanales en turnos de 7,5 h pagadas).
+- **Por turno (M/T/N) y día de la semana:** personas promedio según la planificación (Isla, Tienda o todas), sueldos, ventas del POS en las horas del turno (la noche suma las horas del día siguiente) y el **sueldo por venta**; con montos, también el % de lo vendido. Más oscuro = más sueldo por cada venta.
+- **Dónde podrías ahorrar:** los 3 turnos con 2 o más personas y el sueldo por venta más alto, con lo que se ahorra al mes con 1 persona menos ese día de la semana (≈ 4,3 turnos). En la noche avisa del riesgo de quedarse sola.
+- No incluye horas extra, pago de domingos ni licencias. Los montos son los del reporte (con IVA) y solo existen para los reportes subidos desde este cambio. Preferencias en `localStorage` (`shiftcontrol.shiftCost.prefs`).
+
 ## Archivos
 - `src/modules/sales-analysis/sales-analysis-calc.js`: lectura de filas y reglas (sin DOM). Pruebas con datos ficticios: `node src/modules/sales-analysis/sales-analysis-calc.test.js`.
 - `src/modules/sales-analysis/sales-analysis.js` y `.css`: pantalla, preferencias y descarga (prefijo `sva-`).
+- `src/modules/sales-analysis/shift-cost-calc.js` (cálculo, pruebas en `shift-cost-calc.test.js`) y `shift-cost.js` / `.css` (pantalla, prefijo `sc-`): «¿Cuánto cuesta cada turno?».
 - `index.html`: botón de menú (`role-admin-visible`), sección `#salesAnalysis`, hoja de estilos y scripts; `src/v20-interface.js` (menú del celular) y `src/ui-papel.js` (ícono).
 - Sin migraciones ni tablas. La vista queda solo para ADMIN porque los demás roles abren únicamente las vistas de su lista.

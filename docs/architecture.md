@@ -425,8 +425,9 @@ Estos almacenes no pasan por `src/storage.js` y no forman parte del JSON sincron
   combina `takers` con la fusión de 3 vías. Ver
   `docs/turnos-disponibles-generador-simulador.md`.
 - `state.salesHourly` (número de ventas por hora de cada día, que guarda
-  Análisis de ventas al leer el reporte del POS; sin clientes, RUT ni montos)
-  es solo del administrador, como `state.monthCloseSteps`: no necesita
+  Análisis de ventas al leer el reporte del POS; sin clientes ni RUT) y
+  `state.salesHourlyAmount` (monto vendido por hora, para «¿Cuánto cuesta cada
+  turno?») son solo del administrador, como `state.monthCloseSteps`: no necesita
   migración. Documentos para leer y firmar (migración `20261230120000`,
   aplicada): no van en `app_state` sino en
   `public.sign_documents` y `public.sign_records` y el bucket privado
