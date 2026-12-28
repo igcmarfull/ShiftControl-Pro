@@ -1,0 +1,17 @@
+/* Insumos de la tienda (supplies.js). Usa las piezas sx-* y op-* de ui-estacion.css y ops-common.css. */
+.sp .sp-t td{vertical-align:middle}
+.sp-step{display:inline-flex;align-items:center;gap:4px}
+.sp-step .btn{width:32px;height:32px;padding:0;display:inline-grid;place-items:center;font-size:17px;font-weight:700;line-height:1}
+.op .sp-t .sp-step input{min-width:52px;max-width:64px;text-align:center;font-variant-numeric:tabular-nums}
+.sp-t td>small{display:block;color:var(--muted);font-size:11.5px;margin-top:3px}
+.sp-list{display:grid;gap:8px}
+.sp-li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--sx-soft)}
+.sp-li.bad{box-shadow:inset 3px 0 0 var(--sx-bad)}
+.sp-li b{display:block;font-size:13.5px}
+.sp-li small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.sp-li .btn{white-space:nowrap}
+.sp-rows{display:grid;gap:8px;margin-bottom:8px;max-height:56vh;overflow:auto;padding-right:2px}
+.sp-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 78px 86px 92px minmax(0,1.2fr) auto;gap:6px}
+.sp-row input{height:38px;border:1px solid var(--line);border-radius:10px;padding:0 9px;background:var(--sx-soft);color:var(--text);font:inherit;font-size:13px;min-width:0}
+.sp-copy{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--sx-soft);color:var(--text);font:inherit;font-size:13px}
+@media (max-width:760px){.sp-row{grid-template-columns:1fr 1fr 1fr;padding-bottom:8px;border-bottom:1px solid var(--line)}.sp-row input[data-sp-p="name"],.sp-row input[data-sp-p="supplier"]{grid-column:1/-1}}

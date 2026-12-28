@@ -46,7 +46,7 @@ const ICON={
 const S={date:null,remote:null,loading:false,seq:0,up:null,names:null};
 const readings=()=>{const s=state();return Array.isArray(s?.tankReadings)?s.tankReadings:[]};
 const settings=()=>state()?.settings||{};
-const pushPrefs=()=>{const p=settings().dayPush||{};return {remind:p.remind!==false,remindHour:Number.isInteger(p.remindHour)?p.remindHour:11,summary:p.summary!==false,summaryHour:Number.isInteger(p.summaryHour)?p.summaryHour:21}};
+const pushPrefs=()=>{const p=settings().dayPush||{};return {remind:p.remind!==false,remindHour:Number.isInteger(p.remindHour)?p.remindHour:11,summary:p.summary!==false,summaryHour:Number.isInteger(p.summaryHour)?p.summaryHour:21,five:p.five!==false}};
 const jornada=()=>S.date||D().jornadaOf(localNow());
 
 /* ------------------------------------------------------------ datos de Supabase */
@@ -139,11 +139,31 @@ function summary(){
     low,tanks,water,attendance:{planned:rows.length,present},top:r.top||[],claims};
 }
 function pushPreview(sum,ck){
+  if(pushPrefs().five)return D().fiveText(fiveList(sum),sum.date,ck.missing.map(i=>i.label));
   const name=t=>FR()?.productName?.(t.product)||t.label;
   return D().pushText({date:sum.date,fuel:sum.fuel?{liters:sum.fuel.liters,prev:sum.prevFuel?.liters}:null,pos:sum.pos,coffee:sum.coffee,cash:sum.cash,
     low:sum.low?{label:name(sum.low),days:sum.low.days}:null,
     water:(sum.water||[]).filter(w=>w.status==='bad').map(w=>`agua en ${name(w).toLowerCase()} ${num(w.liters,1)} L`),
     missing:ck.missing.map(i=>i.label)});
+}
+
+/* ------------------------------------------------------------ los 5 números */
+const fiveList=sum=>D().five(state()||{},{date:sum.date,today:localNow().slice(0,10),pos:sum.pos||null});
+function fiveHtml(sum){
+  const list=fiveList(sum),wd=D().weekday(D().addDays(sum.date,-7)).slice(0,3);
+  const vs=x=>x.change===null||x.change===undefined?'':`${chg(x.value,x.prev)} vs ${wd}. pasado`;
+  const tile=x=>{
+    let value='—',note='',tone='';
+    if(x.key==='liters'){value=x.value===null?'—':`${num(x.value)} L`;note=x.value===null?'falta el informe':vs(x)||`sin informe del ${wd}. pasado`}
+    if(x.key==='store'){value=x.value===null?'—':money(x.value);note=x.value===null?(S.loading?'revisando…':'sin revisar'):vs(x)||(x.value?`sin ventas del ${wd}. pasado`:'sin ventas cargadas')}
+    if(x.key==='shortages'){value=x.value?money(x.value):'$0';tone=x.value?'warn':'ok';note=x.value?`${x.count===1?'1 faltante':`${x.count} faltantes`}${x.prev?` · ${wd}. pasado ${money(x.prev)}`:''}`:(x.prev?`${wd}. pasado ${money(x.prev)}`:'sin faltantes')}
+    if(x.key==='attendance'){value=x.planned?`${x.value} de ${x.planned}`:'—';tone=x.planned?(x.value>=x.planned?'ok':'warn'):'';note=x.planned?(x.value>=x.planned?'vinieron todas':`${x.planned-x.value===1?'falta confirmar 1':`faltan confirmar ${x.planned-x.value}`}`):'sin turnos planificados'}
+    if(x.key==='urgent'){value=String(x.value);tone=x.value?'warn':'ok';note=x.value?(x.late?`${x.late===1?'1 atrasado':`${x.late} atrasados`}`:'para hoy'):'nada urgente'}
+    const go={liters:'tanks',store:'sales',shortages:'finance',attendance:'today',urgent:'pendientes'}[x.key];
+    return `<button type="button" class="dy-five-t ${tone}" data-dy-go="${go}"><small>${esc(x.label)}</small><b>${value}</b><span>${note}</span></button>`;
+  };
+  return `<div class="sx-card dy-five"><div class="sx-ph"><div><h3>Los 5 números del ${esc(longDate(sum.date))}</h3><p class="sx-sub">Comparados con el mismo día de la semana pasada. Toca uno para ver el detalle.</p></div></div>
+    <div class="dy-five-g">${list.map(tile).join('')}</div></div>`;
 }
 
 /* ------------------------------------------------------------ piezas */
@@ -202,6 +222,7 @@ function summaryHtml(sum,ck){
   const push=`<div class="sx-card dy-push"><div class="sx-ph"><div><h3>Aviso al celular</h3><p class="sx-sub">Solo le llega a administración. Lo manda el servidor a la hora elegida (ver docs/mi-dia.md).</p></div></div>
     <div class="dy-phone"><small>SHIFTCONTROL PRO · aviso</small><b>${esc(pv.title)}</b><span>${esc(pv.body)}</span></div>
     <label class="dy-sw"><input type="checkbox" data-dy-pref="summary"${p.summary?' checked':''}><span>Resumen del día a las</span><select data-dy-pref="summaryHour" aria-label="Hora del resumen">${hours(p.summaryHour)}</select></label>
+    <label class="dy-sw"><span>Qué dice el resumen</span><select data-dy-pref="five" aria-label="Qué dice el resumen"><option value="1"${p.five?' selected':''}>Los 5 números</option><option value="0"${p.five?'':' selected'}>Detallado</option></select></label>
     <label class="dy-sw"><input type="checkbox" data-dy-pref="remind"${p.remind?' checked':''}><span>Si falta algo, avisar a las</span><select data-dy-pref="remindHour" aria-label="Hora del aviso de lo que falta">${hours(p.remindHour)}</select></label></div>`;
   return `<div class="sx-kpis dy-kpis">${kp}</div><div class="dy-sg"><div class="sx-card"><div class="sx-ph"><div><h3>Resumen del ${esc(longDate(sum.date))}</h3><p class="sx-sub">Se arma con lo que se subió de esa jornada.</p></div></div><div class="dy-list">${body}</div></div>${push}</div>`;
 }
@@ -216,7 +237,7 @@ function render(){
   const today=D().jornadaOf(localNow());
   root.innerHTML=`<div class="sx dy"><div class="sx-head"><div><h1>Mi día</h1><p>Lo que falta subir de la jornada, un solo lugar para subirlo todo y el resumen de lo importante.</p></div>
       <div class="sx-acts"><div class="dy-nav"><button type="button" class="btn" data-dy-day="-1" aria-label="Jornada anterior">${svg(ICON.left)}</button><span>${esc(D().dm(jornada()))}</span><button type="button" class="btn" data-dy-day="1" aria-label="Jornada siguiente" ${jornada()>=today?'disabled':''}>${svg(ICON.right)}</button></div></div></div>
-    ${checkCard(ck)}${summaryHtml(sum,ck)}</div>`;
+    ${fiveHtml(sum)}${checkCard(ck)}${summaryHtml(sum,ck)}</div>`;
 }
 function renderInbox(){
   const box=$('dayInboxCard');
@@ -383,7 +404,7 @@ function go(view){closeUp();window.showView?.(view);window.scrollTo?.({top:0,beh
 function savePref(key,value){
   const s=state();if(!s||!isAdmin())return;
   const p={...pushPrefs()};
-  if(key==='remind'||key==='summary')p[key]=!!value;else p[key]=Math.max(0,Math.min(23,Number(value)||0));
+  if(key==='remind'||key==='summary')p[key]=!!value;else if(key==='five')p.five=String(value)==='1';else p[key]=Math.max(0,Math.min(23,Number(value)||0));
   s.settings={...(s.settings||{}),dayPush:p};
   window.log?.(`Mi día: aviso ${p.summary?`resumen a las ${pad(p.summaryHour)}:00`:'resumen apagado'} · ${p.remind?`faltantes a las ${pad(p.remindHour)}:00`:'faltantes apagado'}`);
   window.save?.();

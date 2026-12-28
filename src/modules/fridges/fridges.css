@@ -1,0 +1,14 @@
+/* Temperaturas de equipos (fridges.js). Usa las piezas sx-* y op-* de ui-estacion.css y ops-common.css. */
+.ft .ft-t{min-width:560px}
+.ft .ft-t th.ft-eq{text-align:center;border-bottom:0;padding-bottom:2px}
+.ft .ft-t thead tr:nth-child(2) th{text-align:center;font-size:10px}
+.ft .ft-t td.ft-c{text-align:center;padding:5px 4px}
+.ft .ft-t td.ft-c input{min-width:56px;max-width:72px;text-align:center;font-variant-numeric:tabular-nums}
+.ft .ft-t td.ft-c.ok input{border-color:color-mix(in srgb,var(--sx-ok) 60%,var(--line));background:color-mix(in srgb,var(--sx-ok) 10%,var(--sx-soft))}
+.ft .ft-t td.ft-c.bad input{border-color:var(--sx-bad);background:color-mix(in srgb,var(--sx-bad) 12%,var(--sx-soft));color:var(--sx-bad);font-weight:750}
+.ft .ft-t input.ft-note{max-width:none;min-width:140px}
+.ft .ft-t tr.ft-today td{background:color-mix(in srgb,var(--sx-info) 7%,transparent)}
+.ft .ft-t td small{line-height:1.35}
+.ft-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.3fr) 70px 70px auto;gap:8px;margin-bottom:8px}
+.ft-row input,.ft-row select{height:38px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--sx-soft);color:var(--text);font:inherit;font-size:13.5px;min-width:0}
+@media (max-width:640px){.ft-row{grid-template-columns:1fr 1fr}.ft-row select{grid-column:1/-1}.ft-row input[data-ft-p="name"]{grid-column:1/-1}}

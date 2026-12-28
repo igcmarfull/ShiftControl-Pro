@@ -357,11 +357,11 @@ export function nextShift(state: Record<string, unknown>, employeeId: string, no
 /* ------------------------------------------------------------------ Mi día (evento «day»)
    Misma regla que src/modules/daily/daily-calc.js: hasta las 23:00 se completa la jornada de ayer; desde las 23:00,
    la de hoy (el informe del controlador cierra cerca de las 23:00). */
-export type DayPrefs = { remind: boolean; remindHour: number; summary: boolean; summaryHour: number };
+export type DayPrefs = { remind: boolean; remindHour: number; summary: boolean; summaryHour: number; five: boolean };
 export function dayPrefs(settings: Record<string, unknown>): DayPrefs {
   const p = (settings.dayPush || {}) as Record<string, unknown>;
   const hour = (v: unknown, d: number) => Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 23 ? Number(v) : d;
-  return { remind: p.remind !== false, remindHour: hour(p.remindHour, 11), summary: p.summary !== false, summaryHour: hour(p.summaryHour, 21) };
+  return { remind: p.remind !== false, remindHour: hour(p.remindHour, 11), summary: p.summary !== false, summaryHour: hour(p.summaryHour, 21), five: p.five !== false };
 }
 export function dayJornada(now: { date: string; minutes: number }): string {
   return now.minutes >= 23 * 60 ? now.date : addDays(now.date, -1);
@@ -394,6 +394,44 @@ export function dayCash(state: Record<string, unknown>, date: string): number | 
   const reps = dayReports(state, date);
   if (!reps.length) return null;
   return reps.reduce((s, r) => s + (r.pay || []).filter((p) => /^efectivo$/i.test(String(p?.name || "").trim())).reduce((a, p) => a + (Number(p.amount) || 0), 0), 0);
+}
+// Los 5 números del día (igual que five / fiveText de src/modules/daily/daily-calc.js).
+type Five = { liters: number | null; litersPrev: number | null; store: number | null; storePrev: number | null; shortages: number;
+  present: number; planned: number; urgent: number };
+const OFF_CODES = ["D", "P", "L", "V", "X"];
+export function dayAttendance(state: Record<string, unknown>, date: string): { planned: number; present: number } {
+  const arr = (k: string) => (Array.isArray(state[k]) ? state[k] : []) as Record<string, unknown>[];
+  const emps = new Set(arr("employees").filter((e) => e && e.active !== false && String(e.active) !== "false").map((e) => String(e.id)));
+  const ids = new Set(arr("plans").filter((p) => p && p.date === date && emps.has(String(p.employeeId)) && p.code && !OFF_CODES.includes(String(p.code).toUpperCase())).map((p) => String(p.employeeId)));
+  const present = new Set(arr("executions").filter((x) => x && x.date === date && ids.has(String(x.employeeId)) && ["Presente", "Atrasado"].includes(String(x.status))).map((x) => String(x.employeeId)));
+  return { planned: ids.size, present: present.size };
+}
+export function dayFive(state: Record<string, unknown>, date: string, today: string, pos: { amount: number; prev: number } | null): Five {
+  const prev = addDays(date, -7);
+  const liters = (d: string) => { const r = dayReports(state, d); return r.length ? r.reduce((s, x) => s + (Number(x.total) || 0), 0) : null; };
+  const shortages = ((Array.isArray(state.cashShortages) ? state.cashShortages : []) as Record<string, unknown>[])
+    .filter((x) => x && x.date === date && x.status !== "Rechazado").reduce((s, x) => s + Math.abs(Number(x.amount) || 0), 0);
+  const urgent = ((Array.isArray(state.todos) ? state.todos : []) as Record<string, unknown>[])
+    .filter((t) => t && !t.doneAt && String(t.text || "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(String(t.date || "")) && String(t.date) <= today).length;
+  const at = dayAttendance(state, date);
+  return { liters: liters(date), litersPrev: liters(prev), store: pos ? pos.amount : null, storePrev: pos && pos.prev ? pos.prev : null, shortages, present: at.present, planned: at.planned, urgent };
+}
+export function fiveText(f: Five, date: string, missing: string[] = []): { title: string; body: string } {
+  const wd = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"][new Date(`${date}T12:00:00Z`).getUTCDay()];
+  const pc = (now: number, before: number | null) => {
+    if (!before) return "";
+    const c = (now - before) / before * 100;
+    return ` (${c > 0 ? "+" : c < 0 ? "−" : ""}${Math.abs(c).toLocaleString("es-CL", { maximumFractionDigits: 0 })} %)`;
+  };
+  const m = (n: number) => `$${Math.round(Number(n) || 0).toLocaleString("es-CL")}`;
+  const parts: string[] = [];
+  if (f.liters !== null) parts.push(`Litros ${Math.round(f.liters).toLocaleString("es-CL")}${pc(f.liters, f.litersPrev)}`);
+  if (f.store !== null) parts.push(`Tienda ${m(f.store)}${pc(f.store, f.storePrev)}`);
+  parts.push(f.shortages ? `Faltantes ${m(f.shortages)}` : "Sin faltantes");
+  if (f.planned) parts.push(`Asistencia ${f.present} de ${f.planned}`);
+  parts.push(f.urgent ? `${f.urgent} pendiente${f.urgent === 1 ? "" : "s"} urgente${f.urgent === 1 ? "" : "s"}` : "Sin pendientes urgentes");
+  if (missing.length) parts.push(`falta subir: ${missing.join(", ").toLowerCase()}`);
+  return { title: `Los 5 números del ${wd} ${date.slice(8, 10)}-${date.slice(5, 7)}`, body: `${parts.join(" · ")}.` };
 }
 const WEEKDAY_LONG = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const money = (n: number) => `$${Math.round(Number(n) || 0).toLocaleString("es-CL")}`;
@@ -573,6 +611,12 @@ async function runDay(db: Db, vapid: Vapid) {
         const employees = (Array.isArray(state.employees) ? state.employees : []) as Record<string, unknown>[];
         const tienda = new Set(employees.filter((e) => /tienda/i.test(String(e?.area || ""))).map((e) => String(e.id)));
         if (lines) itam = lines.filter((l) => !tienda.has(String(l.employee_id))).reduce((s, l) => s + (Number(l.cash) || 0), 0);
+      }
+      if (p.five) {
+        const pos = sales ? { amount: sales.filter((r) => r.sold_on === date).reduce((s, r) => s + (Number(r.amount) || 0), 0), prev: sales.filter((r) => r.sold_on === prev).reduce((s, r) => s + (Number(r.amount) || 0), 0) } : null;
+        const t5 = fiveText(dayFive(state, date, now.date, pos), date, missing);
+        sent += (await deliver(db, vapid, company, admins, { title: t5.title, body: t5.body.slice(0, 300), url: "./?view=dia", tag: `dia-${date}` })).sent;
+        continue;
       }
       const reps = dayReports(state, date), before = dayReports(state, prev);
       const all = ((Array.isArray(state.tankReadings) ? state.tankReadings : []) as { id: string; kind: string; to: string }[]).filter((r) => r && r.kind === "informe").sort((a, b) => String(a.to).localeCompare(String(b.to)));

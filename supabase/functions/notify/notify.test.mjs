@@ -168,8 +168,9 @@ await ok('combustible: agua y cuándo pedir con el informe más nuevo', async ()
 await ok('mi día: jornada, horas, lo que falta y el texto del resumen', async () => {
   assert.strictEqual(N.dayJornada({ date: '2026-12-20', minutes: 11 * 60 }), '2026-12-19');
   assert.strictEqual(N.dayJornada({ date: '2026-12-20', minutes: 23 * 60 + 5 }), '2026-12-20');
-  assert.deepStrictEqual(N.dayPrefs({}), { remind: true, remindHour: 11, summary: true, summaryHour: 21 });
-  assert.deepStrictEqual(N.dayPrefs({ dayPush: { remind: false, remindHour: 25, summaryHour: 22 } }), { remind: false, remindHour: 11, summary: true, summaryHour: 22 });
+  assert.deepStrictEqual(N.dayPrefs({}), { remind: true, remindHour: 11, summary: true, summaryHour: 21, five: true });
+  assert.deepStrictEqual(N.dayPrefs({ dayPush: { remind: false, remindHour: 25, summaryHour: 22 } }), { remind: false, remindHour: 11, summary: true, summaryHour: 22, five: true });
+  assert.strictEqual(N.dayPrefs({ dayPush: { five: false } }).five, false);
   const rep = (date, period, total, cash) => ({ id: `inf-${period}`, kind: 'informe', date, to: `${date}T23:00`, period, total, pay: [{ name: 'Efectivo', amount: cash }, { name: 'Tarjeta', amount: 100 }], tanks: [] });
   const state = { settings: { codivaCopiedUntil: '2026-12-18' }, tankReadings: [rep('2026-12-19', '7733', 15000, 7807924), rep('2026-12-12', '7726', 12000, 6000000)] };
   assert.deepStrictEqual(N.dayMissing(state, '2026-12-19', { posLines: 0, itamCount: 1, brinksLast: '2026-12-17' }), ['Ventas del POS', "Brink's", 'Codiva']);
@@ -211,4 +212,20 @@ await ok('comunicados: a quién le llega y el aviso de pendientes de las 08:00',
   assert.strictEqual(N.pushPrefs({ push: { events: { spills: false } } }).events.spills, false);
 });
 
+await ok('los 5 números del día (igual que daily-calc.js)', () => {
+  const st = {
+    employees: [{ id: 'a' }, { id: 'b' }, { id: 'c', active: false }],
+    plans: [{ employeeId: 'a', date: '2026-12-20', code: 'A' }, { employeeId: 'b', date: '2026-12-20', code: 'B' }, { employeeId: 'c', date: '2026-12-20', code: 'C' }],
+    executions: [{ employeeId: 'a', date: '2026-12-20', status: 'Presente' }],
+    cashShortages: [{ date: '2026-12-20', amount: -15000, status: 'Pendiente' }, { date: '2026-12-20', amount: 9000, status: 'Rechazado' }],
+    todos: [{ text: 'Pagar luz', date: '2026-12-21' }, { text: 'Llamar técnico', date: '2026-12-18' }, { text: 'Después', date: '2026-12-30' }],
+    tankReadings: [{ kind: 'informe', date: '2026-12-20', to: '2026-12-20T23:03', total: 15000 }, { kind: 'informe', date: '2026-12-13', to: '2026-12-13T23:03', total: 12000 }],
+  };
+  assert.deepStrictEqual(N.dayAttendance(st, '2026-12-20'), { planned: 2, present: 1 });
+  const f = N.dayFive(st, '2026-12-20', '2026-12-21', { amount: 1100000, prev: 1000000 });
+  const t = N.fiveText(f, '2026-12-20', ['Codiva']);
+  assert.strictEqual(t.title, 'Los 5 números del domingo 20-12');
+  assert.strictEqual(t.body, 'Litros 15.000 (+25 %) · Tienda $1.100.000 (+10 %) · Faltantes $15.000 · Asistencia 1 de 2 · 2 pendientes urgentes · falta subir: codiva.');
+  assert.strictEqual(N.fiveText(N.dayFive({}, '2026-12-20', '2026-12-21', null), '2026-12-20').body, 'Sin faltantes · Sin pendientes urgentes.');
+});
 console.log(`notify: ${n} pruebas OK`);

@@ -10,7 +10,7 @@
 (function(){
 'use strict';
 
-const O={state:'',items:[],area:'',prodToday:[],busy:'',sheet:null,form:null,error:'',noticeId:'',qty:{}};
+const O={state:'',items:[],area:'',prodToday:[],tempsToday:[],busy:'',sheet:null,form:null,error:'',noticeId:'',qty:{}};
 const pad=n=>String(n).padStart(2,'0');
 const MON=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const MONL=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -36,7 +36,7 @@ async function load(api){
   try{
     const {data,error}=await api.client().rpc('worker_portal_items');
     if(error)throw error;
-    O.items=Array.isArray(data?.items)?data.items:[];O.area=String(data?.area||'');O.prodToday=Array.isArray(data?.production_today)?data.production_today:[];
+    O.items=Array.isArray(data?.items)?data.items:[];O.area=String(data?.area||'');O.prodToday=Array.isArray(data?.production_today)?data.production_today:[];O.tempsToday=Array.isArray(data?.temps_today)?data.temps_today:[];
     O.state='ok';
   }catch(error){O.state=api.missingFunction(error)?'missing':'error'}
   api.render();

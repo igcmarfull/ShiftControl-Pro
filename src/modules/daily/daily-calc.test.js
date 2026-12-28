@@ -53,4 +53,34 @@ ok('texto del aviso',()=>{
   assert.match(D.pushText({date:'2026-12-19',cash:{controller:5,itam:5}}).body,/efectivo cuadra con iTam/);
   assert.match(D.pushText({date:'2026-12-19'}).body,/Todavía no se ha subido nada/);
 });
+ok('los 5 números: asistencia, faltantes, pendientes y comparación',()=>{
+  const st={
+    employees:[{id:'a',name:'Ana'},{id:'b',name:'Bea'},{id:'c',name:'Caro',active:false}],
+    plans:[{employeeId:'a',date:'2026-12-20',code:'A'},{employeeId:'b',date:'2026-12-20',code:'B'},{employeeId:'c',date:'2026-12-20',code:'C'},
+      {employeeId:'a',date:'2026-12-13',code:'A'},{employeeId:'b',date:'2026-12-13',code:'L'}],
+    executions:[{employeeId:'a',date:'2026-12-20',status:'Presente'},{employeeId:'b',date:'2026-12-20',status:'Ausente'},{employeeId:'a',date:'2026-12-13',status:'Atrasado'}],
+    cashShortages:[{date:'2026-12-20',amount:-15000,status:'Pendiente'},{date:'2026-12-20',amount:9000,status:'Rechazado'},{date:'2026-12-13',amount:4000,status:'Recuperado'}],
+    todos:[{text:'Pagar luz',date:'2026-12-21'},{text:'Llamar técnico',date:'2026-12-18'},{text:'Listo',date:'2026-12-18',doneAt:'x'},{text:'Después',date:'2026-12-30'}],
+    tankReadings:[rep('2026-12-20','20'),rep('2026-12-13','13',{total:12000})]
+  };
+  assert.deepStrictEqual(D.attendanceOf(st,'2026-12-20'),{planned:2,present:1});
+  assert.deepStrictEqual(D.attendanceOf(st,'2026-12-13'),{planned:1,present:1});
+  assert.deepStrictEqual(D.shortagesOf(st,'2026-12-20'),{amount:15000,count:1});
+  assert.deepStrictEqual(D.urgentOf(st,'2026-12-21'),{count:2,late:1});
+  const f=D.five(st,{date:'2026-12-20',today:'2026-12-21',pos:{amount:1100000,prev:1000000}});
+  assert.deepStrictEqual(f.map(x=>x.key),['liters','store','shortages','attendance','urgent']);
+  assert.strictEqual(f[0].value,15000);assert.strictEqual(Math.round(f[0].change),25);
+  assert.strictEqual(Math.round(f[1].change),10);
+  assert.strictEqual(f[2].value,15000);assert.strictEqual(f[2].prev,4000);
+  assert.strictEqual(f[3].value,1);assert.strictEqual(f[3].planned,2);assert.strictEqual(f[3].prev,1);
+  assert.strictEqual(f[4].value,2);
+  const t=D.fiveText(f,'2026-12-20',['Codiva']);
+  assert.strictEqual(t.title,'Los 5 números del domingo 20-12');
+  assert.strictEqual(t.body,'Litros 15.000 (+25 %) · Tienda $1.100.000 (+10 %) · Faltantes $15.000 · Asistencia 1 de 2 · 2 pendientes urgentes · falta subir: codiva.');
+});
+ok('los 5 números sin datos: omite lo que no se pudo leer',()=>{
+  const f=D.five({},{date:'2026-12-20'});
+  assert.strictEqual(f[0].value,null);assert.strictEqual(f[1].value,null);
+  assert.strictEqual(D.fiveText(f,'2026-12-20').body,'Sin faltantes · Sin pendientes urgentes.');
+});
 console.log(`${n} pruebas OK`);

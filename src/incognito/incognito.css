@@ -1,0 +1,40 @@
+/* Cliente incógnito, página pública (incognito.html). Sin marcas: no debe delatar a quién se visita. */
+:root{--bg:#f4f6fa;--card:#fff;--text:#101828;--muted:#667085;--line:#e4e7ec;--accent:#2f6fe0;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0e14;--card:#141a23;--text:#f2f4f7;--muted:#98a2b3;--line:#283140;--accent:#5b8dff}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+.mx-page{max-width:560px;margin:0 auto;padding:16px 14px calc(150px + env(safe-area-inset-bottom))}
+.mx-load{padding:60px 0;text-align:center;color:var(--muted)}
+.mx-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.mx-head small{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.mx-head h1{font-size:23px;margin:4px 0 6px;letter-spacing:-.01em}
+.mx-head p{margin:0;color:var(--muted);font-size:15px}
+.mx-card h2{font-size:17px;margin:0 0 4px}
+.mx-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mx-f{display:grid;gap:5px;margin-top:10px;font-size:13.5px;color:var(--muted)}
+.mx-f input,.mx-q textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:transparent;color:var(--text);font:inherit;font-size:16px}
+.mx-q{display:block;border:0;margin:0;padding:14px 0 2px;border-top:1px solid var(--line);min-width:0}
+.mx-card h2+.mx-q{border-top:0}
+.mx-q legend,.mx-lg{display:block;font-size:15.5px;font-weight:600;padding:0;margin-bottom:9px}
+.mx-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.mx-seg button{min-height:48px;border:1.5px solid var(--line);border-radius:12px;background:transparent;color:var(--text);font:inherit;font-size:15px;font-weight:650;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mx-seg button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.mx-seg button.on.si,.mx-seg button.on.s4,.mx-seg button.on.s5{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.mx-seg button.on.no,.mx-seg button.on.s1,.mx-seg button.on.s2{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
+.mx-seg button.on.s3{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+.mx-seg button:focus-visible,.mx-send:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mx-five{grid-template-columns:repeat(5,1fr)}
+.mx-five-l{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px}
+.mx-bar{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:10px 14px calc(12px + env(safe-area-inset-bottom));display:grid;gap:6px;max-width:560px;margin:0 auto}
+@media (min-width:600px){.mx-bar{border:1px solid var(--line);border-radius:18px 18px 0 0}}
+.mx-prog{height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.mx-prog i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .25s}
+.mx-bar>span{font-size:12.5px;color:var(--muted)}
+.mx-send{min-height:52px;border:0;border-radius:14px;background:var(--accent);color:#fff;font:inherit;font-size:16.5px;font-weight:750;cursor:pointer}
+.mx-send[disabled]{opacity:.6}
+.mx-err{margin:0;color:var(--bad);font-size:14px;font-weight:600}
+.mx-msg{text-align:center;padding:40px 22px;margin-top:40px}
+.mx-msg h1{font-size:22px;margin:12px 0 6px}
+.mx-msg p{margin:0;color:var(--muted)}
+.mx-ic{display:inline-grid;place-items:center;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn);font-size:28px;font-weight:800}
+.mx-msg.ok .mx-ic{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}

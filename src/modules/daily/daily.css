@@ -36,6 +36,19 @@
 .dy-chg{font-style:normal;font-weight:750}
 .dy-chg.up{color:var(--sx-ok)}
 .dy-chg.down{color:var(--sx-warn)}
+/* Los 5 números del día */
+.dy-five-g{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.dy-five-t{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:3px;padding:12px 13px;border-radius:14px;border:1px solid var(--line);background:var(--sx-soft2);min-width:0;transition:border-color .15s,transform .15s}
+.dy-five-t:hover{border-color:color-mix(in srgb,var(--sx-info) 55%,var(--line))}
+.dy-five-t:focus-visible{outline:2px solid var(--sx-info);outline-offset:2px}
+.dy-five-t small{color:var(--muted);font-size:12px;font-weight:650}
+.dy-five-t b{font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dy-five-t span{color:var(--muted);font-size:12px;line-height:1.35}
+.dy-five-t.ok{box-shadow:inset 3px 0 0 var(--sx-ok)}
+.dy-five-t.warn{box-shadow:inset 3px 0 0 var(--sx-warn)}
+.dy-five-t.warn b{color:var(--sx-warn)}
+@media (max-width:1100px){.dy-five-g{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:620px){.dy-five-g{grid-template-columns:repeat(2,minmax(0,1fr))}.dy-five-t:last-child{grid-column:1/-1}.dy-five-t b{font-size:19px}}
 .dy-sg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,.9fr);gap:16px;align-items:start}
 .dy-phone{border-radius:16px;padding:12px 14px;background:linear-gradient(160deg,color-mix(in srgb,var(--sx-info) 16%,transparent),var(--sx-soft2));border:1px solid var(--line);margin-bottom:12px}
 .dy-phone small{display:block;font-size:10.5px;letter-spacing:.08em;color:var(--muted);font-weight:700}

@@ -4904,7 +4904,10 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/ui-estacion.css?v=20270108-anticipos">
 <link rel="stylesheet" href="src/modules/tanks/fuel-reports.css?v=20261221-dia">
 <link rel="stylesheet" href="src/modules/codiva/codiva.css?v=20261221-codiva-tk2">
-<link rel="stylesheet" href="src/modules/daily/daily.css?v=20261221-dia">
+<link rel="stylesheet" href="src/modules/daily/daily.css?v=20270131-cinco">
+<link rel="stylesheet" href="src/modules/fridges/fridges.css?v=20270131-tienda">
+<link rel="stylesheet" href="src/modules/supplies/supplies.css?v=20270131-tienda">
+<link rel="stylesheet" href="src/modules/mystery/mystery.css?v=20270131-incognito2">
 <link rel="stylesheet" href="src/modules/rounds/rounds.css?v=20270101-operacion">
 <link rel="stylesheet" href="src/modules/restock/restock.css?v=20270101-operacion">
 <link rel="stylesheet" href="src/modules/inspections/inspections.css?v=20270101-operacion">
@@ -5909,6 +5912,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/modules/worker-portal/worker-portal-tienda.css?v=20270128-tienda">
 <link rel="stylesheet" href="src/modules/worker-portal/worker-portal-banco.css?v=20270129-banco">
 <link rel="stylesheet" href="src/modules/worker-portal/worker-portal-rrhh.css?v=20270130-rrhh2">
+<link rel="stylesheet" href="src/modules/worker-portal/worker-portal-frio.css?v=20270131-tienda">
 <link rel="stylesheet" href="src/modules/ops-common/ops-print.css?v=20270130-rrhh2">
 <link rel="stylesheet" href="src/modules/hr/hr.css?v=20270130-rrhh2">
 <link rel="stylesheet" href="src/modules/month-result/partner-report.css?v=20270108-informe-banco">
@@ -6066,6 +6070,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="checklists"><span>✓</span>Checklist operativo</button>
     <button class="nav-btn role-admin-visible" data-view="maintenance"><span>⚒</span>Mantenciones</button>
     <button class="nav-btn role-admin-visible" data-view="inspections"><span>⛨</span>Fiscalizaciones</button>
+    <button class="nav-btn role-admin-visible" data-view="incognito"><span>◉</span>Cliente incógnito</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="rondas"><span>⌗</span>Rondas</button>
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="reposicion"><span>⇡</span>Reposición</button>
     <button class="nav-btn role-admin-visible" data-view="daily-summary"><span>◈</span>Cierre del día</button>
@@ -6128,6 +6133,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible role-chief-visible" data-view="coffee"><span>☕</span>Máquinas de café</button>
     <button class="nav-btn role-admin-visible" data-view="mermas"><span>⌛</span>Vencimientos y mermas</button>
     <button class="nav-btn role-admin-visible" data-view="produccion"><span>◔</span>Producción del día</button>
+    <button class="nav-btn role-admin-visible" data-view="temperaturas"><span>◔</span>Temperaturas</button>
+    <button class="nav-btn role-admin-visible" data-view="insumos"><span>◔</span>Insumos de la tienda</button>
     <button class="nav-btn role-admin-visible" data-view="invoices"><span>🧾</span>Facturas y compras</button>
     <button class="nav-btn role-admin-visible" data-view="invcost"><span>🧮</span>Costo de facturas</button>
     <button class="nav-btn role-admin-visible" data-view="suppliers"><span>🚚</span>Proveedores</button>
@@ -6766,6 +6773,9 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="residuos" class="view"><div id="residuosRoot"></div></section>
     <section id="mermas" class="view"><div id="mermasRoot"></div></section>
     <section id="produccion" class="view"><div id="produccionRoot"></div></section>
+    <section id="temperaturas" class="view"><div id="temperaturasRoot"></div></section>
+    <section id="insumos" class="view"><div id="insumosRoot"></div></section>
+    <section id="incognito" class="view"><div id="incognitoRoot"></div></section>
     <section id="uniformes" class="view"><div id="uniformesRoot"></div></section>
     <section id="comunicados" class="view"><div id="comunicadosRoot"></div></section>
     <section id="capacitaciones" class="view"><div id="capacitacionesRoot"></div></section>
@@ -19013,8 +19023,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/tanks/fuel-reports.js?v=20261221-dia"></script>
 <script src="src/modules/codiva/codiva-calc.js?v=20261221-codiva-tk2"></script>
 <script src="src/modules/codiva/codiva.js?v=20261221-dia"></script>
-<script src="src/modules/daily/daily-calc.js?v=20261221-dia"></script>
-<script src="src/modules/daily/daily.js?v=20270104-pes"></script>
+<script src="src/modules/daily/daily-calc.js?v=20270131-cinco"></script>
+<script src="src/modules/daily/daily.js?v=20270131-cinco"></script>
 <script src="src/modules/tanks/tanks.js?v=20261231-combustible2"></script>
 <script src="src/modules/monthly-report/monthly-report-calc.js?v=20261220-informe"></script>
 <script src="src/modules/monthly-report/monthly-report.js?v=20261220-informe"></script>
@@ -19042,7 +19052,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/worker-portal/worker-portal-calc.js?v=20261228-mimes"></script>
 <script src="src/modules/worker-portal/worker-portal.js?v=20270129-banco"></script>
 <script src="src/modules/worker-portal/worker-portal-extras.js?v=20270101-operacion"></script>
-<script src="src/modules/worker-portal/worker-portal-ops.js?v=20270125-cigarros"></script>
+<script src="src/modules/worker-portal/worker-portal-ops.js?v=20270131-tienda"></script>
 <script src="src/modules/worker-portal/worker-portal-advance.js?v=20270108-anticipos"></script>
 <script src="src/modules/island-cash/island-cash-calc.js?v=20270127-isla2"></script>
 <script src="src/modules/worker-portal/worker-portal-island.js?v=20270127-isla2"></script>
@@ -19050,6 +19060,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/worker-portal/worker-portal-tienda.js?v=20270128-tienda"></script>
 <script src="src/modules/worker-portal/worker-portal-banco.js?v=20270129-banco"></script>
 <script src="src/modules/worker-portal/worker-portal-rrhh.js?v=20270130-rrhh2"></script>
+<script src="src/modules/worker-portal/worker-portal-frio.js?v=20270131-tienda"></script>
 <script src="src/vendor/qrcode-generator.js?v=1.4.4"></script>
 <script src="src/modules/worker-portal/worker-access.js?v=20261223-temas"></script>
 <script src="src/modules/history/history-calc.js?v=20261224-control"></script>
@@ -19110,6 +19121,12 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/waste/waste.js?v=20270102-operacion9"></script>
 <script src="src/modules/shrink/shrink.js?v=20270102-operacion9"></script>
 <script src="src/modules/production/production.js?v=20270102-operacion9"></script>
+<script src="src/modules/fridges/fridges-calc.js?v=20270131-tienda"></script>
+<script src="src/modules/fridges/fridges.js?v=20270131-tienda"></script>
+<script src="src/modules/supplies/supplies-calc.js?v=20270131-tienda"></script>
+<script src="src/modules/supplies/supplies.js?v=20270131-tienda"></script>
+<script src="src/modules/mystery/mystery-calc.js?v=20270131-incognito"></script>
+<script src="src/modules/mystery/mystery.js?v=20270131-incognito"></script>
 <script src="src/modules/uniforms/uniforms.js?v=20270102-operacion9"></script>
 <script src="src/modules/cigarettes/cigarettes-calc.js?v=20270126-quiebre"></script>
 <script src="src/modules/cigarettes/cigarettes.js?v=20270126-quiebre"></script>

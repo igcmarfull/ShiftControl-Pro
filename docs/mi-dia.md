@@ -47,11 +47,31 @@ Litros vendidos contra el mismo día de la semana pasada, ventas del POS, vasos 
 contra iTam de isla, el combustible con menos autonomía, el agua y lo más vendido. Al lado, la vista previa del
 aviso al celular con sus horas.
 
+### Los 5 números del día
+
+Arriba de todo, una tarjeta con los 5 números de la jornada (ayer hasta las 23:00), cada uno contra el mismo día de
+la semana pasada y con un botón a su módulo:
+
+| Número | De dónde sale |
+| --- | --- |
+| Litros | Informe de turno o día de Fusion (`tankReadings`, `dayLiters`) |
+| Venta tienda | Ventas del POS (`sales_history`) |
+| Faltantes de caja | `cashShortages` de ese día, menos los rechazados |
+| Asistencia | Vinieron (Presente o Atrasado en Registro real) de las planificadas con turno ese día |
+| Pendientes urgentes | Mis pendientes sin terminar con fecha de hoy o antes |
+
+El aviso de las 21:00 manda esos 5 números en una línea, por ejemplo: «Litros 15.000 (+25 %) · Tienda $1.100.000 (+10 %)
+· Faltantes $15.000 · Asistencia 11 de 12 · 2 pendientes urgentes», y al final lo que falta subir. En «Qué dice el
+resumen» se puede volver al resumen detallado de antes (`state.settings.dayPush.five`, `true` por defecto). El cálculo
+está en `daily-calc.js` (`five`, `fiveText`) y copiado en `notify` (`dayFive`, `fiveText`): si se cambia una regla,
+cambiar las dos.
+
 ## Aviso al celular (evento `day` de `notify`)
 
 Solo le llega a administración. Se configura en Mi día y se guarda en `state.settings.dayPush`:
 
 - `summary` / `summaryHour` (21 por defecto): el resumen de la jornada.
+- `five` (`true` por defecto): el resumen manda los 5 números; con `false`, el resumen detallado.
 - `remind` / `remindHour` (11 por defecto): si falta algo de la jornada, qué falta.
 
 La Edge Function `notify` corre cada hora con `{"event":"day"}` y la cabecera `x-cron-secret`; solo manda algo en

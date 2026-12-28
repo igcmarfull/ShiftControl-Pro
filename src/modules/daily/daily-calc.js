@@ -104,7 +104,62 @@ function pushText(s){
   return {title:`Resumen del ${weekday(s.date)} ${dm(s.date)}`,body:parts.length?`${parts.join(' · ')}.`:'Todavía no se ha subido nada de esta jornada.'};
 }
 
-const api={addDays,dm,weekday,jornadaOf,ITEMS,DEFAULT_ITEMS,enabledItems,checklist,change,fuelDay,pushText,reportsOn};
+/* ------------------------------------------------------------ los 5 números del día
+   Para el dueño: litros, venta de la tienda, faltantes de caja, asistencia y pendientes urgentes, cada uno contra el
+   mismo día de la semana pasada. La Edge Function notify arma el mismo aviso (dayFive / fiveText en index.ts). */
+const OFF_CODES=['D','P','L','V','X'];
+const isActive=e=>e&&e.active!==false&&String(e.active)!=='false';
+// Turnos planificados (sin libres, permisos, licencias ni vacaciones) y cuántos tuvieron asistencia confirmada.
+function attendanceOf(state,date){
+  const emps=new Set(((state&&state.employees)||[]).filter(isActive).map(e=>String(e.id)));
+  const planned=((state&&state.plans)||[]).filter(p=>p&&p.date===date&&emps.has(String(p.employeeId))&&p.code&&!OFF_CODES.includes(String(p.code).toUpperCase()));
+  const ids=new Set(planned.map(p=>String(p.employeeId)));
+  const present=new Set(((state&&state.executions)||[]).filter(x=>x&&x.date===date&&ids.has(String(x.employeeId))&&['Presente','Atrasado'].includes(x.status)).map(x=>String(x.employeeId)));
+  return {planned:ids.size,present:present.size};
+}
+// Faltantes de caja del día (los rechazados no cuentan).
+function shortagesOf(state,date){
+  const list=((state&&state.cashShortages)||[]).filter(x=>x&&x.date===date&&x.status!=='Rechazado'&&Math.abs(Number(x.amount)||0)>0);
+  return {amount:list.reduce((s,x)=>s+Math.abs(Number(x.amount)||0),0),count:list.length};
+}
+// Pendientes de hoy o atrasados (Mis pendientes).
+function urgentOf(state,today){
+  const list=((state&&state.todos)||[]).filter(t=>t&&!t.doneAt&&String(t.text||'').trim()&&/^\d{4}-\d{2}-\d{2}$/.test(String(t.date||''))&&t.date<=today);
+  return {count:list.length,late:list.filter(t=>t.date<today).length};
+}
+/* state: el estado de la app; date: la jornada; today: fecha de hoy (para los pendientes);
+   pos: {amount, prev} de sales_history o null si no se pudo leer. Devuelve los 5 en orden. */
+function five(state,{date,today,pos=null}={}){
+  const prev=addDays(date,-7);
+  const readings=(state&&state.tankReadings)||[];
+  const f=fuelDay(readings,date),fp=fuelDay(readings,prev);
+  const sh=shortagesOf(state,date),shp=shortagesOf(state,prev);
+  const at=attendanceOf(state,date),atp=attendanceOf(state,prev);
+  const ur=urgentOf(state,today||date);
+  return [
+    {key:'liters',label:'Litros vendidos',value:f?f.liters:null,prev:fp?fp.liters:null,change:f&&fp?change(f.liters,fp.liters):null},
+    {key:'store',label:'Venta de la tienda',value:pos?pos.amount:null,prev:pos&&pos.prev?pos.prev:null,change:pos&&pos.prev?change(pos.amount,pos.prev):null},
+    {key:'shortages',label:'Faltantes de caja',value:sh.amount,count:sh.count,prev:shp.amount},
+    {key:'attendance',label:'Asistencia',value:at.present,planned:at.planned,prev:atp.planned?atp.present:null,prevPlanned:atp.planned},
+    {key:'urgent',label:'Pendientes urgentes',value:ur.count,late:ur.late}
+  ];
+}
+// Texto del aviso al celular con los 5 números (lo que no se pudo leer, se omite).
+function fiveText(list,date,missing=[]){
+  const by=k=>list.find(x=>x.key===k)||{};
+  const pc=c=>c===null||c===undefined?'':` (${pctText(c)})`;
+  const parts=[];
+  const l=by('liters'),s=by('store'),f=by('shortages'),a=by('attendance'),u=by('urgent');
+  if(l.value!==null&&l.value!==undefined)parts.push(`Litros ${Math.round(l.value).toLocaleString('es-CL')}${pc(l.change)}`);
+  if(s.value!==null&&s.value!==undefined)parts.push(`Tienda ${money(s.value)}${pc(s.change)}`);
+  parts.push(f.value?`Faltantes ${money(f.value)}`:'Sin faltantes');
+  if(a.planned)parts.push(`Asistencia ${a.value} de ${a.planned}`);
+  parts.push(u.value?`${u.value} pendiente${u.value===1?'':'s'} urgente${u.value===1?'':'s'}`:'Sin pendientes urgentes');
+  if(missing&&missing.length)parts.push(`falta subir: ${missing.join(', ').toLowerCase()}`);
+  return {title:`Los 5 números del ${weekday(date)} ${dm(date)}`,body:`${parts.join(' · ')}.`};
+}
+
+const api={addDays,dm,weekday,jornadaOf,ITEMS,DEFAULT_ITEMS,enabledItems,checklist,change,fuelDay,pushText,reportsOn,attendanceOf,shortagesOf,urgentOf,five,fiveText};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.DailyCalc=api;
 })(typeof window!=='undefined'?window:globalThis);
