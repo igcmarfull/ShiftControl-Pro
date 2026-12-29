@@ -29,7 +29,7 @@ console.log('ok  fechas, RUT y ordinales');
 // ---- todos los modelos se arman con sus valores por defecto y no dejan basura
 const COMPANY=D.COMPANY;
 const textOf=doc=>doc.blocks.map(b=>b.runs?b.runs.map(r=>r.text).join(''):b.text||(b.rows?b.rows.map(x=>x.label+' '+x.amount).join(' '):b.cols?b.cols.flat().join(' '):'')).join('\n');
-assert.strictEqual(D.TEMPLATES.length,9);
+assert.strictEqual(D.TEMPLATES.length,10);
 D.TEMPLATES.forEach(t=>{
   const doc=t.build(D.defaults(t));
   const text=textOf(doc);
@@ -132,4 +132,18 @@ console.log('ok  la firma no queda sola en una hoja');
   assert.ok(!/WidthType\.PERCENTAGE/.test(src),'el Word no debe usar anchos en %');
   assert.strictEqual((src.match(/new Table\(\{/g)||[]).length,(src.match(/new Table\(\{[^\n]*columnWidths:/g)||[]).length,'cada tabla del Word con su grilla');}
 console.log('ok  el Word se ve bien en Gmail y Google Docs (anchos fijos)');
+// ---- anexo del pacto 22 bis: calendario por semana, horas y promedio
+{const t=D.get('pacto-22bis');
+  const v={...D.defaults(t),workerName:'Camila Rojas',effective:'2027-01-04',weeks:'4',calendar:'04-01-2027: M M M M M M L\n11-01-2027: T T T T L L L\n18-01-2027: n n n n n l l\nlínea que no es semana'};
+  assert.deepStrictEqual(D.parseCalendar(v.calendar).map(w=>w.hours),[45,30,37.5]);
+  const doc=t.build(v),tab=doc.blocks.find(b=>b.t==='table');
+  assert.deepStrictEqual(tab.body[0],['04-01-2027','Mañana','Mañana','Mañana','Mañana','Mañana','Mañana','Libre','45 h']);
+  assert.deepStrictEqual(tab.body[2].slice(1,4),['Noche','Noche','Noche']);
+  assert.strictEqual(tab.body[3][8],'37,5 h','promedio de las semanas');
+  const text=textOf(doc);
+  assert.ok(/45 horas ordinarias/.test(text)&&/dos semanas seguidas/.test(text)&&/una semana de anticipación/.test(text));
+  assert.ok(/4 de enero de 2027/.test(text)&&/no estar afiliado/.test(text));
+  assert.ok(/acuerdo previo de la organización sindical/.test(textOf(t.build({...v,union:t.fields.find(f=>f.key==='union').options[1]}))));
+  assert.ok(!t.build({...v,calendar:''}).blocks.some(b=>b.t==='table'),'sin calendario no inventa la tabla');}
+console.log('ok  anexo del pacto de jornada promedio');
 console.log('\nTODAS LAS PRUEBAS PASARON');

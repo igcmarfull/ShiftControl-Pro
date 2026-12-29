@@ -19,7 +19,7 @@ const pad=n=>String(n).padStart(2,'0');
 const diasMes=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
 const hoy=new Date();
 
-const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,cantidad:null,puestos:null,horas:{},pacto:false,sabados:0,
+const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,cantidad:null,puestos:null,horas:{},pacto:false,sinPacto:{},sabados:0,
   busy:false,progreso:0,resultado:null,entrada:null,mes:1,error:'',guardado:null,rec:null,vista:'rol',sim:null};
 
 function loadPrefs(){
@@ -30,13 +30,14 @@ function loadPrefs(){
     if(Number(p.cantidad)>=2)S.cantidad=Math.min(40,Math.round(Number(p.cantidad)));
     if(p.horas&&typeof p.horas==='object')S.horas=p.horas;
     S.pacto=p.pacto===true;
+    if(p.sinPacto&&typeof p.sinPacto==='object')S.sinPacto=p.sinPacto;
     S.sabados=[1,2,3].includes(p.sabados)?p.sabados:0;
   }catch(_){}
   if(!S.minimos)S.minimos=JSON.parse(JSON.stringify(Calc().DEFAULTS.minimos));
 }
 function savePrefs(){try{
   const prev=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}');
-  localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto,sabados:S.sabados,...(prev.sim?{sim:prev.sim}:{})}));
+  localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto,sinPacto:S.sinPacto,sabados:S.sabados,...(prev.sim?{sim:prev.sim}:{})}));
 }catch(_){}}
 
 /* ------------------------------------------------------------ datos de la app */
@@ -94,7 +95,7 @@ function armarEntrada(){
     ausencias[p.id]=dias;
   });
   return {anio:S.anio,desde,minimos:S.minimos,pacto:S.pacto,sabados:S.sabados,feriadosExtra,historia,conocidos,ausencias,previo,
-    trabajadores:ps.map(p=>({id:p.id,nombre:p.nombre,inicio:/^\d{4}-\d{2}-\d{2}$/.test(p.start||'')?p.start:null,horas:horasDe(p.id),vacante:!!p.vacante}))};
+    trabajadores:ps.map(p=>({id:p.id,nombre:p.nombre,inicio:/^\d{4}-\d{2}-\d{2}$/.test(p.start||'')?p.start:null,horas:horasDe(p.id),vacante:!!p.vacante,...(S.pacto&&S.sinPacto[p.id]?{pacto:false}:{})}))};
 }
 
 /* ------------------------------------------------------------ generar */
@@ -198,7 +199,8 @@ function vistaConfig(){
     <div class="rolp-emp ${p.vacante?'vac':'on'}">
       <span class="rolp-av">${p.i+1}</span>
       <span class="rolp-en"><select data-puesto="${p.i}" aria-label="Puesto ${p.i+1}">${opciones(p.vacante?'':p.id)}</select>
-        <small>${p.vacante?(horasDe(p.id)<=20?'Part-time de sábado, domingo y festivos · ':'')+'se planifica, no se guarda':p.start?'ingreso '+dmy(p.start):'<em>sin fecha de ingreso</em>'}</small></span>
+        <small>${p.vacante?(horasDe(p.id)<=20?'Part-time de sábado, domingo y festivos · ':'')+'se planifica, no se guarda':p.start?'ingreso '+dmy(p.start):'<em>sin fecha de ingreso</em>'}</small>
+        ${S.pacto&&horasDe(p.id)>20?`<label class="rolp-fp"><input type="checkbox" data-firmo="${esc(p.id)}" ${S.sinPacto[p.id]?'':'checked'}> ${p.vacante?'Firmará el pacto':'Firmó el pacto'}</label>`:''}</span>
       <span class="rolp-h"><input type="number" min="5" max="42" step="0.5" value="${esc(horasDe(p.id))}" data-horas="${esc(p.id)}" aria-label="Jornada del puesto ${p.i+1}"><small>h/sem</small></span>
     </div>`).join('');
   return `
@@ -212,7 +214,7 @@ function vistaConfig(){
           <em>Lunes a sábado</em>${num('habil','M')}${num('habil','T')}${num('habil','N')}
           <em>Domingo y festivo</em>${num('festivo','M')}${num('festivo','T')}${num('festivo','N')}
           <em>Irrenunciable</em>${num('irrenunciable','M')}${num('irrenunciable','T')}${num('irrenunciable','N')}</div>
-        <small>La noche cuenta como del día en que termina. Irrenunciables (1 ene, 1 may, 18 y 19 sep, 25 dic): en blanco = igual que domingo; cada año solo puede trabajarlos la mitad del personal.</small></div>
+        <small>La noche cuenta como del día en que termina. Irrenunciables (1 ene, 1 may, 18 y 19 sep, 25 dic): en blanco = igual que domingo. Isla y tienda igual: quien trabajó un irrenunciable no lo trabaja el año siguiente. Ese día la tienda solo vende para consumir en el local (mesas o barra habilitadas), no como minimarket para llevar.</small></div>
     </div>
     <div class="rolp-sh"><h3>Personas en el rol${vacantes?` <em>${vacantes} por contratar</em>`:''}</h3>
       <div class="rolp-acts rolp-cant"><button class="rolp-btn sm" data-act="cant-" aria-label="Una persona menos">−</button>
@@ -221,7 +223,8 @@ function vistaConfig(){
     <p class="rolp-mini">Elige cuántas personas tiene el rol y quién ocupa cada puesto. La jornada viene en 42 h (el máximo legal). Con turnos de 8 h, que son 7,5 h efectivas por la colación, caben 5 turnos por semana (37,5 h): un sexto daría 45 h y pasa las 42${S.pacto?', salvo con el pacto de abajo':''}. Un puesto por contratar de 20 h o menos se planifica como part-time de sábado, domingo y festivos.</p>
     <label class="rolp-pacto"><input type="checkbox" data-cfg="pacto" ${S.pacto?'checked':''}>
       <span><b>Tenemos pacto de jornada promedio (art. 22 bis)</b>
-      <small>Permite semanas de 6 turnos (45 h), nunca más de 2 seguidas, si en cada ciclo de 4 semanas el promedio no pasa de 42 h. Solo vale si está firmado por escrito con el calendario de turnos (con cada trabajador; si está sindicalizado, además con su sindicato). No cambia los domingos: cada persona de jornada completa sigue teniendo como máximo los domingos que permite la ley.</small></span></label>
+      <small>Permite semanas de 6 turnos (45 h), nunca más de 2 seguidas, si en cada ciclo de 4 semanas el promedio no pasa de 42 h. Solo vale si está firmado por escrito con el calendario de turnos (con cada trabajador; si está sindicalizado, además con su sindicato). No cambia los domingos: cada persona de jornada completa sigue teniendo como máximo los domingos que permite la ley.${S.pacto?' Abajo desmarca a quien no lo firmó: esa persona sigue con 5 turnos por semana.':''}</small></span></label>
+    ${S.pacto?'<div class="rolp-anexo"><button type="button" class="rolp-btn sm" data-act="anexo-pacto">Hacer el anexo del pacto</button><small>Abre el modelo en Documentos con el calendario de la Planificación de cada persona.</small></div>':''}
     <label class="rolp-pacto"><input type="checkbox" data-cfg="sabados" ${S.sabados?'checked':''}>
       <span><b>Tenemos acuerdo para dar 3 de los 7 domingos adicionales en sábado (art. 38 bis)</b>
       <small>Cada persona de jornada completa puede trabajar 3 domingos más al año (24 en vez de 21). A cambio, en cada año de contrato tiene al menos 3 fines de semana completos libres: el sábado se da junto a un domingo también libre. Solo vale con acuerdo escrito con los trabajadores o con el sindicato.</small></span></label>
@@ -514,6 +517,7 @@ function onClick(ev){
   else if(a==='guardar')guardar();
   else if(a==='ir')irAPlanificacion();
   else if(a==='usar-dot'){const o=S.rec?.lista?.[Number(b.dataset.i)];if(o?.minimos){S.minimos=JSON.parse(JSON.stringify(o.minimos));savePrefs();generar()}}
+  else if(a==='anexo-pacto'){if(typeof window.showView==='function')window.showView('documents');setTimeout(()=>{try{window.DocumentsUI?.openTemplate?.('pacto-22bis')}catch(e){console.error(e)}},60)}
   else if(a==='cant-'||a==='cant+'){S.cantidad=Math.min(40,Math.max(2,(S.cantidad||12)+(a==='cant+'?1:-1)));puestos();savePrefs();render()}
   else if(a==='usar-gente'){const o=S.rec?.lista?.[Number(b.dataset.i)];if(o){if(o.minimos)S.minimos=JSON.parse(JSON.stringify(o.minimos));S.cantidad=Math.min(40,puestos().length+o.cantidad);puestos();if(o.tipo==='finde')for(let i=S.cantidad-o.cantidad;i<S.cantidad;i++)S.horas[`__puesto${i+1}`]=20;savePrefs();generar()}}
   else if(a==='mes-'||a==='mes+'){S.mes=Math.min(12,Math.max(1,S.mes+(a==='mes+'?1:-1)));render()}
@@ -553,6 +557,7 @@ function onChange(ev){
   }else if(t.dataset.simmin){
     const [tipo,x]=t.dataset.simmin.split('.');sim().minimos[tipo][x]=Math.min(6,Math.max(0,Math.round(Number(t.value)||0)));render();
   }else if(t.dataset.cfg==='pacto'){S.pacto=!!t.checked;S.resultado=null;savePrefs();render()}
+  else if(t.dataset.firmo){if(t.checked)delete S.sinPacto[t.dataset.firmo];else S.sinPacto[t.dataset.firmo]=true;S.resultado=null;savePrefs();render()}
   else if(t.dataset.cfg==='sabados'){S.sabados=t.checked?3:0;S.resultado=null;savePrefs();render()}
   else if(t.dataset.cfg==='anio'){S.anio=Number(t.value);S.resultado=null;render()}
   else if(t.dataset.cfg==='desde'){S.desdeMes=Number(t.value);S.resultado=null;render()}

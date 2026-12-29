@@ -17,8 +17,14 @@
      (art. 38 bis, Ley 20.823). La salida de una noche el domingo a las 07:00 NO deja ese domingo libre.
      Con acuerdo escrito (input.sabados, 0 a 3), hasta 3 de esos 7 se dan en sábado, cada uno junto a un
      domingo libre: el año de contrato debe tener al menos ese número de fines de semana completos libres.
-   - Feriados irrenunciables (Ley 19.973): libres al menos una vez cada dos años.
+   - Feriados irrenunciables (Ley 19.973), igual para isla y tienda: quien trabajó un irrenunciable no puede
+     trabajar ese mismo feriado el año siguiente (única regla dura). Para no dejar sin gente el año que viene,
+     el costo prefiere que no lo trabaje más de la mitad de quienes no tienen registro del año anterior.
    - Ausencias registradas (licencias, vacaciones, permisos): sin turno.
+   Modelo 5x2 (input.modelo='5x2', opcional, no es exigencia legal): cada persona de jornada completa trabaja como
+   máximo 5 turnos por semana y 5 días seguidos, y sus descansos son de 2 días o más seguidos (nunca un día libre
+   suelto; el día en que sale de una noche a las 07:00 no cuenta como libre). Se prefiere no cambiar de turno
+   dentro de un bloque de trabajo. No aplica a las part-time de fin de semana.
    Preferencias (solo ordenan las soluciones válidas): 12 h entre jornadas, reparto parejo de noches,
    domingos y festivos, no dejar turnos con una sola persona, bloques del mismo turno, rotación M->T->N,
    48 h seguidas de descanso, completar la jornada pactada. */
@@ -33,6 +39,7 @@ const COLACION_MIN=30;
 const COLACION_VENTANAS={M:[210,240,270,300],T:[210,240,270,300],N:[210,240,270,300]};
 const POLITICA_DESCANSO_MIN=12*60;
 const MAX_CONSECUTIVOS=6;
+const MAX_5X2=5;
 // Pacto de jornada promedio (art. 22 bis, Ley 21.561): ciclos de 4 semanas, máx. 45 h en una semana y no más de
 // dos semanas seguidas sobre el máximo semanal; el promedio del ciclo no supera la jornada legal ni la pactada.
 const PACTO_MAX_SEMANA=45*60,PACTO_SEMANAS=4,PACTO_REF=Math.round(Date.UTC(2024,0,1)/864e5);   // 01-01-2024 es lunes
@@ -198,6 +205,7 @@ function rng(seed){let a=seed>>>0||1;return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Mat
      ausencias:{[id]:Set(iso)}                 días sin turno posible,
      minimos:{habil:{M,T,N},festivo:{M,T,N}},
      pacto:bool                                pacto de jornada promedio (art. 22 bis),
+     trabajadores[].pacto:false                quien no firmó el pacto sigue con su semana normal (sin el campo: firmó),
      sabados:0..3                              domingos adicionales del art. 38 bis cambiados por sábados,
      feriadosExtra:{[iso]:nombre}              feriados registrados en la aplicación
    } */
@@ -217,6 +225,7 @@ function preparar(input){
     const horas=Number(t.horas)||DEFAULTS.horas;
     const inicio=t.inicio&&/^\d{4}-\d{2}-\d{2}$/.test(t.inicio)?t.inicio:`${anio}-01-01`;
     return {w,id:t.id,nombre:t.nombre||t.id,horas,pactadaMin:Math.round(horas*60),inicio,sinInicio:!t.inicio,
+      pacto:!!input.pacto&&input.modelo!=='5x2'&&t.pacto!==false,
       exento:horas<=20,ausencias:input.ausencias?.[t.id]||new Set(),historia:input.historia?.[t.id]||{},
       conocidos:input.conocidos?.[t.id]||new Set(),previo:input.previo?.[t.id]||null};
   });
@@ -257,7 +266,7 @@ function preparar(input){
   const ciclos=new Map();
   semanas.forEach((ks,lunes)=>{const c=cicloDe(lunes);if(!ciclos.has(c))ciclos.set(c,[]);ciclos.get(c).push(lunes)});
   return {anio,desde,fin,H0,H1,D,days,J,feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
-    kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto,sabados,adicionales,ciclos};
+    kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto&&input.modelo!=='5x2'&&W.some(t=>t.pacto),sabados,adicionales,ciclos,m52:input.modelo==='5x2'};
 }
 
 /* Estado mutable de un intento: arreglos planos (trabajador*D + día) para poder copiarlo barato y volver
@@ -336,7 +345,7 @@ function motor(ctx){
   // máximo de minutos que w puede tener en la semana `lunes` (sin pacto: jornada pactada y legal; con pacto: art. 22 bis)
   function topeLunes(w,lunes){
     const ks=ctx.semanas.get(lunes),legal=days[ks[0]].legal,prom=Math.min(W[w].pactadaMin,legal);
-    if(!ctx.pacto)return prom;
+    if(!W[w].pacto)return prom;
     if(W[w].pactadaMin<legal)return prom;          // el promedio del art. 22 bis es para la jornada ordinaria completa
     let cap=PACTO_MAX_SEMANA;
     const l1=lunes-7,l2=lunes-14;
@@ -348,6 +357,17 @@ function motor(ctx){
   const tope=(w,k)=>topeLunes(w,days[k].lunes);
   const semana=k=>ctx.semanas.get(days[k].lunes);
   const usadoSemana=(w,k)=>semana(k).reduce((s,kk)=>s+st.E[w*D+kk],0);
+  // Modelo 5x2: ¿cabe un turno que empieza el día k? (máx. 5 por semana y seguidos; sin día libre suelto antes)
+  function impide5x2(w,k,dias){
+    const o=w*D;
+    let sem=1;for(const kk of semana(k))if(kk!==k&&st.S[o+kk])sem++;
+    if(sem>MAX_5X2)return '5x2: 5 turnos por semana';
+    let run=1;for(let kk=k-1;kk>=0&&st.S[o+kk];kk--)run++;
+    if(run>MAX_5X2)return '5x2: 5 días seguidos';
+    const k0=dias[0];
+    if(!st.P[o+k0]&&k0-2>=kDesde&&!st.P[o+k0-1]&&!AUS[o+k0-1]&&st.P[o+k0-2])return '5x2: descanso de 2 días';
+    return '';
+  }
 
   function impedimento(w,k,c,relajar12){
     const t=W[w],j=J[k*3+c-1],o=w*D;
@@ -379,6 +399,7 @@ function motor(ctx){
     let r=0;const ult=dias[dias.length-1];
     for(let kk=ult;kk>=0&&(st.P[o+kk]||dias.includes(kk));kk--)r++;
     if(r>MAX_CONSECUTIVOS)return 'máx. 6 días seguidos';
+    if(ctx.m52&&!t.exento){const m5=impide5x2(w,k,dias);if(m5)return m5}
     for(const kk of dias){
       if(st.P[o+kk])continue;
       const d=days[kk];
@@ -396,7 +417,6 @@ function motor(ctx){
         return 'sábados del art. 38 bis';
       if(d.irr&&kk>=kDesde){
         if(irrHist[o+kk]===1)return 'irrenunciable ya trabajado el año anterior';
-        if(irrHist[o+kk]===0&&st.irrSinHist[kk]+1>Math.floor(nSinHist[kk]/2))return 'alternancia de irrenunciables';
       }
     }
     return '';
@@ -469,7 +489,7 @@ function motor(ctx){
     if(t.exento&&c===3)x+=300;                  // part-time: la noche del sábado le quita el domingo
     const ayer=k>0?st.S[o+k-1]:0;
     if(ayer&&st.bS[w]===c&&st.bK[w]===k-1){const l=st.bLargo[w];x+=l<4?-70:l<5?-30:l<6?60:150}
-    else if(ayer){x+=((c-ayer+3)%3===1)?150:600}
+    else if(ayer){x+=((c-ayer+3)%3===1)?150:600;if(ctx.m52&&!t.exento)x+=2500}
     else{
       let libres=0;for(let kk=k-1;kk>=0&&!st.P[o+kk];kk--)libres++;
       if(libres===1)x+=relleno?90:30;
@@ -486,6 +506,9 @@ function motor(ctx){
       if(st.P[o+kk])return;
       if(days[kk].wd===6)x+=t.exento?-150:(st.domingos[w]-promDom())*14+(relleno?40:0);   // part-time de fin de semana: que tomen los domingos
       if(days[kk].fer)x+=(st.festivos[w]-prom(st.festivos))*14+(relleno?400:0);
+      // preferencia (no regla): que el irrenunciable no lo trabaje más de la mitad de quienes no tienen registro,
+      // así el año siguiente queda gente que puede trabajarlo
+      if(days[kk].irr&&kk>=kDesde&&irrHist[o+kk]===0&&st.irrSinHist[kk]+1>Math.floor(nSinHist[kk]/2))x+=800;
     });
     return x;
   }
@@ -526,7 +549,7 @@ function motor(ctx){
       const o=w*D,sem=semana(k);
       // con pacto, el relleno no usa la semana larga: esas horas salen del promedio del ciclo y se necesitan
       // para cubrir la dotación mínima en las otras semanas
-      const topeR=ctx.pacto?Math.min(tope(w,k),W[w].pactadaMin,days[sem[0]].legal):tope(w,k);
+      const topeR=W[w].pacto?Math.min(tope(w,k),W[w].pactadaMin,days[sem[0]].legal):tope(w,k);
       const falta=Math.floor(topeR/450)-sem.filter(kk=>kk<k&&st.S[o+kk]).length;
       if(falta<=0)continue;
       const restantes=sem.filter(kk=>kk>=k&&kk<=kFin&&!AUS[o+kk]).length;
@@ -585,7 +608,7 @@ function motor(ctx){
       }
       if(pres>6||posibles+(7-ks.length)<1+fest)return false;
       const legal=days[ks[0]].legal,prom=Math.min(W[w].pactadaMin,legal);
-      if(!ctx.pacto||W[w].pactadaMin<legal)return m<=prom;
+      if(!W[w].pacto||W[w].pactadaMin<legal)return m<=prom;
       if(m>PACTO_MAX_SEMANA)return false;
       if(m>legal){                                  // no más de 2 semanas seguidas sobre la jornada legal
         const sobre=l=>ctx.semanas.has(l)&&minSem(w,l)>days[ctx.semanas.get(l)[0]].legal;
@@ -632,14 +655,32 @@ function motor(ctx){
         }
         if(d.irr&&kk>=kDesde){
           if(irrHist[o+kk]===1)return false;
-          if(irrHist[o+kk]===0&&irrN[kk]>Math.floor(nSinHist[kk]/2))return false;
         }
       }
       return true;
     }
+    // Modelo 5x2: el día x, si está libre, no queda como un día libre suelto entre dos días con trabajo
+    function sueltoOk(w,x){
+      const o=w*D,lib=y=>y>=0&&y<D&&!P[o+y]&&!AUS[o+y];
+      if(!ctx.m52||W[w].exento||!lib(x))return true;
+      let a=x,b=x;while(lib(a-1))a--;while(lib(b+1))b++;
+      if(b>a||a-1<kDesde)return true;
+      return !(a-1>=0&&P[o+a-1]&&b+1<D&&P[o+b+1]);
+    }
+    function legal5x2(w,k){
+      if(!ctx.m52||W[w].exento)return true;
+      const o=w*D,j=J[k*3+S[o+k]-1];
+      let sem=0;for(const kk of ctx.semanas.get(days[k].lunes))if(S[o+kk])sem++;
+      if(sem>MAX_5X2)return false;
+      let run=1;for(let x=k-1;x>=0&&S[o+x];x--)run++;for(let x=k+1;x<D&&S[o+x];x++)run++;
+      if(run>MAX_5X2)return false;
+      const k0=j.efe[0][0],k1=j.efe[j.efe.length-1][0];
+      return sueltoOk(w,k0-1)&&sueltoOk(w,k1+1);
+    }
     const poner=(w,k,c)=>{S[w*D+k]=c;marcar(w,k,c,1)};
     const quitar=w=>k=>{const c=S[w*D+k];marcar(w,k,c,-1);S[w*D+k]=0;return c};
-    function probar(w,k,c){poner(w,k,c);if(legal(w,k))return true;quitar(w)(k);return false}
+    // r: día que w acaba de soltar para tomar este (en el modelo 5x2 tampoco puede quedar suelto)
+    function probar(w,k,c,r=-1){poner(w,k,c);if(legal(w,k)&&legal5x2(w,k)&&(r<0||sueltoOk(w,r)))return true;quitar(w)(k);return false}
     const falta=(k,c)=>req[k*3+c-1]-cov[k*3+c-1];
     const libre=(w,k)=>!S[w*D+k];
     const orden=()=>{const a=[...Array(NW).keys()];for(let i=a.length-1;i>0;i--){const r=Math.floor(rand()*(i+1));[a[i],a[r]]=[a[r],a[i]]}return a};
@@ -674,7 +715,7 @@ function motor(ctx){
         if(!libre(w,k)||veto.includes(w))continue;
         for(const r of candidatos(w,k)){
           const cr=quitar(w)(r);
-          if(probar(w,k,c)){
+          if(probar(w,k,c,r)){
             if(falta(r,cr)<=0)return true;           // ese turno le sobraba al día
             if(tapar(r,cr,prof-1,[...veto,w]))return true;
             quitar(w)(k);
@@ -693,7 +734,7 @@ function motor(ctx){
         if(!libre(w,k))continue;
         for(const r of candidatos(w,k)){
           const cr=quitar(w)(r);
-          if(probar(w,k,c)){if(falta(r,cr)>0)tapar(r,cr,1,[w]);return}
+          if(probar(w,k,c,r)){if(falta(r,cr)>0)tapar(r,cr,1,[w]);return}
           poner(w,r,cr);
         }
       }
@@ -853,11 +894,12 @@ function cotas(ctx){
   const cotaDomingos=Math.ceil(toque.reduce((s,v)=>s+v,0)/trabajables);
   const sem=['habil','habil','habil','habil','habil','habil','festivo'];
   const turnosSemana=sem.reduce((s,tipo)=>s+SHIFTS.reduce((s2,sh)=>s2+(Number(minimos[tipo][sh])||0),0),0);
-  const cotaHoras=Math.ceil(turnosSemana/(ctx.pacto?5.6:5));
+  const conPacto=W.length?W.filter(t=>t.pacto&&!t.exento).length/W.length:0;   // con 5x2 nadie usa el pacto
+  const cotaHoras=Math.ceil(turnosSemana/(5+0.6*conPacto));
   const toqueTotal=toque.reduce((s,v)=>s+v,0);
   const completos=W.filter(t=>!t.exento).length,exentos=W.length-completos;
   const capacidadDomingos=completos*trabajables+exentos*doms.length;
-  const capacidadSemana=W.reduce((s,t)=>s+(ctx.pacto?Math.min(t.pactadaMin,42*60)/450:Math.floor(Math.min(t.pactadaMin,42*60)/450)),0);
+  const capacidadSemana=W.reduce((s,t)=>s+(t.pacto?Math.min(t.pactadaMin,42*60)/450:Math.floor(Math.min(t.pactadaMin,42*60)/450)),0);
   return {domingosAnio:doms.length,libresMinimos:libresMin,sabados:ctx.sabados||0,adicionales:ctx.adicionales??7,trabajables,cotaDomingos,turnosSemana,cotaHoras,
     minimo:Math.max(cotaDomingos,cotaHoras),toqueTotal,toqueDomingo:Math.max(...toque),capacidadDomingos,capacidadSemana,
     faltaDomingos:Math.max(0,toqueTotal-capacidadDomingos),faltaSemana:Math.max(0,turnosSemana-capacidadSemana)};
@@ -876,8 +918,9 @@ function revisar(input,rol){
   const hallazgos=[];
   const h=(norma,regla,trabajador,fecha,estado,detalle)=>hallazgos.push({norma,regla,trabajador,fecha,estado,detalle,
     momento:String(fecha).slice(0,10)<isoOf(desde)?'ocurrido':'plan'});
-  const pacto=!!input.pacto;
-  if(pacto)h('Art. 22 bis (Ley 21.561)','Pacto de jornada promedio firmado','-','-','ALERTA','El rol usa semanas de hasta 45 h promediadas en ciclos de 4 semanas: solo es legal con el pacto escrito con cada trabajador y el calendario del ciclo');
+  const pactoRol=!!input.pacto&&input.modelo!=='5x2';
+  const conPacto=pactoRol?input.trabajadores.filter(t=>t.pacto!==false):[];
+  if(conPacto.length)h('Art. 22 bis (Ley 21.561)','Pacto de jornada promedio firmado','-','-','ALERTA',`El rol usa semanas de hasta 45 h promediadas en ciclos de 4 semanas para ${conPacto.length===input.trabajadores.length?'todos':conPacto.length+' de '+input.trabajadores.length+' trabajadores'}: solo es legal con el anexo del pacto firmado por cada uno y el calendario del ciclo`);
   const sabados=sabadosDe(input);
   if(sabados)h('Art. 38 bis (Ley 20.823)','Acuerdo escrito: domingos adicionales cambiados por sábados','-','-','ALERTA',`El rol da ${sabados} de los 7 domingos adicionales en sábado: solo es legal con acuerdo escrito con los trabajadores o con el sindicato, y cada sábado debe darse junto a un domingo libre`);
   // feriados: cálculo legal vs tabla manual
@@ -927,6 +970,7 @@ function revisar(input,rol){
 
   input.trabajadores.forEach(t=>{
     const id=t.id,pactada=Math.round((Number(t.horas)||DEFAULTS.horas)*60);
+    const pacto=pactoRol&&t.pacto!==false;
     const js=jor[id]||[];
     const aus=input.ausencias?.[id]||new Set();
     if(!t.inicio)h('Contrato','Fecha de ingreso registrada',id,'-','ALERTA','Sin fecha de ingreso en Trabajadores: el año de contrato del art. 38 bis se cuenta desde el 1 de enero');
@@ -947,7 +991,7 @@ function revisar(input,rol){
     }
     let run=0;
     dias.forEach(n=>{run=trabaja(id,n)?run+1:0;if(run===MAX_CONSECUTIVOS+1&&enPlan(n))h('Art. 38 inc. 3','Máx. 6 días consecutivos',id,isoOf(n),'INCUMPLE',`${run} días seguidos con presencia`)});
-    const sobre=new Map(),porCiclo=new Map();
+    const sobre=new Map(),porCiclo=new Map(),comp=[];
     semanas.forEach((ns,lunes)=>{
       const hh=ns.reduce((s2,n)=>s2+(efe[`${id}|${n}`]||0),0);
       const legal=Math.min(...ns.map(jornadaLegalMin));
@@ -971,6 +1015,10 @@ function revisar(input,rol){
         const validos=ns.filter(n=>!trabaja(id,n)&&!(IRRENUNCIABLES.includes(mmdd(n))&&weekday(n)!==6)).length;
         const ft=ns.filter(n=>fer[isoOf(n)]&&trabaja(id,n)).length;
         if(validos<1+ft)h('Art. 38 inc. 3, art. 36, art. 38 ter','Descanso semanal + compensatorio por festivo',id,isoOf(lunes),'INCUMPLE',`${validos} día(s) completo(s) libre(s); se requieren ${1+ft} (${ft} festivo(s) trabajado(s))`);
+        else if(ft&&ns[0]>=desde&&ns[6]<=fin){
+          const libres=ns.filter(n=>!trabaja(id,n)&&!(IRRENUNCIABLES.includes(mmdd(n))&&weekday(n)!==6)).map(n=>dmyIso(n).slice(0,5));
+          comp.push(`${ns.filter(n=>fer[isoOf(n)]&&trabaja(id,n)).map(n=>dmyIso(n).slice(0,5)).join(' y ')} → libres ${libres.join(', ')}`);
+        }
       }
     });
     if(pacto)porCiclo.forEach(ws=>{
@@ -1014,14 +1062,15 @@ function revisar(input,rol){
         }
       });
     }
+    if(comp.length)h('Art. 38 inc. 3','Compensatorio por cada festivo trabajado',id,`${isoOf(desde)}..${isoOf(fin)}`,'OK',`${comp.length} semana(s) con festivo trabajado, cada una con su día libre extra: ${comp.join(' · ')}`);
     // irrenunciables
     IRRENUNCIABLES.forEach(md=>{
       const f=dayNum(`${anio}-${md}`);
       if(f<desde||!trabaja(id,f))return;
       const prev=dayNum(`${anio-1}-${md}`);
       const conocido=input.conocidos?.[id]?.has(isoOf(prev))||input.conocidos?.[id]?.has(isoOf(prev+1))||trabaja(id,prev);
-      if(trabaja(id,prev))h('Ley 19.973 art. 2 inc. 2','Feriado irrenunciable al menos 1 vez cada 2 años',id,isoOf(f),'INCUMPLE',`Trabaja el ${md.split('-').reverse().join('-')} en ${anio-1} y en ${anio}`);
-      else if(!conocido)h('Ley 19.973 art. 2 inc. 2','Feriado irrenunciable al menos 1 vez cada 2 años',id,isoOf(f),'ALERTA',`Trabaja el ${md.split('-').reverse().join('-')}-${anio}; sin registro de ${anio-1}: debe tenerlo libre en ${anio+1}`);
+      if(trabaja(id,prev))h('Ley 19.973 art. 2 inc. 2','No repetir el mismo irrenunciable dos años seguidos',id,isoOf(f),'INCUMPLE',`Trabaja el ${md.split('-').reverse().join('-')} en ${anio-1} y en ${anio}`);
+      else if(!conocido)h('Ley 19.973 art. 2 inc. 2','No repetir el mismo irrenunciable dos años seguidos',id,isoOf(f),'ALERTA',`Trabaja el ${md.split('-').reverse().join('-')}-${anio}; sin registro de ${anio-1}: debe tenerlo libre en ${anio+1}`);
     });
   });
   // dotación y colación
@@ -1146,7 +1195,7 @@ function crearRecomendador(input,opts={}){
   tareas.push({tipo:'jornada',horas:horasRef,piso:Math.max(1,Math.ceil(c.faltaDomingos/c.trabajables),Math.ceil(c.faltaSemana/Math.floor(Math.min(horasRef*60,42*60)/450))),desde:faltaJ,hasta:faltaJ+8,armar:k=>({...input,trabajadores:[...input.trabajadores,...refuerzo(k,horasRef)]})});
   // (2) part-time de fin de semana: cada una cubre como máximo una persona por domingo
   //     Si con la dotación de domingo y festivo tal cual no cabe, se prueba con la mitad (hacia arriba) en
-  //     los feriados irrenunciables: cada año solo puede trabajarlos la mitad del personal (Ley 19.973 art. 2 inc. 2).
+  //     los feriados irrenunciables (sugerencia, no regla: así el año siguiente queda gente que puede trabajarlos).
   //     Una part-time hace a lo más sábado y domingo (2 turnos, 15 h): también alivia la semana.
   if(c.faltaSemana<=12){
     const faltaF=Math.max(1,Math.ceil(c.faltaDomingos/c.domingosAnio),Math.ceil(c.faltaSemana/2));

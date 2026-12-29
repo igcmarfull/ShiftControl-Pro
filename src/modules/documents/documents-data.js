@@ -10,6 +10,9 @@ const COMPANY={name:'PROSERCOM SpA',rut:'77.890.722-4',address:'Quechereguas 748
 /* ------------------------------------------------------------ ayudas */
 const MONTHS=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const pad=n=>String(n).padStart(2,'0');
+// Próximo inicio de ciclo de 4 semanas del pacto, igual que en el planificador de rol (ciclos desde el lunes 01-01-2024).
+const nextCycleIso=()=>{const d=new Date();const t=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate());const ref=Date.UTC(2024,0,1),c=28*864e5;
+  const n=new Date(ref+Math.ceil((t-ref)/c)*c);return `${n.getUTCFullYear()}-${pad(n.getUTCMonth()+1)}-${pad(n.getUTCDate())}`};
 const todayIso=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
 function parts(iso){
   const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||''));
@@ -83,7 +86,7 @@ const TITLE=text=>({t:'title',text});
 const HEADING=text=>({t:'heading',text});
 const SIGN=(...cols)=>({t:'sign',cols});
 const AMOUNTS=rows=>({t:'amounts',rows});
-const TABLE=(head,body)=>({t:'table',head,body});
+const TABLE=(head,body,opts={})=>({t:'table',head,body,...opts});   // opts: cls (clase extra), sizes (% por columna, para Word)
 const BREAK={t:'break'};
 const SPACER=(h=10)=>({t:'spacer',h});
 
@@ -241,6 +244,59 @@ TEMPLATES.push({
       CL(2,[r('La modificación regirá a contar del '),f(longDate(v.effective)),r('.')]),
       CL(3,'Las demás cláusulas del contrato de trabajo no modificadas por el presente anexo mantienen plena vigencia.'),
       CL(4,'El presente anexo se firma en dos ejemplares del mismo tenor, quedando uno en poder de cada parte.'),
+      SIGN([COMPANY.name,person(v.legalRep)||'Representante legal','EMPLEADOR'],[person(v.workerName)||'Trabajador(a)',person(v.workerRut)?`RUT ${person(v.workerRut)}`:'RUT','TRABAJADOR(A)'])
+    ]};
+  }
+});
+
+// ---- Anexo: pacto de jornada promedio (art. 22 bis). El calendario del primer ciclo es una línea por semana:
+// «dd-mm-aaaa: M M T T L L N» (lunes a domingo; M mañana, T tarde, N noche que empieza ese día, L libre).
+// documents.js lo llena desde la Planificación de la trabajadora.
+const PACTO_TURNO={M:'Mañana',T:'Tarde',N:'Noche',L:'Libre'};
+function parseCalendar(text){
+  return String(text||'').split(/\r?\n/).map(line=>{
+    const m=/^\s*(\d{2}-\d{2}-\d{4})\s*:\s*(.+)$/.exec(line);
+    if(!m)return null;
+    const days=m[2].trim().toUpperCase().split(/[\s,·]+/).filter(Boolean).slice(0,7);
+    while(days.length<7)days.push('L');
+    return {from:m[1],days,hours:days.filter(d=>d==='M'||d==='T'||d==='N').length*7.5};
+  }).filter(Boolean);
+}
+const hrs=n=>`${String(Math.round(n*10)/10).replace('.',',')} h`;
+TEMPLATES.push({
+  id:'pacto-22bis',name:'Anexo · Pacto de jornada promedio',cat:'Contratos',icon:'≈',
+  desc:'Permite semanas de hasta 45 h (6 turnos) si en el ciclo de 4 semanas el promedio no pasa de la jornada legal. Lleva el calendario de turnos del primer ciclo.',
+  fields:[F.city(),F.date(),F.legalRep(),F.legalRepRut(),F.workerName(),F.workerRut(),
+    {key:'contractDate',label:'Fecha del contrato original',type:'date'},
+    {key:'effective',label:'Primer día del ciclo (lunes)',type:'date',default:'nextCycle',hint:'Viene con el próximo inicio de ciclo del planificador de rol, para que el anexo y el rol cuenten las mismas 4 semanas.'},
+    {key:'weeks',label:'Semanas del ciclo',type:'select',options:['4','3','2'],default:'4'},
+    {key:'shifts',label:'Horario de los turnos',type:'textarea',full:true,default:'mañana de 07:00 a 15:00, tarde de 15:00 a 23:00 y noche de 23:00 a 07:00, cada uno con 30 minutos de colación (7,5 horas de trabajo efectivo)'},
+    {key:'calendar',label:'Calendario del primer ciclo',type:'textarea',full:true,auto:'rol',
+      hint:'Una línea por semana, de lunes a domingo: M mañana, T tarde, N noche (la que empieza ese día), L libre. Se llena solo con la Planificación al elegir a la trabajadora.'},
+    {key:'union',label:'Sindicato',type:'select',options:['No está afiliado(a) a un sindicato','Está afiliado(a): se adjunta el acuerdo previo del sindicato'],default:'No está afiliado(a) a un sindicato',full:true}],
+  build(v){
+    const weeks=parseCalendar(v.calendar);
+    const total=weeks.reduce((s,w)=>s+w.hours,0);
+    const table=weeks.length
+      ?TABLE(['Semana del','Lun','Mar','Mié','Jue','Vie','Sáb','Dom','Horas'],[
+        ...weeks.map(w=>[w.from,...w.days.map(d=>PACTO_TURNO[d]||d),hrs(w.hours)]),
+        ['Promedio','','','','','','','',hrs(total/weeks.length)]],{cls:'cal',sizes:[16,9.5,9.5,9.5,9.5,9.5,9.5,9.5,17.5]})
+      :P([f('','(calendario del ciclo: falta completarlo)')]);
+    const union=/afiliado\(a\):/.test(v.union||'');
+    return {title:'Anexo de contrato · Pacto de jornada promedio',fileName:`Anexo_pacto_jornada_${slug(v.workerName)||'trabajador'}`,blocks:[
+      TITLE('ANEXO DE CONTRATO DE TRABAJO'),
+      HEADING('Pacto de jornada promedio (artículo 22 bis del Código del Trabajo)'),
+      P([r('En '),f(v.city),r(', a '),f(longDate(v.date)),r(', entre '),b(COMPANY.name),r(`, RUT ${COMPANY.rut}, representada por `),f(v.legalRep),r(', RUT '),f(v.legalRepRut),r(', en adelante el empleador, y don(ña) '),f(v.workerName),r(', RUT '),f(v.workerRut),r(', en adelante el trabajador, se acuerda el siguiente anexo al contrato de trabajo de fecha '),f(longDate(v.contractDate)),r(':')],{align:'justify'}),
+      CL(1,[r('Las partes acuerdan que la jornada ordinaria del trabajador se distribuya en un promedio semanal, en ciclos de '),f(v.weeks),r(' semanas, según el artículo 22 bis del Código del Trabajo. En cada ciclo, el promedio de horas por semana no pasará de la jornada ordinaria legal vigente (42 horas desde el 26 de abril de 2026 y 40 horas desde el 26 de abril de 2028) ni de la jornada pactada en el contrato.')]),
+      CL(2,'Ninguna semana del ciclo tendrá más de 45 horas ordinarias de trabajo, y no habrá más de dos semanas seguidas por sobre el promedio semanal. Ningún día tendrá más de 10 horas ordinarias. Se mantienen la colación, el descanso semanal y los domingos libres que corresponden según el contrato y la ley.'),
+      CL(3,[r('Los turnos son: '),f(v.shifts),r('. El primer ciclo comienza el '),f(longDate(v.effective)),r(' y su calendario, de lunes a domingo, es el siguiente:')]),
+      table,
+      CL(4,'Para cada ciclo siguiente, el empleador entregará al trabajador el calendario de turnos con al menos una semana de anticipación a su inicio, siempre dentro de los límites de este anexo.'),
+      CL(5,'Si el contrato termina antes de completar un ciclo, se pagarán al trabajador las horas trabajadas por sobre el promedio semanal, calculadas en forma proporcional, según el artículo 22 bis.'),
+      CL(6,'Las horas trabajadas por sobre lo indicado en este anexo son horas extraordinarias: solo pueden trabajarse si están pactadas por escrito y se pagan con el recargo legal.'),
+      CL(7,union?'El trabajador está afiliado a un sindicato; se adjunta a este anexo el acuerdo previo de la organización sindical.':'El trabajador declara no estar afiliado a un sindicato.'),
+      CL(8,[r('Este pacto rige a contar del '),f(longDate(v.effective)),r(' mientras esté vigente el contrato de trabajo, salvo que las partes acuerden por escrito ponerle término. Las demás cláusulas del contrato mantienen plena vigencia.')]),
+      CL(9,'El presente anexo se firma en dos ejemplares del mismo tenor, quedando uno en poder de cada parte.'),
       SIGN([COMPANY.name,person(v.legalRep)||'Representante legal','EMPLEADOR'],[person(v.workerName)||'Trabajador(a)',person(v.workerRut)?`RUT ${person(v.workerRut)}`:'RUT','TRABAJADOR(A)'])
     ]};
   }
@@ -443,7 +499,7 @@ const CATEGORIES=['Contratos','Término de contrato','Disciplina','Constancias']
 function defaults(template){
   const out={};
   template.fields.forEach(field=>{
-    out[field.key]=field.default==='today'?todayIso():field.default!==undefined?field.default:field.type==='check'?false:'';
+    out[field.key]=field.default==='today'?todayIso():field.default==='nextCycle'?nextCycleIso():field.default!==undefined?field.default:field.type==='check'?false:'';
   });
   return out;
 }
@@ -458,7 +514,7 @@ function visible(field,values){
   return true;
 }
 
-const api={COMPANY,parseItems,TEMPLATES,CATEGORIES,CAUSALS,get,defaults,visible,longDate,shortDate,clp,toNum,formatRut,numberToWords,pesosInWords,splitInstallments,ordinal,slug,todayIso};
+const api={COMPANY,parseItems,TEMPLATES,CATEGORIES,CAUSALS,get,defaults,visible,longDate,shortDate,clp,toNum,formatRut,numberToWords,pesosInWords,splitInstallments,ordinal,slug,todayIso,parseCalendar};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 else root.DocumentData=api;
 })(typeof window!=='undefined'?window:globalThis);

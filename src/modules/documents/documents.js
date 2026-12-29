@@ -35,6 +35,36 @@ function employees(){
   return list.filter(employee=>employee&&employee.name&&employee.active!==false).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));
 }
 
+// Calendario del pacto 22 bis desde la Planificación: una línea por semana desde el lunes de `startIso`.
+// La noche (A) se anota en la Planificación el día en que termina; en el anexo va el día en que empieza.
+function rolCalendar(employeeId,startIso,weeks){
+  const plans=(window.state&&Array.isArray(window.state.plans))?window.state.plans:[];
+  const code={};plans.forEach(p=>{if(p&&String(p.employeeId)===String(employeeId))code[p.date]=p.code});
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(startIso||'');if(!m)return '';
+  const d0=new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));d0.setUTCDate(d0.getUTCDate()-((d0.getUTCDay()+6)%7));
+  const iso=(base,k)=>{const d=new Date(base);d.setUTCDate(d.getUTCDate()+k);return d.toISOString().slice(0,10)};
+  const lines=[];let any=false;
+  for(let w=0;w<(Number(weeks)||4);w++){
+    const days=[];
+    for(let k=0;k<7;k++){
+      const day=iso(d0,w*7+k),next=iso(d0,w*7+k+1);
+      const t=code[day]==='B'?'M':code[day]==='C'?'T':code[next]==='A'?'N':'L';
+      if(code[day]!==undefined)any=true;
+      days.push(t);
+    }
+    lines.push(`${iso(d0,w*7).split('-').reverse().join('-')}: ${days.join(' ')}`);
+  }
+  return any?lines.join('\n'):'';
+}
+function fillRolCalendar(){
+  const field=S.tpl&&S.tpl.fields.find(item=>item.auto==='rol');
+  if(!field||!S.employeeId)return;
+  if(S.values[field.key]&&!S.auto.has(field.key))return;   // lo escrito a mano no se pisa
+  const text=rolCalendar(S.employeeId,S.values.effective,S.values.weeks);
+  if(text){S.values[field.key]=text;S.auto.add(field.key)}
+  else if(S.auto.has(field.key)){S.values[field.key]='';S.auto.delete(field.key)}   // sin turnos en esas fechas: no deja el calendario de otras semanas
+}
+
 /* ------------------------------------------------------------ documento */
 function currentDoc(){
   if(!S.tpl)return null;
@@ -47,7 +77,7 @@ const absoluteLogo=()=>new URL(LOGO_URL,window.location.href).href;
 /* ------------------------------------------------------------ pantalla */
 // Ícono de línea por modelo; si el modelo es nuevo y no tiene uno asignado,
 // se muestra su símbolo de texto como antes.
-const DOC_ICONS={contrato:'doc',anexo:'docPlus',finiquito:'checkCircle',carta_aviso:'mail',amonestacion:'alert',constancia_vehiculo:'car',entrega_uniforme:'shirt',certificado:'award',vacaciones:'sun'};
+const DOC_ICONS={contrato:'doc',anexo:'docPlus','pacto-22bis':'calendar',finiquito:'checkCircle',carta_aviso:'mail',amonestacion:'alert',constancia_vehiculo:'car',entrega_uniforme:'shirt',certificado:'award',vacaciones:'sun'};
 const docIcon=t=>(typeof window.uiIcon==='function'&&window.uiIcon(DOC_ICONS[t.id]))||esc(t.icon);
 function libraryHtml(){
   const D=Data();
@@ -75,7 +105,7 @@ function fieldHtml(field){
     const shown=field.type==='money'&&value!==''&&value!==undefined?Data().toNum(value).toLocaleString('es-CL'):esc(value);
     control=`<input id="${id}" class="${cls}" type="${type}"${mode} value="${shown}" data-dcf="${field.key}" autocomplete="off">`;
   }
-  return `<label class="dc-f${field.full?' full':''}">${esc(field.label)}${auto?' <em>desde Trabajadores</em>':''}${control}${field.hint?`<small>${esc(field.hint)}</small>`:''}</label>`;
+  return `<label class="dc-f${field.full?' full':''}">${esc(field.label)}${auto?` <em>desde ${field.auto==='rol'?'Planificación':'Trabajadores'}</em>`:''}${control}${field.hint?`<small>${esc(field.hint)}</small>`:''}</label>`;
 }
 function formFieldsHtml(){
   return S.tpl.fields.filter(field=>Data().visible(field,S.values)).map(fieldHtml).join('');
@@ -146,6 +176,7 @@ function pickEmployee(id){
     const extra={address:employee.address,afp:employee.afp,health:employee.healthSystem,birth:employee.birth,nationality:employee.nationality,civil:employee.civil,
       netSalary:employee.netSalary?String(employee.netSalary):''};
     S.tpl.fields.filter(field=>!field.auto&&extra[field.key]).forEach(field=>{S.values[field.key]=extra[field.key];S.auto.add(field.key)});
+    fillRolCalendar();
   }
   render();
 }
@@ -164,6 +195,13 @@ function onInput(event){
   S.values[key]=value;
   if(S.auto.delete(key)){target.classList.remove('auto');target.closest('label')?.querySelector('em')?.remove()}
   if(field.remember)savePrefs();
+  // el calendario del pacto sigue a la fecha de inicio y al largo del ciclo
+  if((key==='effective'||key==='weeks')&&S.tpl.fields.some(item=>item.auto==='rol')){
+    const cal=S.tpl.fields.find(item=>item.auto==='rol');
+    const before=S.values[cal.key];fillRolCalendar();
+    const box=document.querySelector(`[data-dcf="${cal.key}"]`);
+    if(box&&S.values[cal.key]!==before)box.value=S.values[cal.key];
+  }
   // Los campos que muestran u ocultan otros se vuelven a dibujar; el resto solo actualiza la vista previa.
   const affects=S.tpl.fields.some(item=>item.showIf&&item.showIf.key===key);
   if(affects&&(target.tagName==='SELECT'||target.type==='checkbox')){
@@ -246,7 +284,7 @@ function buildDocx(lib,doc,logo){
     else if(block.t==='p')children.push(new Paragraph({keepNext:!!block.keep,keepLines:true,alignment:align[block.align]||AlignmentType.LEFT,indent:block.indent?{left:440}:undefined,spacing:{after:block.after!==undefined?block.after*15:AFTER,line:LINE},children:runs(block.runs)}));
     else if(block.t==='table'){
       const cell=(text,opts={})=>new TableCell({width:cellW(opts.size),shading:opts.head?{fill:'E8EFFB'}:undefined,margins:{top:50,bottom:50,left:100,right:100},borders:{top:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},bottom:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},left:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'},right:{style:BorderStyle.SINGLE,size:4,color:'8A93A6'}},children:[new Paragraph({alignment:opts.center?AlignmentType.CENTER:AlignmentType.LEFT,spacing:{after:0},children:[new TextRun({text:String(text),bold:!!opts.head,font:opts.head?'Arial':FONT,size:opts.head?19:SIZE})]})]});
-      const sizes=[64,18,18];
+      const n=block.head.length,sizes=Array.isArray(block.sizes)&&block.sizes.length===n?block.sizes:n===3?[64,18,18]:Array(n).fill(100/n);
       children.push(new Table({width:tableW(100),columnWidths:sizes.map(dx),rows:[new TableRow({tableHeader:true,cantSplit:true,children:block.head.map((text,i)=>cell(text,{head:true,size:sizes[i],center:i>0}))}),...block.body.map(row=>new TableRow({cantSplit:true,children:row.map((text,i)=>cell(text,{size:sizes[i],center:i>0}))}))]}));
       children.push(new Paragraph({spacing:{after:80},children:[]}));
     }

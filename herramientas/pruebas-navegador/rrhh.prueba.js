@@ -61,6 +61,38 @@ module.exports=async function({abrir,prueba}){
     await p.context().close();
   });
 
+  await prueba('personas: anexo del pacto de jornada con el calendario de la Planificación',async()=>{
+    const p=await abrir({estado:semillaBase()});
+    await ir(p,'personas');
+    await p.click('[data-hr-tpl="pacto-22bis"]');
+    await p.waitForSelector('#dcEmp',{timeout:5000});
+    await p.selectOption('#dcEmp','e3');await p.waitForTimeout(300);
+    const v=await p.evaluate(()=>window.DocumentsUI.state.values);
+    assert.strictEqual(v.effective,'2026-12-28','el ciclo parte cuando parte el ciclo del planificador');
+    const lines=v.calendar.split('\n');
+    assert.strictEqual(lines.length,4);
+    assert.ok(/^28-12-2026: [MTNL]( [MTNL]){6}$/.test(lines[0]),lines[0]);
+    // la noche va el día en que empieza: N el día anterior a cada A de la Planificación
+    const plan=await p.evaluate(()=>Object.fromEntries(window.state.plans.filter(x=>x.employeeId==='e3').map(x=>[x.date,x.code])));
+    const days=lines[0].slice(12).split(' ');
+    ['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03'].forEach((d,k)=>{
+      const next=new Date(d+'T12:00:00Z');next.setUTCDate(next.getUTCDate()+1);
+      const esperado=plan[d]==='B'?'M':plan[d]==='C'?'T':plan[next.toISOString().slice(0,10)]==='A'?'N':'L';
+      assert.strictEqual(days[k],esperado,`${d}: ${days[k]} y no ${esperado}`);
+    });
+    let txt=await p.locator('#documents').innerText();
+    assert.ok(/desde Planificación/.test(txt));
+    assert.ok(/Pacto de jornada promedio/i.test(txt)&&/45 horas ordinarias/.test(txt)&&/28 de diciembre de 2026/.test(txt),txt.slice(0,800));
+    // cambiar el inicio rehace el calendario
+    await p.fill('[data-dcf="effective"]','2027-01-25');await p.dispatchEvent('[data-dcf="effective"]','input');await p.waitForTimeout(200);
+    assert.strictEqual(await p.inputValue('[data-dcf="calendar"]'),'','sin turnos planificados en esas fechas no deja el calendario anterior');
+    await p.fill('[data-dcf="effective"]','2026-12-28');await p.dispatchEvent('[data-dcf="effective"]','input');await p.waitForTimeout(200);
+    await p.waitForSelector('[data-dc="hrsend"]');
+    await marca(p);await foto(p,'rrhh-pacto.png','#documents');
+    assert.deepStrictEqual(p.errores,[]);
+    await p.context().close();
+  });
+
   await prueba('personas: sin la migración nueva el documento queda en la ficha y lo avisa',async()=>{
     const p=await abrir({estado:semillaBase(),antes:`window.__RPC={portal_item_save:()=>{throw new Error('Tipo de aviso no válido')}};`});
     await ir(p,'documents');

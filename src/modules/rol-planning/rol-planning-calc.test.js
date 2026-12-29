@@ -81,9 +81,26 @@ prueba('revisión detecta feriado irrenunciable trabajado dos años seguidos',()
   const k=Object.keys(anual.rol).find(k=>k.endsWith('|2027-05-01')&&anual.rol[k]==='M');
   const id=k.split('|')[0];
   const hs=C.revisar({...base,historia:{[id]:{'2026-05-01':'M'}}},anual.rol);
-  assert.ok(reglas(hs).includes('Feriado irrenunciable al menos 1 vez cada 2 años'));
+  assert.ok(reglas(hs).includes('No repetir el mismo irrenunciable dos años seguidos'));
 });
 
+prueba('irrenunciables: sin historia se pueden trabajar todos (ya no hay tope de la mitad); el que lo trabajó el año anterior no',()=>{
+  const ocho=[...Array(8)].map((_,i)=>({id:`I${i+1}`,inicio:'2020-01-01',horas:42}));
+  const m={habil:{M:1,T:1,N:1},festivo:{M:1,T:1,N:1},irrenunciable:{M:3,T:2,N:1}};
+  const inp={anio:2027,desde:'2027-01-01',trabajadores:ocho,minimos:m,historia:{I1:{'2026-05-01':'M'},I2:{'2026-05-01':'T'}},conocidos:Object.fromEntries(ocho.map(t=>[t.id,new Set(['2026-05-01'])]))};
+  const r=C.generar(inp,{intentos:3});
+  // trabajan el 1 de mayo: mañana y tarde de ese día, y la noche que empieza el 30 de abril (termina el 1)
+  const may=Object.keys(r.rol).filter(k=>(k.endsWith('|2027-05-01')&&r.rol[k]!=='N')||(k.endsWith('|2027-04-30')&&r.rol[k]==='N')).map(k=>k.split('|')[0]);
+  assert.ok(!may.includes('I1')&&!may.includes('I2'),'quien trabajó el 1 de mayo de 2026 no lo trabaja en 2027: '+may.join(','));
+  // de 6 sin historia (antes el tope era la mitad = 3) igual se llenan los 6 puestos de ese día
+  assert.strictEqual(new Set(may).size,6,`1 de mayo: ${may.join(',')}`);
+  assert.ok(!r.hallazgos.some(h=>h.regla==='Dotación mínima por turno'&&h.fecha==='2027-05-01'),'el 1 de mayo queda cubierto');
+});
+prueba('compensatorio por festivo trabajado: queda registrado por persona',()=>{
+  const hs=anual.hallazgos.filter(h=>h.regla==='Compensatorio por cada festivo trabajado');
+  assert.ok(hs.length>0,'registra los compensatorios');
+  assert.ok(hs.every(h=>h.estado==='OK'&&/→ libres/.test(h.detalle)),hs[0]&&hs[0].detalle);
+});
 prueba('conversión a Planificación: A en el día en que termina la noche, D en los libres, ida y vuelta exacta',()=>{
   const planes=C.aPlanes(anual.rol,trabajadores,'2027-01-01','2027-12-31');
   const vistos=new Set();
@@ -151,6 +168,27 @@ prueba('pacto art. 22 bis: permite semanas de 6 turnos sin incumplir y cubre má
   assert.ok(con.faltan<sin.faltan,`con pacto faltan ${con.faltan}, sin pacto ${sin.faltan}`);
   assert.ok(con.hallazgos.some(h=>h.regla==='Pacto de jornada promedio firmado'),'avisa que requiere el pacto firmado');
   console.log(`   10 personas, 51 turnos por semana: faltan ${sin.faltan} sin pacto y ${con.faltan} con pacto`);
+});
+prueba('pacto por persona: quien no firmó nunca pasa de 42 h en la semana; las que firmaron sí pueden',()=>{
+  const diez=[...Array(10)].map((_,i)=>({id:`P${i+1}`,inicio:null,horas:42,...(i<3?{pacto:false}:{})}));
+  const inp={anio:2027,desde:'2027-01-01',trabajadores:diez,minimos:{habil:{M:4,T:3,N:1},festivo:{M:1,T:1,N:1}},pacto:true};
+  const r=C.generar(inp,{intentos:4});
+  assert.ok(r.legal,'el rol es legal');
+  assert.strictEqual(inc(r.hallazgos).filter(h=>h.regla!=='Dotación mínima por turno').length,0,'sin incumplimientos legales');
+  // el mismo rol revisado como si nadie hubiera firmado: solo las que firmaron tienen semanas sobre 42 h
+  const sobre=C.revisar({...inp,pacto:false},r.rol).filter(h=>h.regla==='Jornada semanal <= máximo legal'&&h.momento==='plan');
+  const quienes=new Set(sobre.map(h=>h.trabajador));
+  ['P1','P2','P3'].forEach(id=>assert.ok(!quienes.has(id),`${id} no firmó y tiene semanas sobre 42 h`));
+  assert.ok(quienes.size>0,'las que firmaron usan semanas largas');
+  const aviso=r.hallazgos.find(h=>h.regla==='Pacto de jornada promedio firmado');
+  assert.ok(aviso&&/7 de 10/.test(aviso.detalle),aviso&&aviso.detalle);
+  // revisión: la misma semana de 6 turnos incumple para quien no firmó
+  const rol={};
+  for(let n=dayNum('2027-03-01');n<dayNum('2027-03-07');n++)rol[`X|${isoOf(n)}`]='M';
+  const sinFirma=reglas(C.revisar({anio:2027,desde:'2027-03-01',trabajadores:[{id:'X',inicio:null,horas:42,pacto:false}],minimos:{habil:{M:0,T:0,N:0},festivo:{M:0,T:0,N:0}},pacto:true},rol));
+  assert.ok(sinFirma.includes('Jornada semanal <= máximo legal'),sinFirma.join(' | '));
+  const conFirma=reglas(C.revisar({anio:2027,desde:'2027-03-01',trabajadores:[{id:'X',inicio:null,horas:42}],minimos:{habil:{M:0,T:0,N:0},festivo:{M:0,T:0,N:0}},pacto:true},rol));
+  assert.ok(!conFirma.includes('Jornada semanal <= máximo legal'),conFirma.join(' | '));
 });
 prueba('revisión con pacto detecta 3 semanas seguidas sobre 42 h y ciclo con promedio sobre 42 h',()=>{
   const uno=[{id:'X',inicio:null,horas:42}];

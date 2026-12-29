@@ -290,6 +290,54 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('planificación rol: pacto por persona y acceso al anexo',async()=>{
+    const q=await abrir();
+    await ir(q,'rolPlanning');
+    assert.strictEqual(await q.locator('[data-firmo]').count(),0,'sin pacto no se pregunta quién firmó');
+    await q.check('[data-cfg="pacto"]');await q.waitForTimeout(200);
+    const n=await q.locator('[data-firmo]').count();
+    assert.ok(n>=2,`${n} casillas`);
+    assert.strictEqual(await q.locator('[data-firmo]:checked').count(),n,'por defecto todas firmaron');
+    const id=await q.locator('[data-firmo]').first().getAttribute('data-firmo');
+    await q.locator('[data-firmo]').first().uncheck();await q.waitForTimeout(200);
+    const prefs=await q.evaluate(()=>JSON.parse(localStorage.getItem('shiftcontrol.rolPlanning.prefs')));
+    assert.deepStrictEqual(prefs.sinPacto,{[id]:true});
+    assert.strictEqual(await q.locator(`[data-firmo="${id}"]`).isChecked(),false);
+    await q.locator('.rolp-cfg').first().screenshot({path:'/tmp/claude-0/s/094351607476/scratchpad/rol-pacto.png'}).catch(()=>{});
+    await q.click('[data-act="anexo-pacto"]');await q.waitForTimeout(500);
+    assert.ok(/Pacto de jornada promedio/i.test(await q.locator('#documents').innerText()));
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('ausencias: «Editar» corrige las fechas sin duplicar y rehace los registros automáticos',async()=>{
+    const q=await abrir();
+    await ir(q,'absences');
+    const id=await q.evaluate(()=>{
+      const r=window.commitAbsenceRecord({employeeId:'e1',type:'Licencia',start:'2026-12-14',end:'2026-12-31',note:'demo'},{confirmWithoutShifts:false});
+      window.save();window.renderAll();return r.record.id;
+    });
+    const antes=await q.evaluate(id=>window.ShiftControlState.get().executions.filter(x=>x.absenceId===id).map(x=>x.date),id);
+    assert.ok(antes.some(d=>d>'2026-12-20'),'sin registros después del 20');
+    await q.locator(`[onclick="openAbsenceModal('${id}')"]:visible`).first().click();
+    assert.strictEqual(await q.inputValue('#absenceFrom'),'2026-12-14');
+    assert.strictEqual(await q.inputValue('#absenceEmployee'),'e1');
+    assert.ok(/Editar ausencia/.test(await q.locator('#absenceModal .modal-head h3').innerText()));
+    await q.fill('#absenceTo','2026-12-20');
+    await q.locator('#absenceForm button[type="submit"], #absenceForm .btn.primary').first().click();
+    await q.waitForTimeout(300);
+    const st=await q.evaluate(id=>{const s=window.ShiftControlState.get();return {n:s.absences.filter(a=>a.employeeId==='e1'&&a.type==='Licencia').length,ab:s.absences.find(a=>a.id===id),ex:s.executions.filter(x=>x.absenceId===id).map(x=>x.date)}},id);
+    assert.strictEqual(st.n,1);
+    assert.strictEqual(st.ab.end,'2026-12-20');
+    assert.ok(st.ex.length&&st.ex.every(d=>d<='2026-12-20'),JSON.stringify(st.ex));
+    // «Nueva ausencia» vuelve a abrir el formulario vacío
+    await q.click('button[onclick="openAbsenceModal()"]');
+    assert.strictEqual(await q.inputValue('#absenceId'),'');
+    assert.ok(/Registrar ausencia/.test(await q.locator('#absenceModal .modal-head h3').innerText()));
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('jefa de isla: sus vistas abren sin errores',async()=>{
     const q=await abrir({antes:"window.__ROLE='CHIEF';window.__AREA='ISLA'"});
     const vistas=await q.evaluate(()=>[...new Set([...document.querySelectorAll('.nav-btn[data-view]')].map(b=>b.dataset.view))].filter(v=>window.ShiftControlPermissions.canOpenView(v)));

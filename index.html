@@ -4924,12 +4924,12 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/sales-analysis/sales-analysis.css">
 <link rel="stylesheet" href="src/modules/sales-analysis/sales-hourly.css?v=20261230-cuatro">
 <link rel="stylesheet" href="src/modules/sales-analysis/shift-cost.css?v=20261228-turno">
-<link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261220-sim">
+<link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261229-pacto">
 <link rel="stylesheet" href="src/modules/sales/sales.css?v=20270125-dia-producto">
 <link rel="stylesheet" href="src/modules/cigarettes/cigarettes.css?v=20270126-quiebre">
 <link rel="stylesheet" href="src/modules/island-cash/island-cash.css?v=20270127-isla2">
 <link rel="stylesheet" href="src/modules/store-sheet/store-sheet.css?v=20270128-tienda2">
-<link rel="stylesheet" href="src/ui-papel.css">
+<link rel="stylesheet" href="src/ui-papel.css?v=20261229-editar">
 <link rel="stylesheet" href="src/report-export.css?v=20261218-pulido">
 
 
@@ -14005,6 +14005,7 @@ function renderAbsencePanel(){
         <div class="ab-cov" style="--c:var(--${coverage.pending===0?'green':coverage.covered>0?'yellow':'red'})">${coverage.total?`<strong>${coverage.covered}/${coverage.total} cubiertos</strong><div class="cbar"><i style="width:${coverage.percentage}%"></i></div>`:'<small>Sin turnos afectados</small>'}</div>
         <div class="ab-acts">
           ${coverage.total?`<button class="btn small ${urgent?'primary':''}" onclick="openAbsenceReplacementCenter('${item.id}')">${urgent?'Resolver cobertura':'Ver cobertura'}</button>`:''}
+          <button class="icon-btn" onclick="openAbsenceModal('${item.id}')">Editar</button>
           <button class="icon-btn" onclick="deleteAbsence('${item.id}')">Eliminar</button>
         </div>
       </div>`;
@@ -14132,6 +14133,9 @@ function renderSpecials(){
                     </button>`
                   :''
               }
+              <button type="button" class="icon-btn" onclick="openAbsenceModal('${item.id}')">
+                Editar
+              </button>
               <button type="button" class="icon-btn" onclick="deleteAbsence('${item.id}')">
                 Eliminar
               </button>
@@ -14156,18 +14160,30 @@ function openHolidayModal(){
   openModal('holidayModal');
 }
 
-function openAbsenceModal(){
+// Sin id: ausencia nueva. Con id: abre la misma ausencia para corregir fechas, tipo o detalle; al guardar,
+// commitAbsenceRecord conserva el id y rehace sus registros automáticos con las fechas nuevas.
+function openAbsenceModal(editId){
+  if(editId&&!requireAppPermission('absences.manage'))return;
   fillEmployeeSelects();
   const form=document.getElementById('absenceForm');
   form?.reset();
 
+  const item=typeof editId==='string'&&editId?AbsenceModule.findById(editId):null;
   const id=document.getElementById('absenceId');
   const start=document.getElementById('absenceFrom')||document.getElementById('absenceStart');
   const end=document.getElementById('absenceTo')||document.getElementById('absenceEnd');
+  const title=document.querySelector('#absenceModal .modal-head h3');
 
-  if(id)id.value='';
-  if(start)start.value=isoToday;
-  if(end)end.value=isoToday;
+  if(id)id.value=item?item.id:'';
+  if(start)start.value=item?absenceStart(item):isoToday;
+  if(end)end.value=item?absenceEnd(item):isoToday;
+  if(item){
+    const emp=document.getElementById('absenceEmployee'),type=document.getElementById('absenceType'),note=document.getElementById('absenceNote');
+    if(emp)emp.value=item.employeeId||'';
+    if(type&&item.type)type.value=item.type;
+    if(note)note.value=item.note||'';
+  }
+  if(title)title.textContent=item?'Editar ausencia':'Registrar ausencia';
 
   openModal('absenceModal');
 }
@@ -19083,17 +19099,17 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/cash-control/cash-control.js?v=20270105-pes"></script>
 <script src="src/modules/invoice-cost/invoice-cost-calc.js"></script>
 <script src="src/modules/invoice-cost/invoice-cost.js?v=20261231-tienda"></script>
-<script src="src/modules/documents/documents-data.js?v=20261228-base"></script>
-<script src="src/modules/documents/documents-render.js"></script>
-<script src="src/modules/documents/documents.js?v=20261228-word"></script>
+<script src="src/modules/documents/documents-data.js?v=20261229-pacto"></script>
+<script src="src/modules/documents/documents-render.js?v=20261229-pacto"></script>
+<script src="src/modules/documents/documents.js?v=20261229-pacto"></script>
 <script src="src/modules/sales-analysis/sales-analysis-calc.js"></script>
 <script src="src/modules/sales-analysis/sales-hourly-calc.js?v=20261230-cuatro"></script>
 <script src="src/modules/sales-analysis/shift-cost-calc.js?v=20261228-turno"></script>
 <script src="src/modules/sales-analysis/sales-hourly.js?v=20261228-turno"></script>
 <script src="src/modules/sales-analysis/shift-cost.js?v=20261228-turno"></script>
 <script src="src/modules/sales-analysis/sales-analysis.js?v=20261228-turno"></script>
-<script src="src/modules/rol-planning/rol-planning-calc.js?v=20261220-sim"></script>
-<script src="src/modules/rol-planning/rol-planning.js?v=20261230-cuatro"></script>
+<script src="src/modules/rol-planning/rol-planning-calc.js?v=20261229-pacto"></script>
+<script src="src/modules/rol-planning/rol-planning.js?v=20261229-pacto"></script>
 <script src="src/modules/sales/sales.js?v=20270125-dia-producto"></script>
 <script src="src/modules/suppliers/suppliers.js"></script>
 <script src="src/modules/suppliers/suppliers-ui.js?v=20261218-pulido2"></script>
@@ -19140,7 +19156,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/advances/advances.js?v=20270124-anticipos-pdf"></script>
 <script src="src/modules/ops-common/ops-print.js?v=20270130-rrhh2"></script>
 <script src="src/modules/hr/hr-calc.js?v=20270130-rrhh2"></script>
-<script src="src/modules/hr/hr.js?v=20270130-rrhh2"></script>
+<script src="src/modules/hr/hr.js?v=20261229-pacto"></script>
 <script src="src/modules/accounting/accounting-calc.js?v=20270130-rrhh2"></script>
 <script src="src/modules/accounting/accounting.js?v=20270130-rrhh2"></script>
 <script src="src/modules/meetings/meetings.js?v=20270130-rrhh2"></script>

@@ -19,7 +19,7 @@ const C=()=>window.HRCalc;
 const P=()=>window.OpsPrint;
 const TABS=[['docs','Documentos'],['finiquito','Finiquito'],['licencias','Licencias'],['rotacion','Rotación'],['ausencias','Costo de ausencias'],['postulantes','Postulantes'],['evaluacion','Evaluación 6 meses'],['capacitacion','Capacitación']];
 const KIND={contract:'Contrato',annex:'Anexo',warning:'Amonestación'};
-const TPL_KIND={contrato:'contract',anexo:'annex',amonestacion:'warning'};
+const TPL_KIND={contrato:'contract',anexo:'annex','pacto-22bis':'annex',amonestacion:'warning'};
 const S={tab:'docs',year:null,period:null,semester:null,fin:null,form:null,error:'',busy:false,synced:0,portal:'unknown',showArchived:false};
 const st=()=>K.appState()||{};
 const esc=v=>K.esc(v);
@@ -105,7 +105,7 @@ function docsHtml(){
     <td class="hr-acts"><button type="button" class="btn small" data-hr-doc-view="${esc(d.id)}">Ver</button>${!d.signedAt&&!d.archived?`<button type="button" class="btn small" data-hr-doc-send="${esc(d.id)}">${d.sentAt?'Reenviar':'Enviar al portal'}</button>`:''}<button type="button" class="op-link" data-hr-doc-arch="${esc(d.id)}">${d.archived?'Mostrar':'Archivar'}</button></td></tr>`).join('');
   return `<div class="hr-kpis">${K.kpi('Documentos',K.num(all.filter(d=>!d.archived).length),'contratos, anexos y amonestaciones')}${K.kpi('Sin firmar',K.num(pending.length),'están en su portal',pending.length?'warn':'')}${K.kpi('Amonestaciones',K.num(all.filter(d=>d.kind==='warning'&&d.date>=since&&!d.archived).length),'últimos 12 meses')}</div>
     <div class="sx-card"><div class="sx-ph"><div><h3>Nuevo documento</h3><p class="sx-sub">Se completa con los datos de la ficha. Al final tocas «Guardar y enviar a firmar» y le llega a su portal.</p></div></div>
-      <div class="hr-new"><button type="button" class="btn primary" data-hr-tpl="contrato">${K.svg(K.ICON.doc)}Contrato</button><button type="button" class="btn" data-hr-tpl="anexo">${K.svg(K.ICON.plus)}Anexo de contrato</button><button type="button" class="btn" data-hr-tpl="amonestacion">${K.svg(K.ICON.alert)}Amonestación</button></div>
+      <div class="hr-new"><button type="button" class="btn primary" data-hr-tpl="contrato">${K.svg(K.ICON.doc)}Contrato</button><button type="button" class="btn" data-hr-tpl="anexo">${K.svg(K.ICON.plus)}Anexo de contrato</button><button type="button" class="btn" data-hr-tpl="pacto-22bis">${K.svg(K.ICON.clock)}Pacto de jornada</button><button type="button" class="btn" data-hr-tpl="amonestacion">${K.svg(K.ICON.alert)}Amonestación</button></div>
       <p class="op-note">La firma en el portal queda con su nombre, la hora del servidor y la huella del texto. Si ya está firmado, el texto no se puede cambiar: se hace un anexo. La amonestación tiene que estar prevista en el Reglamento Interno; firmar es acusar recibo, no aceptar los hechos.</p>
       ${S.portal==='old'?'<p class="op-note op-warn">Para que lleguen al portal falta aplicar la migración 20270130120000_rrhh_firma.sql. Mientras tanto quedan guardados en la ficha.</p>':''}</div>
     ${repeat.length?`<div class="sx-card hr-alert"><b>Con 2 o más amonestaciones en 12 meses:</b> ${repeat.map(([id,n])=>`${esc(empName(id))} (${n})`).join(', ')}</div>`:''}

@@ -334,7 +334,7 @@ body:not(.light) .person .avatar,body:not(.light) .cal-name .avatar{background:#
   .ab-k.wide{grid-column:1/-1}
   .ab-grid{grid-template-columns:minmax(0,1fr)}
 }
-@media (max-width:1399px){
+@media (max-width:1679px){
   .ab-row{grid-template-columns:40px minmax(0,1fr) auto}
   .ab-type{grid-column:3;grid-row:1}
   .ab-per{grid-column:2/-1}.ab-cov{grid-column:2/-1}.ab-acts{grid-column:1/-1;justify-content:flex-start}
@@ -358,7 +358,8 @@ body:not(.light) .person .avatar,body:not(.light) .cal-name .avatar{background:#
 .ab-hist .btn{flex:0 0 auto}
 .ab-hist>div{min-width:0}
 .ab-per strong{white-space:nowrap}
-@media (min-width:1400px){.ab-row{grid-template-columns:40px minmax(150px,1fr) 88px 150px 140px 204px}.ab-acts .btn:not(.icon-btn){min-width:118px}.ab-acts{flex-wrap:nowrap}.ab-grid{grid-template-columns:minmax(0,1fr) 350px}}
+@media (min-width:1400px){.ab-grid{grid-template-columns:minmax(0,1fr) 350px}}
+@media (min-width:1680px){.ab-row{grid-template-columns:40px minmax(150px,1fr) 88px 150px 140px 280px}.ab-acts .btn:not(.icon-btn){min-width:118px}.ab-acts{flex-wrap:nowrap}}
 
 .absence-mobile-tabs button{color:var(--text)}
 .absence-mobile-tabs button.active{background:var(--pri-bg);color:var(--pri-fg)}
