@@ -107,13 +107,33 @@ function parseReport(text){
     }
     if(!m)return;
     const vals=[...l.matchAll(new RegExp(`(${NUM})\\s*(Ltr|MM|C)\\b`,'g'))].map(x=>({v:num(x[1]),u:x[2]}));
-    if(vals.length<9)return;
-    const [a,b,c,d,e,f,g,h,i]=vals;
-    if(a.u!=='Ltr'||b.u!=='MM'||d.u!=='Ltr'||e.u!=='Ltr'||f.u!=='MM'||h.u!=='Ltr'||i.u!=='Ltr')return;
+    // Si se imprimió más angosto, la última columna («Ventas por Surtidor») queda fuera: 8 valores. Se completa abajo
+    // con la reconciliación por producto.
+    if(vals.length<8)return;
+    const [a,b,c,d,e,f,g,h]=vals;
+    const i=vals[8]&&vals[8].u==='Ltr'?vals[8]:{v:null,u:'Ltr'};
+    if(a.u!=='Ltr'||b.u!=='MM'||d.u!=='Ltr'||e.u!=='Ltr'||f.u!=='MM'||h.u!=='Ltr')return;
     const s=stock[m[1]]||{};
     tanks.push({n:+m[1],product:s.product||productKey((l.match(/\(([^)]*)/)||[])[1]||''),start:a.v,waterMmStart:b.v,tempStart:c.v,
       disch:d.v,end:e.v,waterMmEnd:f.v,tempEnd:g.v,byStock:h.v,byPump:i.v,capacity:s.capacity??null,waterL:s.waterL??null,empty:s.empty??null});
   });
+  // «Ventas por Surtidor» que faltó en la tabla por estanque: la de la reconciliación por producto, repartida entre
+  // los estanques del mismo producto según lo que bajó cada uno.
+  if(tanks.some(t=>t.byPump===null)){
+    const byProduct={};
+    (section(all,'Reconciliación de Combustible - Por Producto')||[]).forEach(l=>{
+      const m=l.match(new RegExp(`^(.+?)\\s+(${NUM})\\s*Ltr`));
+      const vals=[...l.matchAll(new RegExp(`(${NUM})\\s*Ltr`,'g'))].map(x=>num(x[1]));
+      if(m&&vals.length>=5&&!/^Producto\b/i.test(m[1]))byProduct[productKey(m[1])]=vals[4];
+    });
+    tanks.forEach(t=>{
+      if(t.byPump!==null||byProduct[t.product]===undefined)return;
+      const same=tanks.filter(x=>x.product===t.product);
+      const base=same.reduce((sum,x)=>sum+Math.max(0,x.byStock||0),0);
+      t.byPump=same.length===1?byProduct[t.product]:r3(byProduct[t.product]*(base?Math.max(0,t.byStock||0)/base:1/same.length));
+    });
+    if(tanks.some(t=>t.byPump===null))warnings.push('Faltan las ventas por surtidor de algún estanque.');
+  }
   const records=title=>{
     const sec=section(all,title);
     if(!sec)return [];

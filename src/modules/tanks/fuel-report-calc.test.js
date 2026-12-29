@@ -162,4 +162,29 @@ ok('estanques con el número bajo sus cifras (otra forma de imprimir el informe)
   assert.deepStrictEqual(b.tanks.map(t=>[t.n,t.product,t.start,t.end]),a.tanks.map(t=>[t.n,t.product,t.start,t.end]));
   assert.deepStrictEqual(b.tanks.map(t=>t.n),[1,2,3,4]);
 });
+ok('informe impreso más angosto: sin «Ventas por Surtidor» por estanque, la toma de la reconciliación por producto',()=>{
+  const narrow=`Reconciliación de Combustible - Por Tanque
+Tanque   Stock Inicial Altura Agua Inicial Temp. Inicial Descargas Stock Final Altura Final Agua Temp. Final Ventas según Stock Ventas
+24.384,820 Ltr   0,000 MM   23,992 C 0,000 Ltr 17.960,738 Ltr   0,000 MM   23,415 C 6.424,082 Ltr
+1 (GAS93)
+20.994,869 Ltr   0,000 MM   22,341 C 0,000 Ltr 19.665,820 Ltr   0,000 MM   22,624 C 1.329,049 Ltr
+2 (GAS97)
+22.439,059 Ltr   17,901 MM   24,146 C 0,000 Ltr 14.702,620 Ltr   17,856 MM   23,510 C 7.736,439 Ltr
+3 (DIESEL
+B)
+7.093,553 Ltr   0,000 MM   22,314 C 0,000 Ltr 7.083,104 Ltr   0,000 MM   22,413 C 10,449 Ltr
+4
+(KEROSENE)
+`;
+  const a=F.report17.indexOf('Reconciliación de Combustible - Por Tanque'),b=F.report17.indexOf('Reconciliación de Combustible - Por Producto');
+  assert.ok(a>0&&b>a);
+  const text=F.report17.slice(0,a)+narrow+F.report17.slice(b);
+  const r=C.parseReport(text),full=C.parseReport(F.report17);
+  assert.ok(r.ok,JSON.stringify(r.warnings));
+  assert.deepStrictEqual(r.warnings,[]);
+  assert.deepStrictEqual(r.tanks.map(t=>[t.n,t.product,t.start,t.end,t.byStock,t.byPump]),
+    [[1,'93',24384.82,17960.738,6424.082,6423.468],[2,'97',20994.869,19665.82,1329.049,1336.319],
+     [3,'DIESEL',22439.059,14702.62,7736.439,7775.356],[4,'KERO',7093.553,7083.104,10.449,11.333]]);
+  assert.deepStrictEqual(r.tanks.map(t=>t.byPump),full.tanks.map(t=>t.byPump));
+});
 console.log(`${n} pruebas OK`);
