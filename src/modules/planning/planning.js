@@ -50,6 +50,8 @@ window.PlanningModule = {
 
     if(existing){
 
+      // turno corto del planificador de rol: si cambia el código a mano, el horario corto ya no vale
+      if(existing.horario&&data.code&&data.code!==existing.code&&!('horario' in data))delete existing.horario;
       Object.assign(existing,data);
 
     }else{
@@ -98,6 +100,8 @@ window.PlanningModule = {
 
       if(existing){
 
+        // turno corto del planificador de rol: si cambia el código a mano, el horario corto ya no vale
+        if(existing.horario&&data.code&&data.code!==existing.code&&!('horario' in data))delete existing.horario;
         Object.assign(existing,data);
         updated++;
 

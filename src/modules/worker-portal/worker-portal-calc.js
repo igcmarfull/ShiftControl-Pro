@@ -57,7 +57,9 @@ function upcoming({plans,absences,shifts,now,limit=8}){
   (plans||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).forEach(p=>{
     const code=String(p?.code||'').toUpperCase();
     if(!WORK.includes(code)||absenceOn(absences,p.date))return;
-    const w=shiftWindow(p.date,code,shifts);
+    // turno corto del planificador de rol (mañana 07:00–14:00 o tarde 16:00–23:00)
+    const corto=(code==='B'&&p.horario==='07:00–14:00')||(code==='C'&&p.horario==='16:00–23:00');
+    const w=shiftWindow(p.date,code,corto?{...(shifts||{}),[code]:p.horario}:shifts);
     if(w&&w.end>now)out.push({date:p.date,code,start:w.start,end:w.end,label:w.shift.label,hours:w.shift.hours,shift:w.shift,now:w.start<=now});
   });
   return out.slice(0,limit);

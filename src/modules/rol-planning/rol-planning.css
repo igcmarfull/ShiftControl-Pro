@@ -168,3 +168,11 @@
 .rolp-simt th{white-space:normal}.rolp-simt td.n .rolp-pill{display:block;width:max-content;margin:4px 0 0 auto}
 .rolp-simacc{display:flex;gap:6px;margin-top:8px;align-items:center}.rolp-simacc small{color:var(--muted);font-size:11.5px}
 .rolp-simc{display:block;color:var(--muted);font-size:11.5px;line-height:1.45;margin-top:4px;white-space:nowrap}
+/* turnos cortos, domingos del año y guardar un mes */
+.rolp-corto{box-shadow:0 0 0 2px var(--panel,#fff),0 0 0 3.5px #d97706}
+.rolp-nm{display:flex;align-items:center;gap:6px}.rolp-nm>span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.rolp-dom{margin-left:auto;flex:none;font-size:10.5px;font-weight:700;color:var(--muted);background:rgba(100,116,139,.12);border-radius:6px;padding:1px 5px;font-variant-numeric:tabular-nums}
+.rolp-dom.mal{color:#b91c1c;background:rgba(220,38,38,.12)}
+.rolp-leg .rolp-dom{margin:0 4px 0 0}
+.rolp-solomes{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);cursor:pointer}.rolp-solomes input{margin:0;accent-color:var(--blue)}
+.cal-dot.plan-corto{box-shadow:0 0 0 2px var(--panel,#fff),0 0 0 3.5px #d97706}

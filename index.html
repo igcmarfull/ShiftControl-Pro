@@ -4924,7 +4924,7 @@ body.light .worker-drawer{--wp-good:#1f9d63;--wp-crit:#d64545;--wp-sob:#2f6fed;-
 <link rel="stylesheet" href="src/modules/sales-analysis/sales-analysis.css">
 <link rel="stylesheet" href="src/modules/sales-analysis/sales-hourly.css?v=20261230-cuatro">
 <link rel="stylesheet" href="src/modules/sales-analysis/shift-cost.css?v=20261228-turno">
-<link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261229-pacto">
+<link rel="stylesheet" href="src/modules/rol-planning/rol-planning.css?v=20261229-cortos">
 <link rel="stylesheet" href="src/modules/sales/sales.css?v=20270125-dia-producto">
 <link rel="stylesheet" href="src/modules/cigarettes/cigarettes.css?v=20270126-quiebre">
 <link rel="stylesheet" href="src/modules/island-cash/island-cash.css?v=20270127-isla2">
@@ -8213,7 +8213,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <script src="src/modules/holidays/holidays.js"></script>
 <script src="src/modules/audit/audit.js"></script>
 <script src="src/modules/daily-closures/daily-closures.js"></script>
-<script src="src/modules/planning/planning.js"></script>
+<script src="src/modules/planning/planning.js?v=20261229-cortos"></script>
 <script src="src/modules/month-closures/month-closures.js"></script>
 <script src="src/modules/attendance/attendance.js"></script>
 <script src="src/modules/shortages/shortages.js"></script>
@@ -8791,9 +8791,9 @@ function renderPlanning(){updateSelectionBar();
       const absenceLetter=absence?(absence.type==='Permiso'?'P':absence.type==='Licencia'?'L':absence.type==='Vacaciones'?'V':'X'):'';
       const absenceClass=absenceLetter?`abs-${absenceLetter}`:'';
       const planClass=['P','L','V','X'].includes(planCode)?`abs-${planCode}`:`plan-${planCode}`;
-      const overlay=absence?`<div class="cal-dot ${absenceClass}">${absenceLetter}</div>`:holiday?`<div class="cal-dot holiday-F">F</div>`:plan?`<div class="cal-dot ${planClass}">${planCode}</div>`:'';
+      const overlay=absence?`<div class="cal-dot ${absenceClass}">${absenceLetter}</div>`:holiday?`<div class="cal-dot holiday-F">F</div>`:plan?`<div class="cal-dot ${planClass}${plan.horario&&(planCode==='B'||planCode==='C')?' plan-corto':''}">${planCode}</div>`:'';
       const extra=additionalShift?`<div class="extra-mark" title="Jornada adicional Turno ${additionalShift.shift}">+${additionalShift.shift}</div>`:'';
-      const tooltip=[absence?absence.type:'',holiday?holiday.name:'',additionalShift?`Jornada adicional Turno ${additionalShift.shift}`:''].filter(Boolean).join(' · ');
+      const tooltip=[plan&&plan.horario&&(planCode==='B'||planCode==='C')?`Turno corto ${plan.horario}`:'',absence?absence.type:'',holiday?holiday.name:'',additionalShift?`Jornada adicional Turno ${additionalShift.shift}`:''].filter(Boolean).join(' · ');
       const selected=selectedCells.some(c=>c.employeeId===e.id&&c.date===date)?' selected':'';
       body+=`<div class="cal-cell${weekend}${closed?' locked':''}${selected} ${exClass}" data-employee="${e.id}" data-date="${date}" title="${tooltip}"
       ${closed?'':`onmousedown="cellMouseDown(event,'${e.id}','${date}')" onmouseenter="cellMouseEnter(event,'${e.id}','${date}')" oncontextmenu="openContextMenu(event,'${e.id}','${date}')"`}>${overlay}${extra}</div>`;
@@ -9444,7 +9444,7 @@ function renderWeekly(){
       else if(status)top+=`<span class="week-result other" title="${escapeHtml(status)}">${escapeHtml(status.charAt(0))}</span>`;
       else if(p&&!absCode&&pc!=='D'&&date<=todayIso)top+='<span class="week-result none" title="Sin ejecución"></span>';
       const note=[ad?`Adicional turno ${ad.shift}`:'',x?.note||''].filter(Boolean).join(' · ');
-      const title=[p?`Planificado: ${p.code}`:'Sin turno',a?a.type:'',h?'Feriado':'',ad?`Jornada adicional turno ${ad.shift}`:'',status?`Resultado: ${status}`:(p&&!absCode&&pc!=='D'?'Sin ejecución':''),x?.note||''].filter(Boolean).join(' · ');
+      const title=[p?`Planificado: ${p.code}${p.horario&&(p.code==='B'||p.code==='C')?` (turno corto ${p.horario})`:''}`:'Sin turno',a?a.type:'',h?'Feriado':'',ad?`Jornada adicional turno ${ad.shift}`:'',status?`Resultado: ${status}`:(p&&!absCode&&pc!=='D'?'Sin ejecución':''),x?.note||''].filter(Boolean).join(' · ');
       out+=`<div class="week-cell${tone?' t-'+tone:''}${date===todayIso?' is-today':''}" title="${escapeHtml(title)}" onclick="openDailyModal('${e.id}','${date}')"><div class="week-top">${top}</div>${note?`<div class="week-note">${escapeHtml(note)}</div>`:''}</div>`;
     });
   });
@@ -16826,7 +16826,7 @@ window.ShiftSchedule=(function(){
 function shiftHours(code){return ({A:1,B:1,C:1}[code]?window.ShiftSchedule.label(code):'Horario por confirmar')}
 function renderMyShift(){
  const worker=attendantEmployee();if(!worker)return;const shifts=nextPlannedShifts(worker),next=shifts[0],notices=opsRead(ATTENDANT_NOTICE_KEY,[]).filter(x=>x.employeeId===worker.id),month=isoToday.slice(0,7),execs=state.executions.filter(x=>x.employeeId===worker.id&&x.date.startsWith(month));
- if(next){myShiftDate.textContent=new Date(next.date+'T12:00:00').toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});myShiftHours.textContent=shiftHours(next.code);myShiftLabel.textContent=`Turno ${next.code}`;const n=notices.find(x=>x.date===next.date);myShiftState.textContent=n?({confirmed:'Asistencia confirmada. Pendiente de validación de jefatura.',absent:'Inasistencia informada a la jefa de isla.',arrived:'Llegada informada. Pendiente de validación.'}[n.status]):'Aún no has confirmado este turno.'}
+ if(next){myShiftDate.textContent=new Date(next.date+'T12:00:00').toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});myShiftHours.textContent=next.horario&&(next.code==="B"||next.code==="C")?next.horario:shiftHours(next.code);myShiftLabel.textContent=`Turno ${next.code}`;const n=notices.find(x=>x.date===next.date);myShiftState.textContent=n?({confirmed:'Asistencia confirmada. Pendiente de validación de jefatura.',absent:'Inasistencia informada a la jefa de isla.',arrived:'Llegada informada. Pendiente de validación.'}[n.status]):'Aún no has confirmado este turno.'}
  myUpcomingShifts.innerHTML=shifts.map(s=>`<div class="attendant-shift-row"><div><strong>${new Date(s.date+'T12:00:00').toLocaleDateString('es-CL',{weekday:'short',day:'numeric',month:'short'})}</strong><small>Turno ${s.code}</small></div><span>${shiftHours(s.code)}</span></div>`).join('');
  const present=execs.filter(x=>['Presente','Atrasado'].includes(x.status)).length,absent=execs.filter(x=>x.status==='Ausente').length,late=execs.filter(x=>x.status==='Atrasado').length;
  myAttendanceSummary.innerHTML=`<div class="my-stat-grid"><div class="my-stat"><strong>${present}</strong><span>Asistencias validadas</span></div><div class="my-stat"><strong>${late}</strong><span>Atrasos</span></div><div class="my-stat"><strong>${absent}</strong><span>Ausencias</span></div></div>`;
@@ -19066,7 +19066,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/expiries/expiries-calc.js?v=20261224-control"></script>
 <script src="src/modules/expiries/expiries.js?v=20261224-control"></script>
 <script src="src/live.js?v=20261224-control"></script>
-<script src="src/modules/worker-portal/worker-portal-calc.js?v=20261228-mimes"></script>
+<script src="src/modules/worker-portal/worker-portal-calc.js?v=20261229-cortos"></script>
 <script src="src/modules/worker-portal/worker-portal.js?v=20270129-banco"></script>
 <script src="src/modules/worker-portal/worker-portal-extras.js?v=20270101-operacion"></script>
 <script src="src/modules/worker-portal/worker-portal-ops.js?v=20270131-tienda"></script>
@@ -19108,8 +19108,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/sales-analysis/sales-hourly.js?v=20261228-turno"></script>
 <script src="src/modules/sales-analysis/shift-cost.js?v=20261228-turno"></script>
 <script src="src/modules/sales-analysis/sales-analysis.js?v=20261228-turno"></script>
-<script src="src/modules/rol-planning/rol-planning-calc.js?v=20261229-pacto"></script>
-<script src="src/modules/rol-planning/rol-planning.js?v=20261229-pacto"></script>
+<script src="src/modules/rol-planning/rol-planning-calc.js?v=20261229-cortos"></script>
+<script src="src/modules/rol-planning/rol-planning.js?v=20261229-cortos"></script>
 <script src="src/modules/sales/sales.js?v=20270125-dia-producto"></script>
 <script src="src/modules/suppliers/suppliers.js"></script>
 <script src="src/modules/suppliers/suppliers-ui.js?v=20261218-pulido2"></script>

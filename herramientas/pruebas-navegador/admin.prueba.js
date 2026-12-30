@@ -303,9 +303,49 @@ module.exports=async function({abrir,prueba}){
     const prefs=await q.evaluate(()=>JSON.parse(localStorage.getItem('shiftcontrol.rolPlanning.prefs')));
     assert.deepStrictEqual(prefs.sinPacto,{[id]:true});
     assert.strictEqual(await q.locator(`[data-firmo="${id}"]`).isChecked(),false);
-    await q.locator('.rolp-cfg').first().screenshot({path:'/tmp/claude-0/s/094351607476/scratchpad/rol-pacto.png'}).catch(()=>{});
     await q.click('[data-act="anexo-pacto"]');await q.waitForTimeout(500);
     assert.ok(/Pacto de jornada promedio/i.test(await q.locator('#documents').innerText()));
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
+  await prueba('planificación rol: turnos cortos, domingos del año y guardar solo un mes',async()=>{
+    const q=await abrir();
+    await ir(q,'rolPlanning');
+    assert.ok(await q.locator('[data-cfg="cortos"]').isChecked(),'turnos cortos activados por defecto');
+    await q.evaluate(()=>{
+      const S=window.RolPlanningUI.state;
+      Object.assign(S,{anio:2027,desdeMes:10,cantidad:7,puestos:['e0','e1','e2','e3','e4','e5','e6'],horas:{},pacto:false,sabados:0,cortos:true,
+        minimos:{habil:{M:2,T:2,N:2},festivo:{M:1,T:1,N:1}}});
+      window.RolPlanningUI.render();
+    });
+    await q.click('[data-act="generar"]');
+    await q.waitForFunction(()=>window.RolPlanningUI.state.resultado&&!window.RolPlanningUI.state.busy,null,{timeout:120000});
+    const r=await q.evaluate(()=>{const r=window.RolPlanningUI.state.resultado;return {legal:r.legal,cortos:Object.keys(r.cortos||{})}});
+    assert.ok(r.legal,'rol legal');
+    assert.ok(r.cortos.length>0,'usa turnos cortos');
+    const mes=r.cortos.map(k=>k.split('|')[1].slice(5,7)).sort((a,b)=>r.cortos.filter(k=>k.includes('-'+b+'-')).length-r.cortos.filter(k=>k.includes('-'+a+'-')).length)[0];
+    await q.selectOption('[data-cfg="mes"]',String(Number(mes)));await q.waitForTimeout(300);
+    assert.ok(await q.locator('.rolp-grid .rolp-corto').count()>0,'la grilla marca los turnos cortos');
+    assert.ok(/Turno corto/.test(await q.locator('.rolp-leg').innerText()));
+    assert.strictEqual(await q.locator('.rolp-g-row:not(.head):not(.cov) .rolp-dom').count(),7,'domingos del año por persona');
+    // guardar solo ese mes
+    await q.check('[data-cfg="solomes"]');await q.waitForTimeout(200);
+    await q.click('[data-act="guardar"]');await q.waitForTimeout(500);
+    assert.ok(q.dialogos.some(d=>/solo de/.test(d)),q.dialogos.join(' | '));
+    const g=await q.evaluate(m=>{
+      const ps=window.ShiftControlState.get().plans.filter(p=>p.date>='2027-01-05');   // la semilla llega hasta el 03-01-2027
+      return {fuera:ps.filter(p=>p.date.slice(5,7)!==m&&!(p.code==='A'&&p.date.slice(5)==='01-01')).length,
+        cortos:ps.filter(p=>p.horario).map(p=>p.code+' '+p.horario)};
+    },mes);
+    assert.strictEqual(g.fuera,0,'no guarda otros meses');
+    assert.ok(g.cortos.length>0&&g.cortos.every(x=>x==='B 07:00–14:00'||x==='C 16:00–23:00'),g.cortos.join(','));
+    // la Planificación los marca
+    await q.click('[data-act="ir"]');await q.waitForTimeout(800);
+    assert.ok(await q.locator('#planning .cal-dot.plan-corto').count()>0,'Planificación marca el turno corto (en el mes guardado)');
+    // cambiar a mano el código borra el horario corto
+    const ok=await q.evaluate(()=>{const p=window.ShiftControlState.get().plans.find(x=>x.horario);window.PlanningModule.create({employeeId:p.employeeId,date:p.date,code:p.code==='B'?'C':'B'});return !('horario' in window.PlanningModule.find(p.employeeId,p.date))});
+    assert.ok(ok,'el horario corto se borra al cambiar el código');
     assert.deepStrictEqual(q.errores,[]);
     await q.context().close();
   });

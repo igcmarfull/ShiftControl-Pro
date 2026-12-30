@@ -35,11 +35,15 @@ const TZ='America/Santiago';
 const DAY_MS=864e5;
 const SHIFTS=['M','T','N'];
 const SHIFT_DEF={M:{ini:[7,0],fin:[15,0]},T:{ini:[15,0],fin:[23,0]},N:{ini:[23,0],fin:[7,0]}};
+// Turno corto (opcional, input.turnosCortos): una hora menos, para que quepa un sexto turno en la semana sin pasar
+// la jornada (3 normales + 3 cortos = 42 h). Solo mañana y tarde, y solo donde hay otra persona en ese turno.
+const SHIFT_CORTO={M:{ini:[7,0],fin:[14,0]},T:{ini:[16,0],fin:[23,0]}};
 const COLACION_MIN=30;
 const COLACION_VENTANAS={M:[210,240,270,300],T:[210,240,270,300],N:[210,240,270,300]};
 const POLITICA_DESCANSO_MIN=12*60;
 const MAX_CONSECUTIVOS=6;
 const MAX_5X2=5;
+const NOCHE3=20,TRAS_NOCHE=150;           // costo de una 3.ª noche seguida y de volver a trabajar justo después del día en que sale
 // Pacto de jornada promedio (art. 22 bis, Ley 21.561): ciclos de 4 semanas, máx. 45 h en una semana y no más de
 // dos semanas seguidas sobre el máximo semanal; el promedio del ciclo no supera la jornada legal ni la pactada.
 const PACTO_MAX_SEMANA=45*60,PACTO_SEMANAS=4,PACTO_REF=Math.round(Date.UTC(2024,0,1)/864e5);   // 01-01-2024 es lunes
@@ -151,15 +155,15 @@ function jornadaLegalMin(n){
 }
 
 /* ------------------------------------------------------------------ jornadas exactas */
-function jornada(n,s){
-  const d=SHIFT_DEF[s];
+function jornada(n,s,corto){
+  const d=(corto&&SHIFT_CORTO[s])||SHIFT_DEF[s];
   const ini=localToUtc(n,d.ini[0],d.ini[1]);
   const fin=localToUtc(s==='N'?n+1:n,d.fin[0],d.fin[1]);
   return {ini,fin,dur:Math.round((fin-ini)/6e4)};
 }
 // minutos efectivos por día calendario, con la colación (no imputable) en una ventana dada
-function efectivoPorDia(n,s,offset){
-  const j=jornada(n,s);
+function efectivoPorDia(n,s,offset,corto){
+  const j=jornada(n,s,corto);
   const out=new Map(splitByDay(j.ini,j.fin));
   const c0=j.ini+offset*6e4,c1=c0+COLACION_MIN*6e4;
   splitByDay(c0,c1).forEach(([dn,mn])=>out.set(dn,(out.get(dn)||0)-mn));
@@ -207,6 +211,9 @@ function rng(seed){let a=seed>>>0||1;return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Mat
      pacto:bool                                pacto de jornada promedio (art. 22 bis),
      trabajadores[].pacto:false                quien no firmó el pacto sigue con su semana normal (sin el campo: firmó),
      sabados:0..3                              domingos adicionales del art. 38 bis cambiados por sábados,
+     turnosCortos:bool                         si falta gente, permite un sexto turno acortando en 1 h turnos de mañana
+                                               (07–14) o tarde (16–23) de esa semana; el resultado trae `cortos`,
+     cortos:{['id|iso']:1}                     turnos cortos ya planificados (historia),
      feriadosExtra:{[iso]:nombre}              feriados registrados en la aplicación
    } */
 function preparar(input){
@@ -236,12 +243,17 @@ function preparar(input){
     days.push({n,iso:isoOf(n),wd:weekday(n),fer:!!feriados[isoOf(n)],irr:IRRENUNCIABLES.includes(mmdd(n)),
       ym:ym(n),lunes:n-weekday(n),legal:jornadaLegalMin(n)});
   }
-  const J={};                                  // (k,s) -> {ini,fin,dur,efe:[[k,min],…]}
+  const J={},JC={};                            // (k,s) -> {ini,fin,dur,efe:[[k,min],…]}; JC: turno corto
   for(let k=0;k<D-1;k++){
     SHIFTS.forEach(s=>{
       const j=jornada(H0+k,s);
       const e=[...efectivoPorDia(H0+k,s,COLACION_VENTANAS[s][0])].map(([dn,mn])=>[dn-H0,mn]).filter(([kk])=>kk<D);
       J[k*3+SHIFTS.indexOf(s)]={...j,efe:e};
+      if(SHIFT_CORTO[s]){
+        const jc=jornada(H0+k,s,true);
+        const ec=[...efectivoPorDia(H0+k,s,COLACION_VENTANAS[s][0],true)].map(([dn,mn])=>[dn-H0,mn]).filter(([kk])=>kk<D);
+        JC[k*3+SHIFTS.indexOf(s)]={...jc,efe:ec};
+      }
     });
   }
   // semanas y meses
@@ -265,7 +277,9 @@ function preparar(input){
   const domMesTot=Int16Array.from(meses,m=>domingosMes.get(m)||0);
   const ciclos=new Map();
   semanas.forEach((ks,lunes)=>{const c=cicloDe(lunes);if(!ciclos.has(c))ciclos.set(c,[]);ciclos.get(c).push(lunes)});
-  return {anio,desde,fin,H0,H1,D,days,J,feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
+  // turnos cortos ya planificados antes de `desde` (historia)
+  const cortosIn={};Object.keys(input.cortos||{}).forEach(x=>{if(input.cortos[x]&&dayNum(x.split('|')[1])<desde)cortosIn[x]=1});
+  return {anio,desde,fin,H0,H1,D,days,J,JC,cortosIn,cortos:!!input.turnosCortos&&input.modelo!=='5x2',feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
     kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto&&input.modelo!=='5x2'&&W.some(t=>t.pacto),sabados,adicionales,ciclos,m52:input.modelo==='5x2'};
 }
 
@@ -279,13 +293,13 @@ function nuevoEstado(ctx){
     ultFin:z(Float64Array,NW,-1e15),ultDur:z(Int16Array,NW),
     bS:z(Int8Array,NW),bLargo:z(Int16Array,NW),bK:z(Int32Array,NW,-99),bUlt:z(Int8Array,NW),
     noches:z(Int32Array,NW),domingos:z(Int32Array,NW),festivos:z(Int32Array,NW),cM:z(Int32Array,NW),cT:z(Int32Array,NW),
-    domMes:z(Int16Array,NW*ctx.nMeses),domAnio:z(Int16Array,NW*NA),irrSinHist:z(Int16Array,D)};
+    domMes:z(Int16Array,NW*ctx.nMeses),domAnio:z(Int16Array,NW*NA),irrSinHist:z(Int16Array,D),K:z(Uint8Array,NW*D)};
 }
 function clonar(st){const o={};for(const k in st)o[k]=st[k].slice();return o}
 
 function motor(ctx){
   if(ctx._motor)return ctx._motor;
-  const {D,days,J,W,kDesde,kFin,minimos,feriados,H0}=ctx;
+  const {D,days,J,JC,W,kDesde,kFin,minimos,feriados,H0}=ctx;
   const NW=W.length,NA=Math.max(1,...W.map(t=>t.anios.length));
   const kEnero=dayNum(`${ctx.anio}-01-01`)-H0;
   const enAnio=k=>k>=kEnero&&k<=kFin;
@@ -304,9 +318,9 @@ function motor(ctx){
     if(d.fer&&enAnio(kk))st.festivos[w]++;
     if(d.irr&&kk>=kDesde&&irrHist[w*D+kk]===0)st.irrSinHist[kk]++;
   }
-  function aplicar(w,k,c){
-    const j=J[k*3+c-1];
-    st.S[w*D+k]=c;
+  function aplicar(w,k,c,corto){
+    const j=(corto&&c<3?JC:J)[k*3+c-1];
+    st.S[w*D+k]=c;if(corto&&c<3)st.K[w*D+k]=1;
     j.efe.forEach(([kk,mn])=>{if(!st.P[w*D+kk])contarPresencia(w,kk);st.E[w*D+kk]+=mn;st.P[w*D+kk]=1});
     st.ultFin[w]=j.fin;st.ultDur[w]=j.dur;
     if(enAnio(k)){if(c===3)st.noches[w]++;if(c===1)st.cM[w]++;if(c===2)st.cT[w]++}
@@ -317,7 +331,7 @@ function motor(ctx){
   // historia fija
   const base=nuevoEstado(ctx);st=base;
   const irrHist=new Int8Array(NW*D);            // 0 sin datos, 1 trabajó el año anterior, 2 libre el año anterior
-  W.forEach((t,w)=>Object.entries(t.historia).sort().forEach(([iso,s])=>{const k=dayNum(iso)-H0;if(k>=0&&k<kDesde&&CODE[s])aplicar(w,k,CODE[s])}));
+  W.forEach((t,w)=>Object.entries(t.historia).sort().forEach(([iso,s])=>{const k=dayNum(iso)-H0;if(k>=0&&k<kDesde&&CODE[s])aplicar(w,k,CODE[s],!!ctx.cortosIn[`${t.id}|${iso}`])}));
   W.forEach((t,w)=>{
     for(let k=kDesde;k<D;k++){                  // incluye el 1 de enero siguiente
       if(!days[k].irr)continue;
@@ -488,11 +502,13 @@ function motor(ctx){
     if(pv>=0)x+=pv===c?-pesoCambio(k):pesoCambio(k)*0.6;
     if(t.exento&&c===3)x+=300;                  // part-time: la noche del sábado le quita el domingo
     const ayer=k>0?st.S[o+k-1]:0;
-    if(ayer&&st.bS[w]===c&&st.bK[w]===k-1){const l=st.bLargo[w];x+=l<4?-70:l<5?-30:l<6?60:150}
+    // bloques: mañanas y tardes de 3 a 4 días; noches de 2 (a veces 3), como en un rol armado a mano
+    if(ayer&&st.bS[w]===c&&st.bK[w]===k-1){const l=st.bLargo[w];x+=c===3?(l<2?-110:l<3?NOCHE3:250):l<4?-70:l<5?-30:l<6?60:150}
     else if(ayer){x+=((c-ayer+3)%3===1)?150:600;if(ctx.m52&&!t.exento)x+=2500}
     else{
       let libres=0;for(let kk=k-1;kk>=0&&!st.P[o+kk];kk--)libres++;
       if(libres===1)x+=relleno?90:30;
+      if(k>=2&&st.S[o+k-2]===3&&!st.S[o+k-1])x+=TRAS_NOCHE;   // tras las noches: el día que sale y además un día libre
       const ant=st.bS[w]||st.bUlt[w];
       if(ant){const dif=(c-ant+3)%3;x+=dif===1?-15:dif===0?10:30}
     }
@@ -581,12 +597,14 @@ function motor(ctx){
      semana del art. 38 bis con sábados e irrenunciables. Nunca toca lo anterior a `desde`. */
   function crearReparador(st0,rand){
     const NM=ctx.nMeses;
-    const S=st0.S.slice(),E=new Int16Array(NW*D),P=new Uint8Array(NW*D),cov=new Int16Array(D*3);
+    const S=st0.S.slice(),K=st0.K.slice(),E=new Int16Array(NW*D),P=new Uint8Array(NW*D),cov=new Int16Array(D*3);
+    const cortoEn=new Int8Array(D*3);
+    const jd=(w,k,c)=>(K[w*D+k]&&c<3?JC:J)[k*3+c-1];
     const domMes=new Int16Array(NW*NM),domAnio=new Int16Array(NW*NA),irrN=new Int16Array(D);
-    let relajar=false;
+    let relajar=false,usarCortos=false;
     function marcar(w,k,c,sg){
       const o=w*D;
-      for(const [kk,mn] of J[k*3+c-1].efe){
+      for(const [kk,mn] of jd(w,k,c).efe){
         const antes=P[o+kk]>0;
         P[o+kk]+=sg;E[o+kk]+=sg*mn;
         if(antes===P[o+kk]>0)continue;
@@ -595,6 +613,7 @@ function motor(ctx){
         if(d.irr&&irrHist[o+kk]===0)irrN[kk]+=s2;
       }
       cov[k*3+c-1]+=sg;
+      if(K[o+k])cortoEn[k*3+c-1]+=sg;
     }
     for(let w=0;w<NW;w++)for(let k=0;k<D;k++)if(S[w*D+k])marcar(w,k,S[w*D+k],1);
     const minSem=(w,lunes)=>{const ks=ctx.semanas.get(lunes);if(!ks)return 0;let m=0;for(const kk of ks)m+=E[w*D+kk];return m};
@@ -630,13 +649,13 @@ function motor(ctx){
     }
     // ¿es legal el turno que w tiene el día k (ya marcado)?
     function legal(w,k){
-      const o=w*D,t=W[w],c=S[o+k],j=J[k*3+c-1];
+      const o=w*D,t=W[w],c=S[o+k],j=jd(w,k,c);
       for(const [kk,mn] of j.efe){if(AUS[o+kk]||E[o+kk]>600)return false;void mn}
       const prev=k>0?S[o+k-1]:0,next=k+1<D?S[o+k+1]:0;
       if(prev===3&&c!==3)return false;
       if(c===3&&next&&next!==3)return false;
-      if(prev){const jp=J[(k-1)*3+prev-1],gap=(j.ini-jp.fin)/6e4;if(gap<jp.dur||(!relajar&&gap<POLITICA_DESCANSO_MIN))return false}
-      if(next){const jn=J[(k+1)*3+next-1],gap=(jn.ini-j.fin)/6e4;if(gap<j.dur||(!relajar&&gap<POLITICA_DESCANSO_MIN))return false}
+      if(prev){const jp=jd(w,k-1,prev),gap=(j.ini-jp.fin)/6e4;if(gap<jp.dur||(!relajar&&gap<POLITICA_DESCANSO_MIN))return false}
+      if(next){const jn=jd(w,k+1,next),gap=(jn.ini-j.fin)/6e4;if(gap<j.dur||(!relajar&&gap<POLITICA_DESCANSO_MIN))return false}
       const vistos=[];
       for(const [kk] of j.efe){const l=days[kk].lunes;if(vistos.includes(l))continue;vistos.push(l);if(!semanaOk(w,l))return false}
       const k0=j.efe[0][0],k1=j.efe[j.efe.length-1][0];
@@ -678,9 +697,47 @@ function motor(ctx){
       return sueltoOk(w,k0-1)&&sueltoOk(w,k1+1);
     }
     const poner=(w,k,c)=>{S[w*D+k]=c;marcar(w,k,c,1)};
-    const quitar=w=>k=>{const c=S[w*D+k];marcar(w,k,c,-1);S[w*D+k]=0;return c};
+    const quitar=w=>k=>{const o=w*D,c=S[o+k];marcar(w,k,c,-1);K[o+k]=0;S[o+k]=0;return c};
+    // vuelve a poner un turno recién quitado tal como estaba (normal o corto)
+    const reponer=(w,k,c,corto)=>{const o=w*D;K[o+k]=corto&&c<3?1:0;S[o+k]=c;marcar(w,k,c,1)};
+    function acortar(w,k,v){const o=w*D,c=S[o+k];marcar(w,k,c,-1);K[o+k]=v;marcar(w,k,c,1)}
+    // Turnos cortos: si el turno nuevo pasa la jornada de la semana, acorta en una hora turnos de mañana o tarde de
+    // esa semana (no el pasado) donde haya otra persona en el mismo turno y nadie más con turno corto ahí.
+    function acortarPara(w,k){
+      const t=W[w];
+      if(!usarCortos||t.exento||t.pacto)return null;
+      const o=w*D,hechos=[];
+      const deshacer=()=>{hechos.forEach(kk=>acortar(w,kk,0));return null};
+      const ls=[...new Set(jd(w,k,S[o+k]).efe.map(([kk])=>days[kk].lunes))];
+      for(const l of ls){
+        const ks=ctx.semanas.get(l);if(!ks)continue;
+        let exceso=minSem(w,l)-Math.min(t.pactadaMin,days[ks[0]].legal);
+        if(exceso<=0)continue;
+        const holg=kk=>cov[kk*3+S[o+kk]-1]-req[kk*3+S[o+kk]-1];
+        const cand=ks.filter(kk=>kk>=kDesde&&kk<=kFin&&(S[o+kk]===1||S[o+kk]===2)&&!K[o+kk]&&!cortoEn[kk*3+S[o+kk]-1]&&cov[kk*3+S[o+kk]-1]>=2)
+          .sort((a,b)=>holg(b)-holg(a));
+        if(cand.length*60<exceso)return deshacer();
+        for(const kk of cand){if(exceso<=0)break;acortar(w,kk,1);hechos.push(kk);exceso-=60}
+      }
+      if(hechos.length&&legal(w,k))return hechos;
+      return deshacer();
+    }
+    // al final: los turnos cortos que ya no hacen falta (la semana cabe con el turno normal) vuelven a ser normales
+    function alargar(){
+      for(let w=0;w<NW;w++)for(let k=kDesde;k<=kFin;k++){
+        const o=w*D;if(!K[o+k])continue;
+        acortar(w,k,0);
+        if(!semanaOk(w,days[k].lunes)||!legal(w,k))acortar(w,k,1);
+      }
+    }
     // r: día que w acaba de soltar para tomar este (en el modelo 5x2 tampoco puede quedar suelto)
-    function probar(w,k,c,r=-1){poner(w,k,c);if(legal(w,k)&&legal5x2(w,k)&&(r<0||sueltoOk(w,r)))return true;quitar(w)(k);return false}
+    function probar(w,k,c,r=-1){
+      poner(w,k,c);
+      if(legal(w,k)&&legal5x2(w,k)&&(r<0||sueltoOk(w,r)))return true;
+      const h=acortarPara(w,k);
+      if(h){if(legal5x2(w,k)&&(r<0||sueltoOk(w,r)))return true;h.forEach(kk=>acortar(w,kk,0))}
+      quitar(w)(k);return false;
+    }
     const falta=(k,c)=>req[k*3+c-1]-cov[k*3+c-1];
     const libre=(w,k)=>!S[w*D+k];
     const orden=()=>{const a=[...Array(NW).keys()];for(let i=a.length-1;i>0;i--){const r=Math.floor(rand()*(i+1));[a[i],a[r]]=[a[r],a[i]]}return a};
@@ -699,28 +756,28 @@ function motor(ctx){
     function tapar(k,c,prof,veto){
       for(const w of orden())if(libre(w,k)&&probar(w,k,c))return true;
       for(const w of orden()){                       // cambia de turno a quien sobra ese mismo día
-        const c2=S[w*D+k];
+        const c2=S[w*D+k],k2=K[w*D+k];
         if(!c2||c2===c||falta(k,c2)>=0)continue;
-        quitar(w)(k);if(probar(w,k,c))return true;poner(w,k,c2);
+        quitar(w)(k);if(probar(w,k,c))return true;reponer(w,k,c2,k2);
       }
       if(prof<=0)return false;
       for(const w of orden()){                       // cambia de turno a quien está ese día y tapa el turno que deja
-        const c2=S[w*D+k];
+        const c2=S[w*D+k],k2=K[w*D+k];
         if(!c2||c2===c||veto.includes(w))continue;
         quitar(w)(k);
         if(probar(w,k,c)){if(tapar(k,c2,prof-1,[...veto,w]))return true;quitar(w)(k)}
-        poner(w,k,c2);
+        reponer(w,k,c2,k2);
       }
       for(const w of orden()){
         if(!libre(w,k)||veto.includes(w))continue;
         for(const r of candidatos(w,k)){
-          const cr=quitar(w)(r);
+          const kr=K[w*D+r],cr=quitar(w)(r);
           if(probar(w,k,c,r)){
             if(falta(r,cr)<=0)return true;           // ese turno le sobraba al día
             if(tapar(r,cr,prof-1,[...veto,w]))return true;
             quitar(w)(k);
           }
-          poner(w,r,cr);
+          reponer(w,r,cr,kr);
         }
       }
       return false;
@@ -733,9 +790,9 @@ function motor(ctx){
       for(const w of orden()){
         if(!libre(w,k))continue;
         for(const r of candidatos(w,k)){
-          const cr=quitar(w)(r);
+          const kr=K[w*D+r],cr=quitar(w)(r);
           if(probar(w,k,c,r)){if(falta(r,cr)>0)tapar(r,cr,1,[w]);return}
-          poner(w,r,cr);
+          reponer(w,r,cr,kr);
         }
       }
     }
@@ -768,11 +825,11 @@ function motor(ctx){
         while(Date.now()-t0<ms){
           if(fase>=fases.length){
             if(!sobra||!huecos().length)break;
-            desplazar();saltos++;
+            usarCortos=ctx.cortos;desplazar();saltos++;
             if(saltos%15===0){relajar=true;for(const [k,c] of huecos())if(falta(k,c)>0)tapar(k,c,1,[])}
             continue;
           }
-          if(!cola){cola=huecos();mejoro=false;relajar=fases[fase].rel}
+          if(!cola){cola=huecos();mejoro=false;relajar=fases[fase].rel;usarCortos=ctx.cortos}
           if(!cola.length){
             if(mejoro&&vueltas<3){vueltas++;cola=null;continue}
             fase++;vueltas=0;cola=null;continue;
@@ -784,9 +841,13 @@ function motor(ctx){
         return {listo:fase>=fases.length&&(!sobra||!n),avance:Math.min(1,fase/fases.length),faltan:n};
       },
       resultado(){
-        if(!rellenado){rellenado=true;rellenar()}
-        const rol={},hs=[];
-        W.forEach((t,w)=>{for(let k=0;k<=kFin;k++){const c=S[w*D+k];if(c)rol[`${t.id}|${days[k].iso}`]=NAME[c]}});
+        if(!rellenado){
+          rellenado=true;
+          if(ctx.cortos){relajar=false;usarCortos=false;alargar()}
+          rellenar();
+        }
+        const rol={},hs=[],cortos={};
+        W.forEach((t,w)=>{for(let k=0;k<=kFin;k++){const c=S[w*D+k];if(c){rol[`${t.id}|${days[k].iso}`]=NAME[c];if(K[w*D+k])cortos[`${t.id}|${days[k].iso}`]=1}}});
         for(let k=kDesde;k<=kFin;k++)for(let c=1;c<=3;c++){const f=falta(k,c);if(f>0)hs.push({fecha:days[k].iso,turno:NAME[c],faltan:f})}
         const kEne=dayNum(`${ctx.anio}-01-01`)-H0;
         const cont={noches:[],domingos:[],festivos:[],M:[],T:[]};
@@ -797,7 +858,7 @@ function motor(ctx){
           cont.noches.push(n);cont.domingos.push(dm);cont.festivos.push(fe);cont.M.push(m);cont.T.push(ta);
           for(let k=kDesde;k<=kFin;k++){const pv=PREV[o+k];if(pv>=0&&pv!==S[o+k]){cambios++;if(k-kDesde<14)cambiosPronto++}}
         });
-        return {rol,huecos:hs,faltan:hs.reduce((s2,h)=>s2+h.faltan,0),cont,cambios,cambiosPronto};
+        return {rol,cortos,huecos:hs,faltan:hs.reduce((s2,h)=>s2+h.faltan,0),cont,cambios,cambiosPronto};
       }
     };
   }
@@ -895,11 +956,12 @@ function cotas(ctx){
   const sem=['habil','habil','habil','habil','habil','habil','festivo'];
   const turnosSemana=sem.reduce((s,tipo)=>s+SHIFTS.reduce((s2,sh)=>s2+(Number(minimos[tipo][sh])||0),0),0);
   const conPacto=W.length?W.filter(t=>t.pacto&&!t.exento).length/W.length:0;   // con 5x2 nadie usa el pacto
-  const cotaHoras=Math.ceil(turnosSemana/(5+0.6*conPacto));
+  const cotaHoras=Math.ceil(turnosSemana/(ctx.cortos?6:5+0.6*conPacto));
   const toqueTotal=toque.reduce((s,v)=>s+v,0);
   const completos=W.filter(t=>!t.exento).length,exentos=W.length-completos;
   const capacidadDomingos=completos*trabajables+exentos*doms.length;
-  const capacidadSemana=W.reduce((s,t)=>s+(t.pacto?Math.min(t.pactadaMin,42*60)/450:Math.floor(Math.min(t.pactadaMin,42*60)/450)),0);
+  // con turnos cortos, una semana de 42 h da para 6 turnos (3 normales + 3 cortos)
+  const capacidadSemana=W.reduce((s,t)=>s+(t.pacto?Math.min(t.pactadaMin,42*60)/450:ctx.cortos&&!t.exento?Math.min(6,Math.floor(Math.min(t.pactadaMin,42*60)/420)):Math.floor(Math.min(t.pactadaMin,42*60)/450)),0);
   return {domingosAnio:doms.length,libresMinimos:libresMin,sabados:ctx.sabados||0,adicionales:ctx.adicionales??7,trabajables,cotaDomingos,turnosSemana,cotaHoras,
     minimo:Math.max(cotaDomingos,cotaHoras),toqueTotal,toqueDomingo:Math.max(...toque),capacidadDomingos,capacidadSemana,
     faltaDomingos:Math.max(0,toqueTotal-capacidadDomingos),faltaSemana:Math.max(0,turnosSemana-capacidadSemana)};
@@ -945,11 +1007,18 @@ function revisar(input,rol){
   // colaciones escalonadas por turno y día
   const grupos={};
   Object.entries(todos).forEach(([k,s])=>{const [id,iso]=k.split('|');(grupos[`${iso}|${s}`]=grupos[`${iso}|${s}`]||[]).push(id)});
+  // turno corto: la hora que falta (14 a 15 o 15 a 16) la cubre otra persona del mismo turno
+  Object.keys(input.cortos||{}).forEach(k=>{
+    const s=todos[k],[id,iso]=k.split('|');
+    if(!SHIFT_CORTO[s]||dayNum(iso)<desde)return;
+    const n=(grupos[`${iso}|${s}`]||[]).length;
+    if(n<2)h('Política interna (no legal)','Turno corto con otra persona en el mismo turno',id,iso,'ALERTA',`Turno ${s==='M'?'mañana 07:00–14:00':'tarde 16:00–23:00'} solo: de ${s==='M'?'14 a 15':'15 a 16'} h no queda nadie de ese turno`);
+  });
   const colacion={};
   Object.entries(grupos).forEach(([g,ids])=>{const s=g.split('|')[1];ids.sort().forEach((id,i)=>{colacion[`${id}|${g.split('|')[0]}`]=COLACION_VENTANAS[s][i%COLACION_VENTANAS[s].length]})});
   Object.entries(todos).forEach(([k,s])=>{
     const [id,iso]=k.split('|');const n=dayNum(iso);
-    const d=SHIFT_DEF[s];
+    const d=(input.cortos?.[k]&&SHIFT_CORTO[s])||SHIFT_DEF[s];
     const ini=localToUtc(n,d.ini[0],d.ini[1]),fin2=localToUtc(s==='N'?n+1:n,d.fin[0],d.fin[1]);
     const c0=ini+(colacion[k]??0)*6e4;
     (jor[id]=jor[id]||[]).push({n,s,ini,fin:fin2,c0,c1:c0+COLACION_MIN*6e4});
@@ -1135,12 +1204,13 @@ function crearGenerador(input,opts={}){
         const top=Object.entries(motivos).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
         return {...base,ok:false,motivo:ultimoFallo?.motivo||'No se encontró un rol válido',bloqueos:top};
       }
-      let hallazgos=revisar(input,elegido.rol);
+      const conCortos=c=>({...input,cortos:{...ctx.cortosIn,...(c||{})}});
+      let hallazgos=revisar(conCortos(null),elegido.rol);
       let legales=hallazgos.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan'&&x.regla!=='Dotación mínima por turno');
       let reacomodo=null;
       if(!mejor&&repRes&&repRes.faltan<elegido.faltan){
         // el reacomodo solo se usa si la revisión legal independiente lo deja igual de limpio
-        const h2=revisar(input,repRes.rol);
+        const h2=revisar(conCortos(repRes.cortos),repRes.rol);
         const l2=h2.filter(x=>x.estado==='INCUMPLE'&&x.momento==='plan'&&x.regla!=='Dotación mínima por turno');
         if(l2.length<=legales.length){
           reacomodo={antes:elegido.faltan,despues:repRes.faltan};
@@ -1149,7 +1219,7 @@ function crearGenerador(input,opts={}){
       }
       const completo=!mejorH||!!mejor||elegido.faltan===0;
       const top=Object.entries(motivos).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>k);
-      return {...base,ok:legales.length===0&&completo,legal:legales.length===0,parcial:!completo,rol:elegido.rol,hallazgos,
+      return {...base,ok:legales.length===0&&completo,legal:legales.length===0,parcial:!completo,rol:elegido.rol,cortos:{...ctx.cortosIn,...(elegido.cortos||{})},hallazgos,
         huecos:completo?[]:elegido.huecos,faltan:completo?0:elegido.faltan,puntaje:elegido.puntaje,cont:elegido.cont,
         cambios:elegido.cambios,cambiosPronto:elegido.cambiosPronto,bloqueos:completo?[]:top,reacomodo,
         motivo:legales.length?'El rol generado no pasó la revisión legal independiente':completo?'':'Con estos trabajadores no alcanza para cubrir la dotación mínima'};
@@ -1253,7 +1323,8 @@ function generar(input,opts={}){
 }
 
 // Rol (turnos que empiezan) -> registros de la Planificación de la aplicación.
-function aPlanes(rol,trabajadores,desdeIso,hastaIso,ausencias={}){
+// cortos: {'id|iso':1} turnos de una hora menos -> el registro lleva `horario` (07:00–14:00 o 16:00–23:00)
+function aPlanes(rol,trabajadores,desdeIso,hastaIso,ausencias={},cortos={}){
   const d0=dayNum(desdeIso),d1=dayNum(hastaIso);
   const out=[];
   trabajadores.forEach(t=>{
@@ -1265,14 +1336,16 @@ function aPlanes(rol,trabajadores,desdeIso,hastaIso,ausencias={}){
       else if(rol[`${t.id}|${iso}`]==='M')code='B';
       else if(rol[`${t.id}|${iso}`]==='T')code='C';
       else if(!(ausencias[t.id]&&ausencias[t.id].has(iso)))code='D';   // libre, o día en que a las 23:00 empieza una noche
-      if(code)out.push({employeeId:t.id,date:iso,code});
+      if(!code)continue;
+      const corto=(code==='B'||code==='C')&&cortos&&cortos[`${t.id}|${iso}`];
+      out.push(corto?{employeeId:t.id,date:iso,code,horario:code==='B'?'07:00–14:00':'16:00–23:00'}:{employeeId:t.id,date:iso,code});
     }
   });
   return out;
 }
 // Registros de la aplicación -> turnos que empiezan (A del día D = noche que empezó el día D-1).
 function desdePlanes(plans){
-  const historia={},conocidos={},ausencias={};
+  const historia={},conocidos={},ausencias={},cortos={};
   const EXC=['L','V','P','X','Licencia','Vacaciones','Permiso','Ausente','Ausencia'];
   (plans||[]).forEach(p=>{
     if(!p||!p.employeeId||!/^\d{4}-\d{2}-\d{2}$/.test(String(p.date||'')))return;
@@ -1280,11 +1353,13 @@ function desdePlanes(plans){
     (conocidos[id]=conocidos[id]||new Set()).add(p.date);
     const h=historia[id]=historia[id]||{};
     if(p.code==='A')h[isoOf(dayNum(p.date)-1)]='N';
-    else if(p.code==='B')h[p.date]='M';
-    else if(p.code==='C')h[p.date]='T';
+    else if(p.code==='B'||p.code==='C'){
+      h[p.date]=p.code==='B'?'M':'T';
+      if(p.horario===(p.code==='B'?'07:00–14:00':'16:00–23:00'))cortos[`${id}|${p.date}`]=1;
+    }
     else if(EXC.includes(p.code))(ausencias[id]=ausencias[id]||new Set()).add(p.date);
   });
-  return {historia,conocidos,ausencias};
+  return {historia,conocidos,ausencias,cortos};
 }
 
 /* ================================================================== SIMULADOR (¿cuánta gente necesito?) */

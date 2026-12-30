@@ -101,6 +101,37 @@ prueba('compensatorio por festivo trabajado: queda registrado por persona',()=>{
   assert.ok(hs.length>0,'registra los compensatorios');
   assert.ok(hs.every(h=>h.estado==='OK'&&/→ libres/.test(h.detalle)),hs[0]&&hs[0].detalle);
 });
+prueba('turnos cortos: un sexto turno con 3 cortos (42 h) deja menos huecos, sigue legal y se guarda con su horario',()=>{
+  const siete=[...Array(7)].map((_,i)=>({id:`C${i+1}`,inicio:'2020-01-01',horas:42}));
+  const inp={anio:2027,desde:'2027-10-04',trabajadores:siete,articulo38:'2',minimos:{habil:{M:2,T:2,N:2},festivo:{M:1,T:1,N:1}}};
+  const sin=C.generar(inp,{intentos:3}),con=C.generar({...inp,turnosCortos:true},{intentos:3});
+  assert.ok(sin.legal&&con.legal,'los dos legales');
+  assert.deepStrictEqual(sin.cortos,{},'sin la opción no hay turnos cortos');
+  const ks=Object.keys(con.cortos);
+  assert.ok(ks.length>0&&con.faltan<sin.faltan,`huecos ${sin.faltan} -> ${con.faltan} con ${ks.length} turnos cortos`);
+  assert.ok(ks.every(k=>con.rol[k]==='M'||con.rol[k]==='T'),'solo mañana o tarde');
+  // un solo turno corto por turno y día
+  const porTurno={};ks.forEach(k=>{const g=k.split('|')[1]+con.rol[k];porTurno[g]=(porTurno[g]||0)+1});
+  assert.ok(Object.values(porTurno).every(n=>n===1));
+  // contados como turnos normales, alguna semana pasaría las 42 h: la revisión sí mide la hora menos
+  assert.ok(C.revisar(inp,con.rol).some(h=>h.estado==='INCUMPLE'&&/^(Jornada semanal|Sin horas extraordinarias)/.test(h.regla)));
+  // a la Planificación con su horario, y de vuelta
+  const planes=C.aPlanes(con.rol,siete,'2027-10-04','2027-12-31',{},con.cortos);
+  const cortosP=planes.filter(p=>p.horario);
+  assert.strictEqual(cortosP.length,ks.length);
+  assert.ok(cortosP.every(p=>(p.code==='B'&&p.horario==='07:00–14:00')||(p.code==='C'&&p.horario==='16:00–23:00')));
+  assert.deepStrictEqual(Object.keys(C.desdePlanes(planes).cortos).sort(),ks.sort());
+  // un turno corto sin nadie más en su turno queda como aviso
+  const k0=ks[0],[id0,iso0]=k0.split('|');
+  const solo=Object.fromEntries(Object.entries(con.rol).filter(([k,s])=>k===k0||!(k.endsWith('|'+iso0)&&s===con.rol[k0])));
+  assert.ok(C.revisar({...inp,cortos:con.cortos},solo).some(h=>h.regla==='Turno corto con otra persona en el mismo turno'&&h.trabajador===id0));
+});
+prueba('noches en bloques cortos: casi siempre 2 o 3 seguidas',()=>{
+  const largos=[];
+  trabajadores.forEach(t=>{let run=0;for(let n=C._interno.dayNum('2027-01-01');n<=C._interno.dayNum('2027-12-31');n++){if(anual.rol[`${t.id}|${C._interno.isoOf(n)}`]==='N')run++;else{if(run)largos.push(run);run=0}}});
+  const largas=largos.filter(x=>x>3).length;
+  assert.ok(largos.length>0&&largas/largos.length<0.15,`${largas} de ${largos.length} bloques de más de 3 noches`);
+});
 prueba('conversión a Planificación: A en el día en que termina la noche, D en los libres, ida y vuelta exacta',()=>{
   const planes=C.aPlanes(anual.rol,trabajadores,'2027-01-01','2027-12-31');
   const vistos=new Set();

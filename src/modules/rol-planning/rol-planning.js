@@ -19,7 +19,7 @@ const pad=n=>String(n).padStart(2,'0');
 const diasMes=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
 const hoy=new Date();
 
-const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,cantidad:null,puestos:null,horas:{},pacto:false,sinPacto:{},sabados:0,
+const S={anio:hoy.getMonth()>=9?hoy.getFullYear()+1:hoy.getFullYear(),desdeMes:1,minimos:null,cantidad:null,puestos:null,horas:{},pacto:false,sinPacto:{},sabados:0,cortos:true,soloMes:false,
   busy:false,progreso:0,resultado:null,entrada:null,mes:1,error:'',guardado:null,rec:null,vista:'rol',sim:null};
 
 function loadPrefs(){
@@ -32,12 +32,13 @@ function loadPrefs(){
     S.pacto=p.pacto===true;
     if(p.sinPacto&&typeof p.sinPacto==='object')S.sinPacto=p.sinPacto;
     S.sabados=[1,2,3].includes(p.sabados)?p.sabados:0;
+    S.cortos=p.cortos!==false;
   }catch(_){}
   if(!S.minimos)S.minimos=JSON.parse(JSON.stringify(Calc().DEFAULTS.minimos));
 }
 function savePrefs(){try{
   const prev=JSON.parse(localStorage.getItem(PREFS_KEY)||'{}');
-  localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto,sinPacto:S.sinPacto,sabados:S.sabados,...(prev.sim?{sim:prev.sim}:{})}));
+  localStorage.setItem(PREFS_KEY,JSON.stringify({minimos:S.minimos,cantidad:S.cantidad,puestos:S.puestos,horas:S.horas,pacto:S.pacto,sinPacto:S.sinPacto,sabados:S.sabados,cortos:S.cortos,...(prev.sim?{sim:prev.sim}:{})}));
 }catch(_){}}
 
 /* ------------------------------------------------------------ datos de la app */
@@ -73,7 +74,7 @@ function armarEntrada(){
   const desde=`${S.anio}-${pad(S.desdeMes)}-01`;
   const ids=new Set(ps.filter(p=>!p.vacante).map(p=>p.id));
   const planes=(typeof window.PlanningModule?.getAll==='function'?window.PlanningModule.getAll():(st.plans||[])).filter(p=>ids.has(p.employeeId));
-  const {historia,conocidos,ausencias}=C.desdePlanes(planes);
+  const {historia,conocidos,ausencias,cortos}=C.desdePlanes(planes);
   const previo={};                              // lo que ya está planificado desde `desde`: se cambia lo menos posible
   Object.entries(historia).forEach(([id,h])=>Object.keys(h).forEach(iso=>{if(iso>=desde){(previo[id]=previo[id]||{})[iso]=h[iso];delete h[iso]}}));
   (st.absences||[]).forEach(a=>{
@@ -94,7 +95,7 @@ function armarEntrada(){
     }
     ausencias[p.id]=dias;
   });
-  return {anio:S.anio,desde,minimos:S.minimos,pacto:S.pacto,sabados:S.sabados,feriadosExtra,historia,conocidos,ausencias,previo,
+  return {anio:S.anio,desde,minimos:S.minimos,pacto:S.pacto,sabados:S.sabados,turnosCortos:S.cortos,cortos,feriadosExtra,historia,conocidos,ausencias,previo,
     trabajadores:ps.map(p=>({id:p.id,nombre:p.nombre,inicio:/^\d{4}-\d{2}-\d{2}$/.test(p.start||'')?p.start:null,horas:horasDe(p.id),vacante:!!p.vacante,...(S.pacto&&S.sinPacto[p.id]?{pacto:false}:{})}))};
 }
 
@@ -142,15 +143,18 @@ function recomendar(){
 function planesAGuardar(){
   const r=S.resultado,e=S.entrada;
   const C=Calc();
-  const lista=C.aPlanes(r.rol,e.trabajadores.filter(t=>!esVacante(t.id)),e.desde,`${S.anio}-12-31`,e.ausencias);
+  const mes=`${S.anio}-${pad(S.mes)}`;
+  const lista=C.aPlanes(r.rol,e.trabajadores.filter(t=>!esVacante(t.id)),e.desde,`${S.anio}-12-31`,e.ausencias,r.cortos||{})
+    .filter(p=>!S.soloMes||p.date.slice(0,7)===mes);
   const actuales=new Map((window.PlanningModule?.getAll?.()||[]).map(p=>[p.employeeId+'|'+p.date,p]));
   const out={escribir:[],cerrados:0,excepciones:0,iguales:0,cambian:0,nuevos:0};
   lista.forEach(p=>{
     if(cerrado(p.date.slice(0,7))){out.cerrados++;return}
     const a=actuales.get(p.employeeId+'|'+p.date);
     if(a&&EXCEPCIONES.includes(a.code)){out.excepciones++;return}
-    if(a&&a.code===p.code){out.iguales++;return}
+    if(a&&a.code===p.code&&(a.horario||'')===(p.horario||'')){out.iguales++;return}
     if(a)out.cambian++;else out.nuevos++;
+    if(a&&a.horario&&!p.horario)p.horario=undefined;   // vuelve a ser turno normal: se borra el horario corto
     out.escribir.push(p);
   });
   return out;
@@ -168,7 +172,7 @@ function guardar(){
   if(r.parcial)partes.push(`OJO: quedan ${r.faltan} turnos sin cubrir (faltan personas)`);
   const vac=S.entrada.trabajadores.filter(t=>esVacante(t.id)).length;
   if(vac)partes.push(`${vac} puesto(s) por contratar no se guardan: sus turnos quedan sin persona`);
-  if(!confirm(`¿Guardar el rol en la Planificación desde el ${dmy(S.entrada.desde)} hasta el 31-12-${S.anio}?\n\n${partes.join(' · ')}\n\nSe puede deshacer con «Deshacer».`))return;
+  if(!confirm(`¿Guardar el rol en la Planificación ${S.soloMes?`solo de ${MESES[S.mes-1].toLowerCase()} ${S.anio}`:`desde el ${dmy(S.entrada.desde)} hasta el 31-12-${S.anio}`}?\n\n${partes.join(' · ')}\n\nSe puede deshacer con «Deshacer».`))return;
   if(typeof window.snapshot==='function')window.snapshot();
   window.PlanningModule.upsertMany(g.escribir,{save:false});
   if(typeof window.log==='function')window.log(`Planificación rol: ${g.escribir.length} días guardados desde ${S.entrada.desde} (${S.entrada.trabajadores.length} trabajadores, 0 incumplimientos legales${r.parcial?`, ${r.faltan} turnos sin cubrir`:''})`);
@@ -186,6 +190,7 @@ function irAPlanificacion(){
     anio.value=y;mes.value=pad(S.mes);
   }
   if(typeof window.showView==='function')window.showView('planning');
+  if(typeof window.renderPlanning==='function')window.renderPlanning();   // la grilla, en el mes elegido
 }
 
 /* ------------------------------------------------------------ vista */
@@ -228,6 +233,9 @@ function vistaConfig(){
     <label class="rolp-pacto"><input type="checkbox" data-cfg="sabados" ${S.sabados?'checked':''}>
       <span><b>Tenemos acuerdo para dar 3 de los 7 domingos adicionales en sábado (art. 38 bis)</b>
       <small>Cada persona de jornada completa puede trabajar 3 domingos más al año (24 en vez de 21). A cambio, en cada año de contrato tiene al menos 3 fines de semana completos libres: el sábado se da junto a un domingo también libre. Solo vale con acuerdo escrito con los trabajadores o con el sindicato.</small></span></label>
+    <label class="rolp-pacto"><input type="checkbox" data-cfg="cortos" ${S.cortos?'checked':''}>
+      <span><b>Si falta gente, usar turnos cortos para un sexto turno</b>
+      <small>Una persona puede hacer 6 turnos en la semana si 3 son de una hora menos: mañana de 07:00 a 14:00 o tarde de 16:00 a 23:00 (3 de 7,5 h + 3 de 6,5 h = 42 h). Solo donde hay otra persona en ese mismo turno y uno por turno al día. Quien firmó el pacto no los usa. No da más domingos.</small></span></label>
     <div class="rolp-emps">${filas}</div>
     ${(()=>{const c=MESES.map((m,i)=>i+1>=S.desdeMes&&cerrado(`${S.anio}-${pad(i+1)}`)?m:'').filter(Boolean);
       return c.length?`<p class="rolp-warn">${c.join(', ')} ${S.anio} ${c.length>1?'están cerrados':'está cerrado'}: no se guardará ahí. Conviene planificar desde el primer mes abierto para que el rol empalme con lo registrado.</p>`:''})()}
@@ -307,10 +315,18 @@ function vistaResultado(){
   const desde=e.desde,hasta=`${S.anio}-12-31`;
   let turnos=0;Object.entries(r.rol).forEach(([k])=>{const d=k.split('|')[1];if(d>=desde&&d<=hasta)turnos++});
   const semanas=(Date.parse(hasta)-Date.parse(desde))/864e5/7+1/7;
-  const horasProm=turnos*7.5/e.trabajadores.length/semanas;
+  const horasProm=(turnos*7.5-Object.keys(r.cortos||{}).filter(k=>{const d=k.split('|')[1];return d>=desde&&d<=hasta}).length)/e.trabajadores.length/semanas;
   const unaPersona=alertas.filter(h=>h.regla.startsWith('Colación')).length;
-  const plan=C.aPlanes(r.rol,e.trabajadores,`${S.anio}-${pad(S.mes)}-01`,`${S.anio}-${pad(S.mes)}-${diasMes(S.anio,S.mes)}`,e.ausencias);
+  const plan=C.aPlanes(r.rol,e.trabajadores,`${S.anio}-${pad(S.mes)}-01`,`${S.anio}-${pad(S.mes)}-${diasMes(S.anio,S.mes)}`,e.ausencias,r.cortos||{});
   const porClave=new Map(plan.map(p=>[p.employeeId+'|'+p.date,p.code]));
+  const horario=new Map(plan.filter(p=>p.horario).map(p=>[p.employeeId+'|'+p.date,p.horario]));
+  const enRango=k=>{const d=k.split('|')[1];return d>=desde&&d<=hasta};
+  const nCortos=Object.keys(r.cortos||{}).filter(enRango).length;
+  // domingos trabajados en el año hasta el fin del mes que se ve (la noche que sale o entra el domingo cuenta)
+  const finMes=`${S.anio}-${pad(S.mes)}-${pad(diasMes(S.anio,S.mes))}`;
+  const domAnio=id=>{let n=0;for(let d=new Date(Date.UTC(S.anio,0,1,12));d.toISOString().slice(0,10)<=finMes;d.setUTCDate(d.getUTCDate()+1)){
+    if(d.getUTCDay()!==0)continue;const iso=d.toISOString().slice(0,10),sab=new Date(d.getTime()-864e5).toISOString().slice(0,10);
+    if(r.rol[`${id}|${iso}`]||r.rol[`${id}|${sab}`]==='N')n++}return n};
   const nd=diasMes(S.anio,S.mes);
   const fer=C.feriadosLegales(S.anio);Object.assign(fer,e.feriadosExtra||{});
   const cab=[...Array(nd)].map((_,i)=>{
@@ -322,9 +338,11 @@ function vistaResultado(){
     for(let i=1;i<=nd;i++){
       const iso=`${S.anio}-${pad(S.mes)}-${pad(i)}`,code=porClave.get(t.id+'|'+iso);
       const aus=!esVacante(t.id)&&e.ausencias[t.id]?.has(iso);
-      dias+=`<div class="rolp-c ${iso<desde?'pas':''}">${aus&&!code?'<span class="rolp-aus" title="Ausencia registrada">—</span>':code&&code!=='D'?`<span class="cal-dot plan-${code}">${code}</span>`:'<span class="rolp-d">·</span>'}</div>`;
+      const hc=horario.get(t.id+'|'+iso);
+      dias+=`<div class="rolp-c ${iso<desde?'pas':''}">${aus&&!code?'<span class="rolp-aus" title="Ausencia registrada">—</span>':code&&code!=='D'?`<span class="cal-dot plan-${code}${hc?' rolp-corto':''}" ${hc?`title="Turno corto ${hc}"`:''}>${code}</span>`:'<span class="rolp-d">·</span>'}</div>`;
     }
-    return `<div class="rolp-g-row"><div class="rolp-nm" title="${esc(t.nombre)}">${esc(t.nombre)}</div>${dias}</div>`;
+    const dm=domAnio(t.id),tope=horasDe(t.id)>20?r.cotas.trabajables:null;
+    return `<div class="rolp-g-row"><div class="rolp-nm" title="${esc(t.nombre)} · ${dm} domingo(s) trabajado(s) en ${S.anio} hasta fin de ${MESES[S.mes-1].toLowerCase()}${tope?` (máximo ${tope} en el año)`:''}"><span>${esc(t.nombre)}</span><small class="rolp-dom ${tope&&dm>tope?'mal':''}">${dm}${tope?'/'+tope:''}</small></div>${dias}</div>`;
   }).join('');
   const cobertura=['B','C','A'].map(code=>{
     let celdas='';
@@ -342,7 +360,8 @@ function vistaResultado(){
   const resumen=e.trabajadores.map((t,i)=>{
     let n=0,m=0,tt=0;Object.entries(r.rol).forEach(([k,s])=>{const [id,d]=k.split('|');if(id!==t.id||d<desde||d>hasta)return;if(s==='N')n++;else if(s==='M')m++;else tt++});
     const b=oks.concat(r.hallazgos.filter(h=>h.regla.startsWith('7 domingos'))).find(h=>h.trabajador===t.id&&h.regla.startsWith('7 domingos'));
-    return `<tr><td>${esc(t.nombre)}</td><td class="n">${m}</td><td class="n">${tt}</td><td class="n">${n}</td><td class="n">${r.cont.domingos[i]}</td><td class="n">${r.cont.festivos[i]}</td><td class="n">${fmt((m+tt+n)*7.5/semanas)}</td><td>${b?esc(b.detalle):'—'}</td></tr>`;
+    const nc=Object.keys(r.cortos||{}).filter(k=>k.startsWith(t.id+'|')&&enRango(k)).length;
+    return `<tr><td>${esc(t.nombre)}</td><td class="n">${m}</td><td class="n">${tt}</td><td class="n">${n}</td><td class="n">${nc||'—'}</td><td class="n">${r.cont.domingos[i]}</td><td class="n">${r.cont.festivos[i]}</td><td class="n">${fmt(((m+tt+n)*7.5-nc)/semanas)}</td><td>${b?esc(b.detalle):'—'}</td></tr>`;
   }).join('');
   // revisión legal agrupada
   const grupos={};
@@ -359,7 +378,8 @@ function vistaResultado(){
     ${r.legal?`<div class="rolp-save">
       ${S.guardado?`<span class="rolp-saved">✓ ${S.guardado.n.toLocaleString('es-CL')} días guardados en Planificación</span><button class="rolp-btn" data-act="ir">Ver en Planificación</button>`
       :`<button class="rolp-btn ${r.parcial?'':'pri'}" data-act="guardar" ${g.escribir.length?'':'disabled'}>${r.parcial?'Guardar igual (con turnos sin cubrir)':'Guardar en Planificación'}</button>
-       <small>${g.escribir.length?`${g.nuevos.toLocaleString('es-CL')} días nuevos y ${g.cambian.toLocaleString('es-CL')} que cambian, del ${dmy(desde)} al 31-12-${S.anio}.`:'La Planificación ya tiene este rol.'}${g.excepciones?` Licencias, vacaciones y permisos ya cargados se mantienen (${g.excepciones}).`:''}${g.cerrados?` ${g.cerrados} días en meses cerrados no se tocan.`:''}</small>`}
+       <label class="rolp-solomes"><input type="checkbox" data-cfg="solomes" ${S.soloMes?'checked':''}> Guardar solo ${MESES[S.mes-1].toLowerCase()}</label>
+       <small>${g.escribir.length?`${g.nuevos.toLocaleString('es-CL')} días nuevos y ${g.cambian.toLocaleString('es-CL')} que cambian, ${S.soloMes?`solo en ${MESES[S.mes-1].toLowerCase()} (el mes que estás viendo abajo)`:`del ${dmy(desde)} al 31-12-${S.anio}`}.`:S.soloMes?`La Planificación ya tiene ${MESES[S.mes-1].toLowerCase()} igual.`:'La Planificación ya tiene este rol.'}${g.excepciones?` Licencias, vacaciones y permisos ya cargados se mantienen (${g.excepciones}).`:''}${g.cerrados?` ${g.cerrados} días en meses cerrados no se tocan.`:''}</small>`}
     </div>`:''}
   </div>
   <div class="rolp-kpis">
@@ -373,7 +393,7 @@ function vistaResultado(){
       <div class="rolp-acts"><button class="rolp-btn sm" data-act="mes-" ${S.mes<=1?'disabled':''} aria-label="Mes anterior">←</button>
       <select data-cfg="mes">${MESES.map((m,i)=>`<option value="${i+1}" ${i+1===S.mes?'selected':''}>${m}</option>`).join('')}</select>
       <button class="rolp-btn sm" data-act="mes+" ${S.mes>=12?'disabled':''} aria-label="Mes siguiente">→</button></div></div>
-    <div class="rolp-leg"><span><span class="cal-dot plan-B">B</span>Mañana 07–15</span><span><span class="cal-dot plan-C">C</span>Tarde 15–23</span><span><span class="cal-dot plan-A">A</span>Noche 23–07 (se anota el día en que sale)</span><span><span class="rolp-d">·</span>Descanso</span><span><span class="rolp-aus">—</span>Ausencia</span></div>
+    <div class="rolp-leg"><span><span class="cal-dot plan-B">B</span>Mañana 07–15</span><span><span class="cal-dot plan-C">C</span>Tarde 15–23</span><span><span class="cal-dot plan-A">A</span>Noche 23–07 (se anota el día en que sale)</span><span><span class="rolp-d">·</span>Descanso</span><span><span class="rolp-aus">—</span>Ausencia</span>${nCortos?'<span><span class="cal-dot plan-B rolp-corto">B</span>Turno corto: mañana 07–14 o tarde 16–23</span>':''}<span><small class="rolp-dom">9/21</small>Domingos trabajados en el año hasta este mes / máximo</span></div>
     <div class="rolp-grid" style="--nd:${nd}"><div class="rolp-g-row head"><div class="rolp-nm"></div>${cab}</div>${filas}${cobertura}</div>
   </div>
   <div class="rolp-card">
@@ -384,7 +404,7 @@ function vistaResultado(){
   </div>
   <div class="rolp-card">
     <div class="rolp-sh"><h3>Reparto por trabajador</h3><small>del ${dmy(desde)} al 31-12-${S.anio}</small></div>
-    <div class="rolp-tw"><table class="rolp-t"><tr><th>Trabajador</th><th class="n">M</th><th class="n">T</th><th class="n">N</th><th class="n">Domingos</th><th class="n">Festivos</th><th class="n">h/sem</th><th>Art. 38 bis</th></tr>${resumen}</table></div>
+    <div class="rolp-tw"><table class="rolp-t"><tr><th>Trabajador</th><th class="n">M</th><th class="n">T</th><th class="n">N</th><th class="n" title="Turnos cortos: mañana 07–14 o tarde 16–23">Cortos</th><th class="n">Domingos</th><th class="n">Festivos</th><th class="n">h/sem</th><th>Art. 38 bis</th></tr>${resumen}</table></div>
   </div>`;
 }
 
@@ -558,6 +578,8 @@ function onChange(ev){
     const [tipo,x]=t.dataset.simmin.split('.');sim().minimos[tipo][x]=Math.min(6,Math.max(0,Math.round(Number(t.value)||0)));render();
   }else if(t.dataset.cfg==='pacto'){S.pacto=!!t.checked;S.resultado=null;savePrefs();render()}
   else if(t.dataset.firmo){if(t.checked)delete S.sinPacto[t.dataset.firmo];else S.sinPacto[t.dataset.firmo]=true;S.resultado=null;savePrefs();render()}
+  else if(t.dataset.cfg==='cortos'){S.cortos=!!t.checked;S.resultado=null;savePrefs();render()}
+  else if(t.dataset.cfg==='solomes'){S.soloMes=!!t.checked;S.guardado=null;render()}
   else if(t.dataset.cfg==='sabados'){S.sabados=t.checked?3:0;S.resultado=null;savePrefs();render()}
   else if(t.dataset.cfg==='anio'){S.anio=Number(t.value);S.resultado=null;render()}
   else if(t.dataset.cfg==='desde'){S.desdeMes=Number(t.value);S.resultado=null;render()}
