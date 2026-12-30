@@ -350,6 +350,31 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('planificación rol: armar solo un mes avisa cuándo se acaban los domingos y guarda solo ese mes',async()=>{
+    const q=await abrir();
+    await ir(q,'rolPlanning');
+    await q.evaluate(()=>{
+      const S=window.RolPlanningUI.state;
+      Object.assign(S,{anio:2027,desdeMes:10,cantidad:7,puestos:['e0','e1','e2','e3','e4','e5','e6'],horas:{},pacto:false,sabados:0,cortos:true,unMes:false,
+        minimos:{habil:{M:2,T:2,N:1},festivo:{M:2,T:2,N:1}}});
+      window.RolPlanningUI.render();
+    });
+    await q.check('[data-cfg="unmes"]');await q.waitForTimeout(200);
+    assert.ok(/Armar solo el mes de octubre/.test(await q.locator('.rolp-cfg').first().innerText()));
+    await q.click('[data-act="generar"]');
+    await q.waitForFunction(()=>window.RolPlanningUI.state.resultado&&!window.RolPlanningUI.state.busy,null,{timeout:120000});
+    const r=await q.evaluate(()=>{const S=window.RolPlanningUI.state;return {legal:S.resultado.legal,hasta:S.entrada.hasta,max:Object.keys(S.resultado.rol).map(k=>k.split('|')[1]).sort().pop()}});
+    assert.ok(r.legal);assert.strictEqual(r.hasta,'2027-10-31');assert.ok(r.max<='2027-10-31',r.max);
+    assert.ok(/así se gastan con este ritmo/.test(await q.locator('#rolPlanning').innerText()),'aviso de domingos');
+    assert.strictEqual(await q.locator('[data-cfg="solomes"]').count(),0,'ya es un mes: no hace falta «Guardar solo»');
+    await q.click('[data-act="guardar"]');await q.waitForTimeout(500);
+    assert.ok(q.dialogos.some(d=>/Planificación de octubre 2027/.test(d)),q.dialogos.join(' | '));
+    const fuera=await q.evaluate(()=>window.ShiftControlState.get().plans.filter(p=>p.date>='2027-01-05'&&p.date.slice(0,7)!=='2027-10'&&!(p.code==='A'&&p.date==='2027-11-01')).length);
+    assert.strictEqual(fuera,0,'solo octubre');
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('ausencias: «Editar» corrige las fechas sin duplicar y rehace los registros automáticos',async()=>{
     const q=await abrir();
     await ir(q,'absences');

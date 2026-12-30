@@ -43,7 +43,7 @@ const COLACION_VENTANAS={M:[210,240,270,300],T:[210,240,270,300],N:[210,240,270,
 const POLITICA_DESCANSO_MIN=12*60;
 const MAX_CONSECUTIVOS=6;
 const MAX_5X2=5;
-const NOCHE3=20,TRAS_NOCHE=150;           // costo de una 3.ª noche seguida y de volver a trabajar justo después del día en que sale
+const NOCHE3=20,TRAS_NOCHE=150,RESERVA_DOMINGO=250;   // domingos al máximo: no gastar en la semana las horas que necesita el domingo           // costo de una 3.ª noche seguida y de volver a trabajar justo después del día en que sale
 // Pacto de jornada promedio (art. 22 bis, Ley 21.561): ciclos de 4 semanas, máx. 45 h en una semana y no más de
 // dos semanas seguidas sobre el máximo semanal; el promedio del ciclo no supera la jornada legal ni la pactada.
 const PACTO_MAX_SEMANA=45*60,PACTO_SEMANAS=4,PACTO_REF=Math.round(Date.UTC(2024,0,1)/864e5);   // 01-01-2024 es lunes
@@ -214,12 +214,15 @@ function rng(seed){let a=seed>>>0||1;return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Mat
      turnosCortos:bool                         si falta gente, permite un sexto turno acortando en 1 h turnos de mañana
                                                (07–14) o tarde (16–23) de esa semana; el resultado trae `cortos`,
      cortos:{['id|iso']:1}                     turnos cortos ya planificados (historia),
+     domingosAlMaximo:bool                     no reparte los domingos parejo en el año: cada mes usa los que permite
+                                               (2 libres al mes) hasta agotar el cupo del año de contrato,
      feriadosExtra:{[iso]:nombre}              feriados registrados en la aplicación
    } */
 function preparar(input){
   const anio=Number(input.anio);
   const desde=dayNum(input.desde||`${anio}-01-01`);
-  const fin=dayNum(`${anio}-12-31`);
+  // input.hasta (opcional): planificar solo hasta ese día (un mes), sin pasar del 31-12
+  const fin=input.hasta&&/^\d{4}-\d{2}-\d{2}$/.test(input.hasta)?Math.max(desde,Math.min(dayNum(input.hasta),dayNum(`${anio}-12-31`))):dayNum(`${anio}-12-31`);
   const H0=desde-400;                          // historia: año de contrato y feriados del año anterior
   const H1=fin+1;                              // incluye el 1 de enero siguiente (salida de la noche del 31)
   const D=H1-H0+1;
@@ -279,7 +282,7 @@ function preparar(input){
   semanas.forEach((ks,lunes)=>{const c=cicloDe(lunes);if(!ciclos.has(c))ciclos.set(c,[]);ciclos.get(c).push(lunes)});
   // turnos cortos ya planificados antes de `desde` (historia)
   const cortosIn={};Object.keys(input.cortos||{}).forEach(x=>{if(input.cortos[x]&&dayNum(x.split('|')[1])<desde)cortosIn[x]=1});
-  return {anio,desde,fin,H0,H1,D,days,J,JC,cortosIn,cortos:!!input.turnosCortos&&input.modelo!=='5x2',feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
+  return {anio,desde,fin,H0,H1,D,days,J,JC,cortosIn,cortos:!!input.turnosCortos&&input.modelo!=='5x2',domMax:!!input.domingosAlMaximo,feriados,minimos,W,semanas,domingosMes,mesIdx,nMeses:meses.length,domMesTot,
     kDesde:desde-H0,kFin:fin-H0,pacto:!!input.pacto&&input.modelo!=='5x2'&&W.some(t=>t.pacto),sabados,adicionales,ciclos,m52:input.modelo==='5x2'};
 }
 
@@ -423,7 +426,8 @@ function motor(ctx){
         const a=anioIdx[o+kk];
         if(a>=0){
           const an=t.anios[a],idx=an.doms.indexOf(d.n)+1;
-          const ritmo=Math.min(an.cupo,Math.ceil(an.cupo*idx/an.doms.length)+1);
+          // parejo en el año, o (input.domingosAlMaximo) lo que permita el mes hasta agotar el cupo del año
+          const ritmo=ctx.domMax?an.cupo:Math.min(an.cupo,Math.ceil(an.cupo*idx/an.doms.length)+1);
           if(st.domAnio[w*NA+a]+1>ritmo)return 'domingos del art. 38 bis';
         }
       }
@@ -491,7 +495,7 @@ function motor(ctx){
     if(t.exento)return true;
     if(a<0)return false;
     const an=t.anios[a],idx=an.doms.indexOf(days[kk].n)+1;
-    return st.domAnio[w*NA+a]+1<=Math.floor(an.cupo*idx/an.doms.length)-1;
+    return st.domAnio[w*NA+a]+1<=(ctx.domMax?an.cupo:Math.floor(an.cupo*idx/an.doms.length)-1);
   }
   const completos=W.map((t,w)=>w).filter(w=>!W[w].exento);
   const promDom=()=>{if(!completos.length)return 0;let s2=0;completos.forEach(w=>{s2+=st.domingos[w]});return s2/completos.length};
@@ -514,6 +518,17 @@ function motor(ctx){
     }
     const hechos=semana(k).filter(kk=>kk<k&&st.S[o+kk]).length;
     x-=(Math.floor(tope(w,k)/450)-hechos)*12;
+    // domingos al máximo: no gastar en la semana las horas de quien todavía puede trabajar el domingo
+    if(ctx.domMax&&!t.exento&&days[k].wd<6){
+      const kS=k+6-days[k].wd;
+      if(kS<=kFin&&!st.P[o+kS]&&st.domMes[w*ctx.nMeses+ctx.mesIdx[kS]]<ctx.domMesTot[ctx.mesIdx[kS]]-2){
+        const a=anioIdx[o+kS];
+        if(a<0||st.domAnio[w*NA+a]<t.anios[a].cupo){
+          let m=0;J[k*3+c-1].efe.forEach(([kk,mn])=>{if(days[kk].lunes===days[k].lunes)m+=mn});
+          if(usadoSemana(w,k)+m+450>tope(w,k))x+=RESERVA_DOMINGO;
+        }
+      }
+    }
     const prom=a=>{let s=0;for(let i=0;i<NW;i++)s+=a[i];return s/NW};
     if(c===3)x+=(st.noches[w]-prom(st.noches))*6;
     if(c===1)x+=(st.cM[w]-prom(st.cM))*2;
@@ -829,7 +844,8 @@ function motor(ctx){
             if(saltos%15===0){relajar=true;for(const [k,c] of huecos())if(falta(k,c)>0)tapar(k,c,1,[])}
             continue;
           }
-          if(!cola){cola=huecos();mejoro=false;relajar=fases[fase].rel;usarCortos=ctx.cortos}
+          // domingos al máximo: se tapan primero los huecos de los primeros meses (cola.pop toma el último)
+          if(!cola){cola=ctx.domMax?huecos().reverse():huecos();mejoro=false;relajar=fases[fase].rel;usarCortos=ctx.cortos}
           if(!cola.length){
             if(mejoro&&vueltas<3){vueltas++;cola=null;continue}
             fase++;vueltas=0;cola=null;continue;
@@ -975,7 +991,7 @@ const dmyIso=n=>isoOf(n).split('-').reverse().join('-');
 function revisar(input,rol){
   const anio=Number(input.anio);
   const desde=dayNum(input.desde||`${anio}-01-01`);
-  const fin=dayNum(`${anio}-12-31`);
+  const fin=input.hasta&&/^\d{4}-\d{2}-\d{2}$/.test(input.hasta)?Math.max(desde,Math.min(dayNum(input.hasta),dayNum(`${anio}-12-31`))):dayNum(`${anio}-12-31`);
   const H0=desde-400,H1=fin+1;
   const hallazgos=[];
   const h=(norma,regla,trabajador,fecha,estado,detalle)=>hallazgos.push({norma,regla,trabajador,fecha,estado,detalle,

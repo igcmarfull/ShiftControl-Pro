@@ -132,6 +132,20 @@ prueba('noches en bloques cortos: casi siempre 2 o 3 seguidas',()=>{
   const largas=largos.filter(x=>x>3).length;
   assert.ok(largos.length>0&&largas/largos.length<0.15,`${largas} de ${largos.length} bloques de más de 3 noches`);
 });
+prueba('un mes como rol a mano: enero completo con 12 + 2 part-time (3 domingos cada una) y nada después del 31',()=>{
+  const fer={...C.feriadosLegales(2027),...C.feriadosLegales(2028)},semana=new Set();
+  for(let n=C._interno.dayNum('2027-01-01');n<=C._interno.dayNum('2027-02-15');n++){const iso=C._interno.isoOf(n),wd=C._interno.weekday(n);if(wd<5&&!fer[iso])semana.add(iso)}
+  const tr=[...Array(12)].map((_,i)=>({id:`J${i+1}`,inicio:'2020-01-01',horas:42})).concat([{id:'P1',inicio:'2020-01-01',horas:20},{id:'P2',inicio:'2020-01-01',horas:20}]);
+  const inp={anio:2027,desde:'2027-01-01',hasta:'2027-01-31',domingosAlMaximo:true,turnosCortos:true,trabajadores:tr,ausencias:{P1:semana,P2:semana},
+    minimos:{habil:{M:3,T:4,N:2},festivo:{M:3,T:4,N:2},irrenunciable:{M:2,T:3,N:2}}};
+  const r=C.generar(inp,{intentos:4});
+  assert.ok(r.legal,'legal');
+  assert.strictEqual(r.faltan,0,'enero completo');
+  assert.ok(Object.keys(r.rol).every(k=>k.split('|')[1]<='2027-01-31'),'sin turnos después del mes');
+  assert.ok(!r.hallazgos.some(h=>/^\d{4}-\d{2}-\d{2}$/.test(h.fecha)&&h.fecha>'2027-01-31'),'la revisión no mira después del mes');
+  const doms=['2027-01-03','2027-01-10','2027-01-17','2027-01-24','2027-01-31'],ant=d=>C._interno.isoOf(C._interno.dayNum(d)-1);
+  tr.slice(0,12).forEach(t=>{const n=doms.filter(d=>r.rol[`${t.id}|${d}`]||r.rol[`${t.id}|${ant(d)}`]==='N').length;assert.ok(n<=3,`${t.id}: ${n} domingos`)});
+});
 prueba('conversión a Planificación: A en el día en que termina la noche, D en los libres, ida y vuelta exacta',()=>{
   const planes=C.aPlanes(anual.rol,trabajadores,'2027-01-01','2027-12-31');
   const vistos=new Set();
