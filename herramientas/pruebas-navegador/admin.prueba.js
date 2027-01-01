@@ -375,6 +375,22 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('trabajadores: se puede agregar sin RUT aunque otra tampoco tenga, y no se repite el nombre',async()=>{
+    const q=await abrir();
+    await q.evaluate(()=>{window.ShiftControlState.get().employees[11].rut=''});
+    await ir(q,'employees');
+    const agregar=async nombre=>{await q.click('.employees-desktop-head .btn.primary');await q.waitForTimeout(200);await q.fill('#employeeName',nombre);await q.click('#employeeModal button.btn.primary');await q.waitForTimeout(400)};
+    await agregar('Rocío Demo Sinrut');
+    const r=await q.evaluate(()=>{const e=window.ShiftControlState.get().employees.find(x=>x.name==='Rocío Demo Sinrut');return e&&{rut:e.rut,active:e.active}});
+    assert.deepStrictEqual(r,{rut:'',active:true},'quedó guardada');
+    assert.ok((await q.locator('#employeeTable').innerText()).includes('Rocío Demo Sinrut'),'sale en la lista');
+    await agregar('rocío demo  sinrut');
+    assert.ok(q.dialogos.some(d=>/No se agregó: ya existe/.test(d)),q.dialogos.join(' | '));
+    assert.strictEqual(await q.evaluate(()=>window.ShiftControlState.get().employees.filter(x=>/sinrut/i.test(x.name)).length),1);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('planificación: importar rol desde Excel (malla de demostración)',async()=>{
     const q=await abrir();
     await ir(q,'planning');

@@ -8209,7 +8209,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 
 <script src="src/app/state-manager.js?v=20261218-estado"></script>
 <script src="src/ui-pulido.js?v=20261219-auditoria"></script>
-<script src="src/modules/employees/employees.js"></script>
+<script src="src/modules/employees/employees.js?v=20270101-sinrut"></script>
 <script src="src/modules/settings/settings.js"></script>
 <script src="src/modules/additional/additional.js"></script>
 <script src="src/modules/absences/absences.js"></script>
@@ -11613,8 +11613,8 @@ employeeForm.addEventListener('submit',e=>{
 
   if(id){
     EmployeeModule.update(id,data);
-  }else{
-    EmployeeModule.create(data);
+  }else if(!EmployeeModule.create(data)){
+    return alert(`No se agregó: ya existe una trabajadora con ${rut?'ese RUT o ':''}el nombre «${name}».`);
   }
 
   log(`${id?'Trabajador editado':'Trabajador agregado'}: ${data.name}`);

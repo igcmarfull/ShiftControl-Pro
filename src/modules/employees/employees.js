@@ -46,8 +46,13 @@ window.EmployeeModule = {
       state.employees=[];
     }
 
+    // Repetida si tiene el mismo RUT (cuando hay RUT) o el mismo nombre.
+    // Dos trabajadoras sin RUT no son la misma persona.
+    const rutKey = value => String(value||'').replace(/[^0-9kK]/g,'').toUpperCase();
+    const nameKey = value => String(value||'').trim().replace(/\s+/g,' ').toLowerCase();
     const exists = state.employees.some(
-      e => e.rut===data.rut || e.name===data.name
+      e => (rutKey(data.rut) && rutKey(e.rut)===rutKey(data.rut))
+        || (nameKey(data.name) && nameKey(e.name)===nameKey(data.name))
     );
 
     if(exists){
@@ -63,7 +68,7 @@ window.EmployeeModule = {
 
       start: data.start || new Date().toISOString().slice(0,10),
 
-      active:true
+      active: data.active!==false
     };
 
 
