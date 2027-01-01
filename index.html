@@ -122,6 +122,7 @@ tr:last-child td{border-bottom:0}
 .pimp-txt{margin:0 0 10px;font-size:13px}.pimp-mes{display:flex;gap:10px;margin-bottom:10px}.pimp-mes label{display:flex;align-items:center;gap:6px;font-size:13px}
 .pimp-tabla{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}.pimp-tabla table{width:100%;border-collapse:collapse}.pimp-tabla th,.pimp-tabla td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
 .pimp-tabla td small{display:block;color:var(--muted);font-size:11.5px}.pimp-tabla table{table-layout:fixed;min-width:0}.pimp-tabla .select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}.pimp-avisos{margin:10px 0;padding-left:18px;font-size:12.5px;color:var(--muted)}.pimp-avisos .mal{color:#f87171}.pimp-acc{justify-content:flex-end}
+.rcf-txt{margin:0 0 10px;font-size:13px}.rcf-res{margin:0 0 10px;font-size:14px}.rcf-aviso{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:rgba(245,158,11,.12);color:#b45309;font-size:13px}.rcf-chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(148,163,184,.16);color:var(--muted)}.rcf-chip.ok{background:rgba(16,185,129,.14);color:#059669}.rcf-chip.warn{background:rgba(245,158,11,.14);color:#b45309}.rcf-chip.bad{background:rgba(239,68,68,.13);color:#dc2626}.rcf-acc{text-align:right!important;width:96px}.rcf-sin{margin:10px 0 0;font-size:12.5px}.rcf-push{display:flex;align-items:center;gap:8px;margin:12px 0 2px;font-size:13px}.ps-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.ps-push,.ps-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px}.ps-wrap{overflow-x:auto}.ps-t{min-width:0}.ps-t td{vertical-align:middle}.ps-t .op-in{max-width:150px}.ps-t .ps-liq{max-width:110px}
 .od-tag.od-refuerzo{background:rgba(16,185,129,.14);color:#059669;border-color:rgba(16,185,129,.35)}
 .modal-card{width:min(680px,100%);max-height:90vh;overflow:auto;background:#111720;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 30px 90px rgba(0,0,0,.55)}
 .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.modal-head h3{margin:0}.close{border:0;background:transparent;color:#fff;font-size:24px}
@@ -5921,6 +5922,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <link rel="stylesheet" href="src/modules/ops-common/ops-print.css?v=20270130-rrhh2">
 <link rel="stylesheet" href="src/modules/hr/hr.css?v=20270130-rrhh2">
 <link rel="stylesheet" href="src/modules/month-result/partner-report.css?v=20270108-informe-banco">
+<link rel="stylesheet" href="src/modules/partner-view/partner-view.css?v=20270201-socio">
 <link rel="stylesheet" href="src/ui-control.css?v=20261224-control">
 <link rel="stylesheet" href="src/ui-graficos.css?v=20261218-graficos">
 <link rel="stylesheet" href="src/ui-dock.css?v=20261219-auditoria">
@@ -6105,6 +6107,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <button class="nav-btn role-admin-visible" data-view="comunicados"><span>✉</span>Comunicados</button>
     <button class="nav-btn role-admin-visible" data-view="capacitaciones"><span>✓</span>Inducción y capacitaciones</button>
     <button class="nav-btn role-admin-visible" data-view="personas"><span>◎</span>Gestión de personas</button>
+    <button class="nav-btn role-admin-visible" data-view="liquidaciones"><span>$</span>Liquidaciones</button>
     <button class="nav-btn role-admin-visible" data-view="uniformes"><span>⛑</span>Uniformes y EPP</button>
     <button class="nav-btn role-admin-visible" data-view="expiries"><span>⌛</span>Vencimientos</button>
   </div>
@@ -6113,6 +6116,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <div class="nav-group-title">Dinero y reportes</div>
     <button class="nav-btn role-admin-visible" data-view="finance"><span>$</span>Finanzas</button>
     <button class="nav-btn role-admin-visible" data-view="monthResult"><span>＝</span>Resultado del mes</button>
+    <button class="nav-btn role-admin-visible" data-view="socio"><span>◔</span>Vista del socio</button>
     <button class="nav-btn role-admin-visible" data-view="contador"><span>§</span>Para el contador</button>
     <button class="nav-btn role-admin-visible" data-view="extraCost"><span>＋</span>Costo de turnos extra</button>
     <button class="nav-btn role-admin-visible" data-view="weekSummary"><span>▤</span>Resumen de la semana</button>
@@ -6536,7 +6540,7 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
             <button class="btn soft planning-tool planning-tool-extra" onclick="openBulkModal()" title="Asignación masiva"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></span><span class="planning-tool-label">Masiva</span><span class="planning-tool-desktop">Asignación masiva</span></button>
             <details class="planning-tools-menu ui-menu">
               <summary class="btn" aria-haspopup="menu"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>Herramientas<svg class="ui-ico ui-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
-              <div class="ui-menu-panel" role="menu"><button type="button" role="menuitem" onclick="this.closest('details').open=false;duplicatePreviousMonth()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span><b>Duplicar mes anterior</b><small>Copia los turnos del mes pasado</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openPatternModal()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span><b>Aplicar patrón</b><small>Rotación a uno o varios trabajadores</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openBulkModal()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg><span><b>Asignación masiva</b><small>Mismo turno a varias personas o días</small></span></button><button type="button" role="menuitem" data-act="importar-rol" onclick="this.closest('details').open=false;window.PlanningImport&&window.PlanningImport.open()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span><b>Importar rol desde Excel</b><small>Sube una malla hecha a mano</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openAlerts()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span><b>Alertas</b><small>Revisa cargas y turnos sin cubrir</small></span></button></div>
+              <div class="ui-menu-panel" role="menu"><button type="button" role="menuitem" onclick="this.closest('details').open=false;duplicatePreviousMonth()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span><b>Duplicar mes anterior</b><small>Copia los turnos del mes pasado</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openPatternModal()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span><b>Aplicar patrón</b><small>Rotación a uno o varios trabajadores</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openBulkModal()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg><span><b>Asignación masiva</b><small>Mismo turno a varias personas o días</small></span></button><button type="button" role="menuitem" data-act="importar-rol" onclick="this.closest('details').open=false;window.PlanningImport&&window.PlanningImport.open()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg><span><b>Importar rol desde Excel</b><small>Sube una malla hecha a mano</small></span></button><button type="button" role="menuitem" data-act="confirmar-rol" onclick="this.closest('details').open=false;window.RolConfirm&&window.RolConfirm.open()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span><b>Confirmación del rol</b><small>Cada una confirma que vio su rol del mes</small></span></button><button type="button" role="menuitem" onclick="this.closest('details').open=false;openAlerts()"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span><b>Alertas</b><small>Revisa cargas y turnos sin cubrir</small></span></button></div>
             </details>
             <button class="btn primary planning-tool" id="closeMonthBtn" data-permission-action="month-closures.manage" onclick="toggleMonthClose()" title="Cerrar mes"><span class="planning-tool-icon"><svg class="ui-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span class="planning-tool-label">Cerrar</span><span class="planning-tool-desktop">Cerrar mes</span></button>
           </div>
@@ -6786,6 +6790,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
     <section id="comunicados" class="view"><div id="comunicadosRoot"></div></section>
     <section id="capacitaciones" class="view"><div id="capacitacionesRoot"></div></section>
     <section id="personas" class="view"><div id="personasRoot"></div></section>
+    <section id="liquidaciones" class="view"><div id="liquidacionesRoot"></div></section>
+    <section id="socio" class="view"><div id="socioRoot"></div></section>
     <section id="contador" class="view"><div id="contadorRoot"></div></section>
     <section id="reuniones" class="view"><div id="reunionesRoot"></div></section>
     <section id="anticipos" class="view"><div id="anticiposRoot"></div></section>
@@ -8221,6 +8227,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
 <script src="src/modules/planning/planning.js?v=20261229-cortos"></script>
 <script src="src/modules/planning/planning-import-calc.js?v=20270101-imp"></script>
 <script src="src/modules/planning/planning-import.js?v=20270101-imp"></script>
+<script src="src/modules/acuses/acuses-calc.js?v=20270101-acuses"></script>
+<script src="src/modules/acuses/rol-confirm.js?v=20270101-acuses"></script>
 <script src="src/modules/month-closures/month-closures.js"></script>
 <script src="src/modules/attendance/attendance.js"></script>
 <script src="src/modules/shortages/shortages.js"></script>
@@ -19106,7 +19114,7 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/worker-portal/worker-portal-calc.js?v=20261229-cortos"></script>
 <script src="src/modules/worker-portal/worker-portal.js?v=20270129-banco"></script>
 <script src="src/modules/worker-portal/worker-portal-extras.js?v=20270101-operacion"></script>
-<script src="src/modules/worker-portal/worker-portal-ops.js?v=20270131-tienda"></script>
+<script src="src/modules/worker-portal/worker-portal-ops.js?v=20270101-acuses"></script>
 <script src="src/modules/worker-portal/worker-portal-advance.js?v=20270108-anticipos"></script>
 <script src="src/modules/island-cash/island-cash-calc.js?v=20270127-isla2"></script>
 <script src="src/modules/worker-portal/worker-portal-island.js?v=20270127-isla2"></script>
@@ -19189,6 +19197,9 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/island-cash/island-cash.js?v=20270127-isla2"></script>
 <script src="src/modules/store-sheet/store-sheet.js?v=20270128-tienda"></script>
 <script src="src/modules/notices/notices.js?v=20270102-operacion9"></script>
+<script src="src/modules/acuses/payslips.js?v=20270101-acuses"></script>
+<script src="src/modules/partner-view/partner-view-calc.js?v=20270201-socio"></script>
+<script src="src/modules/partner-view/partner-view.js?v=20270201-socio"></script>
 <script src="src/modules/training/training.js?v=20270130-rrhh2"></script>
 <script src="src/modules/advances/advances.js?v=20270124-anticipos-pdf"></script>
 <script src="src/modules/ops-common/ops-print.js?v=20270130-rrhh2"></script>
@@ -19197,8 +19208,8 @@ body[data-role="chief"] .v17-chief-today{display:block}
 <script src="src/modules/accounting/accounting-calc.js?v=20270130-rrhh2"></script>
 <script src="src/modules/accounting/accounting.js?v=20270130-rrhh2"></script>
 <script src="src/modules/meetings/meetings.js?v=20270130-rrhh2"></script>
-<script src="src/v20-interface.js?v=20270130-rrhh2"></script>
-<script src="src/ui-papel.js?v=20270130-rrhh2"></script>
+<script src="src/v20-interface.js?v=20270201-socio"></script>
+<script src="src/ui-papel.js?v=20270201-socio"></script>
 <script src="src/ui-workcenter.js"></script>
 <script src="src/ui-today.js"></script>
 <script src="src/ui-evaluaciones.js"></script>

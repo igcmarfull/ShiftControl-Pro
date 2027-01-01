@@ -29,6 +29,9 @@ const P={
 const icon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[k]||''}</svg>`;
 const of=kind=>O.items.filter(i=>i&&i.kind===kind);
 const pending=i=>i.active&&i.ack_required&&!i.acked_at;
+// Rol del mes y liquidación llegan como «notice» con data.tipo: cambian el título de la tarjeta y el botón.
+const NTIPO={rol:{h:'Tu rol',btn:'Vi mi rol',ok:'Listo: quedó confirmado que viste tu rol',done:'Confirmaste tu rol'},liquidacion:{h:'Liquidación',btn:'Recibí mi liquidación',ok:'Listo: quedó confirmado',done:'Confirmaste que la recibiste'}};
+const ntipo=n=>NTIPO[n?.data?.tipo]||null;
 
 async function load(api){
   if(O.state==='loading'||O.state==='missing')return;
@@ -106,9 +109,10 @@ function card(api,m){
   const unread=of('notice').filter(pending);
   if(unread.length){
     const n=unread[0];
-    out.push(`<section class="wp-card wp-offers wp-xo"><div class="wp-h"><b>Comunicado</b><span>${unread.length===1?'nuevo':`${unread.length} nuevos`}</span></div>
+    const nt=ntipo(n);
+    out.push(`<section class="wp-card wp-offers wp-xo"><div class="wp-h"><b>${nt?nt.h:'Comunicado'}</b><span>${unread.length===1?'nuevo':`${unread.length} nuevos`}</span></div>
       <div class="wp-offer"><div class="wp-offer-t"><span class="wp-sign-i">${icon('bell')}</span><div><b>${esc(n.title)}</b><small>${esc(String(n.body||'').slice(0,110))}${String(n.body||'').length>110?'…':''}</small></div></div>
-      <button type="button" class="wp-primary" data-wp-op-notice="${esc(n.id)}">${icon('bell')}Leer</button></div></section>`);
+      <button type="button" class="wp-primary" data-wp-op-notice="${esc(n.id)}">${icon('bell')}${nt?'Ver':'Leer'}</button></div></section>`);
   }
   // Uniformes por confirmar.
   // Las entregas de cigarros llegan como «uniform» con data.type «cigarros» (sin tocar la base).
@@ -159,10 +163,11 @@ function noticeHtml(api){
   const {esc,svg}=api,list=of('notice');
   const n=list.find(i=>i.id===O.noticeId)||list.find(pending)||list[0];
   if(!n)return '<p class="wp-hint">No hay comunicados.</p>';
-  const others=list.filter(i=>i.id!==n.id).slice(0,8);
-  return `<div class="wp-xo-nh"><small>Comunicado · ${esc(when(n.created_at))} ${esc(hm(n.created_at))}</small><b>${esc(n.title)}</b></div>
+  const others=list.filter(i=>i.id!==n.id&&!(i.data?.anterior&&!i.acked_at)).slice(0,8);
+  const nt=ntipo(n);
+  return `<div class="wp-xo-nh"><small>${nt?nt.h:'Comunicado'} · ${esc(when(n.created_at))} ${esc(hm(n.created_at))}</small><b>${esc(n.title)}</b></div>
     <p class="wp-xo-nb">${esc(n.body||'').replace(/\n/g,'<br>')}</p><p class="wp-hint">De: ${esc(n.author||'Administración')}</p>
-    ${pending(n)?`<button type="button" class="wp-primary wp-xo-full" data-wp-op-ack="${esc(n.id)}" data-ok="Gracias"${O.busy===n.id?' disabled':''}>${svg('check')}${O.busy===n.id?'Guardando…':'Entendido'}</button><p class="wp-hint wp-xo-c2">Queda la hora en que lo leíste.</p>`:n.acked_at?`<p class="wp-hint">${svg('check')} Leído el ${esc(when(n.acked_at))} a las ${esc(hm(n.acked_at))}.</p>`:''}
+    ${pending(n)?`<button type="button" class="wp-primary wp-xo-full" data-wp-op-ack="${esc(n.id)}" data-ok="${nt?nt.ok:'Gracias'}"${O.busy===n.id?' disabled':''}>${svg('check')}${O.busy===n.id?'Guardando…':nt?nt.btn:'Entendido'}</button><p class="wp-hint wp-xo-c2">Queda la hora en que lo leíste.</p>`:n.acked_at?`<p class="wp-hint">${svg('check')} ${nt?nt.done:'Leído'} el ${esc(when(n.acked_at))} a las ${esc(hm(n.acked_at))}.</p>`:''}
     ${others.length?`<div class="wp-xp-g"><small>Comunicados anteriores</small>${others.map(o=>`<button type="button" class="wp-xo-prev" data-wp-op-notice="${esc(o.id)}"><span class="${o.acked_at||!o.ack_required?'ok':'new'}">${o.acked_at?'Leído':o.ack_required?'Nuevo':''}</span><b>${esc(o.title)}</b></button>`).join('')}</div>`:''}`;
 }
 function inductionHtml(api){

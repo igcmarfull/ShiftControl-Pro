@@ -75,7 +75,7 @@ function crear(navegador,base){
 
 (async()=>{
   const pedidas=process.argv.slice(2);
-  const suites=(pedidas.length?pedidas:['admin','tienda','pedido','ventas','estanques','dia','operacion','operacion9','anticipos','cigarros','isla','planilla','reemplazos','rrhh','frio','informe','banco','portal']);
+  const suites=(pedidas.length?pedidas:['admin','tienda','pedido','ventas','estanques','dia','operacion','operacion9','anticipos','cigarros','isla','planilla','reemplazos','rrhh','frio','informe','banco','acuses','portal']);
   const srv=await servidor();
   const base=`http://127.0.0.1:${srv.address().port}`;
   const navegador=await chromium.launch();

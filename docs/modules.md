@@ -55,6 +55,8 @@ Archivo activo: `src/modules/planning/planning.js`.
 
 **Importar rol desde Excel** (Herramientas → «Importar rol desde Excel»; `planning-import-calc.js` + `planning-import.js`): lee una malla hecha a mano (hoja «Publicar» o la primera con una fila «Nombre» y los días 1..31). Códigos: M→B, T→C, N→A el día en que sale (S el día 1 = noche del 31-12), L/C/S→D (la L del Excel es libre, no licencia), M*/T* o una hoja «Nombre | Día | Horario» → turno corto con `horario`; celdas vacías (part-time) no se escriben. Mes y año salen del título («TURNOS ISLA: ENERO 2027») o se eligen. Empareja cada nombre con una trabajadora (acepta abreviaturas como «M. Alejandra C.»; en empate no adivina), muestra cuántos días son nuevos y cuántos reemplazan, no deja la misma trabajadora en dos filas ni importar un mes cerrado, y escribe con `upsertMany` después de `snapshot()` (se puede deshacer).
 
+**Confirmación del rol** (Herramientas → «Confirmación del rol»; `src/modules/acuses/rol-confirm.js`): manda a cada trabajadora su rol del mes al portal con «Vi mi rol» y muestra quién confirmó y a quién le cambió el rol después. Ver `docs/acuses-y-socio.md`.
+
 API observada:
 
 - `getAll()`;
