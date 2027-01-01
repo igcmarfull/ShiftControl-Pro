@@ -375,6 +375,33 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('operación del día: «+ Refuerzo» agrega a alguien sin turno en el rol, se confirma y queda para pagar',async()=>{
+    const q=await abrir();
+    await q.setViewportSize({width:1400,height:1000});
+    const id=await q.evaluate(()=>{const S=window.ShiftControlState.get();const d='2026-12-20';
+      const libre=S.employees.find(e=>e.active!==false&&!S.plans.some(p=>p.employeeId===e.id&&p.date===d&&!['D','P','L','V','X'].includes(p.code)));
+      return libre.id});
+    await ir(q,'today');
+    await q.evaluate(()=>{todayUI.date.value='2026-12-20';renderToday()});
+    const nombre=await q.evaluate(i=>window.ShiftControlState.get().employees.find(e=>e.id===i).name,id);
+    assert.ok(!(await q.locator('#todayDesktopShiftView').innerText()).includes(nombre),'antes no está');
+    await q.click('#todayDesktopShiftView [data-act="refuerzo"]');await q.waitForTimeout(300);
+    assert.strictEqual(await q.inputValue('#additionalDate'),'2026-12-20');
+    assert.strictEqual(await q.inputValue('#additionalReason'),'Refuerzo');
+    await q.selectOption('#additionalEmployee',id);await q.selectOption('#additionalShift','B');
+    await q.click('#additionalModal button.btn.primary');await q.waitForTimeout(500);
+    await ir(q,'today');await q.evaluate(()=>{todayUI.date.value='2026-12-20';renderToday()});
+    const fila=q.locator('.today-desktop-person',{hasText:nombre});
+    assert.strictEqual(await fila.count(),1,'sale en la operación');
+    assert.ok(/Refuerzo/.test(await fila.innerText()));
+    await fila.locator('.today-desktop-action.present').click();await q.waitForTimeout(300);
+    const r=await q.evaluate(i=>{const S=window.ShiftControlState.get();return {ex:(S.executions.find(x=>x.employeeId===i&&x.date==='2026-12-20')||{}).status,
+      ad:S.additional.filter(a=>a.employeeId===i&&a.date==='2026-12-20').map(a=>a.reason+'|'+a.shift+'|'+a.paid),plan:!!S.plans.find(p=>p.employeeId===i&&p.date==='2026-12-20'&&p.code==='B')}},id);
+    assert.deepStrictEqual(r,{ex:'Presente',ad:['Refuerzo|B|Pendiente'],plan:false},'confirmada, para pagar y sin tocar el rol');
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('trabajadores: se puede agregar sin RUT aunque otra tampoco tenga, y no se repite el nombre',async()=>{
     const q=await abrir();
     await q.evaluate(()=>{window.ShiftControlState.get().employees[11].rut=''});

@@ -51,6 +51,8 @@ No se les debe atribuir responsabilidades todavía.
 
 Archivo activo: `src/modules/planning/planning.js`.
 
+**Refuerzos** (Operación del día → «+ Refuerzo»): abre «Registrar jornada adicional» con la fecha del día y motivo «Refuerzo». Una jornada adicional manual (`source` vacío o `manual`, sin reemplazo) de alguien que ese día no tiene turno de trabajo en la Planificación sale en la Operación del día con la etiqueta «Refuerzo» (`todayRefuerzoRows`), se confirma como cualquiera y queda en el Centro de pagos; no escribe en el rol.
+
 **Importar rol desde Excel** (Herramientas → «Importar rol desde Excel»; `planning-import-calc.js` + `planning-import.js`): lee una malla hecha a mano (hoja «Publicar» o la primera con una fila «Nombre» y los días 1..31). Códigos: M→B, T→C, N→A el día en que sale (S el día 1 = noche del 31-12), L/C/S→D (la L del Excel es libre, no licencia), M*/T* o una hoja «Nombre | Día | Horario» → turno corto con `horario`; celdas vacías (part-time) no se escriben. Mes y año salen del título («TURNOS ISLA: ENERO 2027») o se eligen. Empareja cada nombre con una trabajadora (acepta abreviaturas como «M. Alejandra C.»; en empate no adivina), muestra cuántos días son nuevos y cuántos reemplazan, no deja la misma trabajadora en dos filas ni importar un mes cerrado, y escribe con `upsertMany` después de `snapshot()` (se puede deshacer).
 
 API observada:

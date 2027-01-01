@@ -122,6 +122,7 @@ tr:last-child td{border-bottom:0}
 .pimp-txt{margin:0 0 10px;font-size:13px}.pimp-mes{display:flex;gap:10px;margin-bottom:10px}.pimp-mes label{display:flex;align-items:center;gap:6px;font-size:13px}
 .pimp-tabla{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:12px}.pimp-tabla table{width:100%;border-collapse:collapse}.pimp-tabla th,.pimp-tabla td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;font-size:13px}
 .pimp-tabla td small{display:block;color:var(--muted);font-size:11.5px}.pimp-tabla table{table-layout:fixed;min-width:0}.pimp-tabla .select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}.pimp-avisos{margin:10px 0;padding-left:18px;font-size:12.5px;color:var(--muted)}.pimp-avisos .mal{color:#f87171}.pimp-acc{justify-content:flex-end}
+.od-tag.od-refuerzo{background:rgba(16,185,129,.14);color:#059669;border-color:rgba(16,185,129,.35)}
 .modal-card{width:min(680px,100%);max-height:90vh;overflow:auto;background:#111720;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 30px 90px rgba(0,0,0,.55)}
 .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.modal-head h3{margin:0}.close{border:0;background:transparent;color:#fff;font-size:24px}
 .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.form-group{display:grid;gap:6px}.full{grid-column:1/-1}.form-group label{font-size:11px;color:#c2cad5}
@@ -6331,7 +6332,8 @@ body.light #dashboard .v16-station-panel,body.light #dashboard .v16-summary-pane
             <p class="muted" id="todaySummary">14 trabajadores disponibles para 23-07-2026. 12 aún sin revisar. </p><div id="todayCloseState" style="margin-top:8px"><span class="close-state open">○ Jornada abierta</span></div>
           </div>
           <div class="actions">
-            <button class="btn small" onclick="markPendingPresent()">Marcar pendientes presentes</button>
+            <button class="btn small" data-act="refuerzo" data-permission-action="additional.create" onclick="openRefuerzoModal()" title="Alguien que va a trabajar sin estar en el rol">+ Refuerzo</button>
+        <button class="btn small" onclick="markPendingPresent()">Marcar pendientes presentes</button>
             <button class="btn small" id="reopenTodayBtn" onclick="reopenToday()" style="display: none;">Reabrir jornada</button><button class="btn small danger" onclick="clearTodayExecutions()">Reiniciar día</button>
           </div>
         </div>
@@ -9617,7 +9619,36 @@ function todayPlannedRows(date){
       };
 
     })
+    .filter(Boolean)
+    .concat(todayRefuerzoRows(date,role==='chief'?chiefAreaEmployees(active):active));
+}
+
+// Refuerzos: jornadas adicionales registradas a mano (Centro de pagos o «+ Refuerzo») para alguien
+// que ese día no tiene turno en la Planificación. Salen en la Operación del día para confirmarlas,
+// sin tocar el rol. Los reemplazos ya salen en la fila de la persona reemplazada.
+function todayRefuerzoItem(employeeId,date){
+  return (state.additional||[]).find(a=>a.employeeId===employeeId&&a.date===date
+    &&(!a.source||a.source==='manual')&&!a.replacedEmployeeId&&!a.generatedFromExecutionId)||null;
+}
+function todayRefuerzoRows(date,employees){
+  const working=id=>{const p=state.plans.find(x=>x.employeeId===id&&x.date===date);return p&&!['D','P','L','V','X'].includes(p.code)};
+  return employees
+    .filter(emp=>!working(emp.id))
+    .map(emp=>{const a=todayRefuerzoItem(emp.id,date);return a?{plan:{employeeId:emp.id,date,code:['A','B','C'].includes(a.shift)?a.shift:'B',refuerzo:true},employee:emp,refuerzo:a}:null})
     .filter(Boolean);
+}
+function todayRefuerzoTag(emp,date){
+  const p=state.plans.find(x=>x.employeeId===emp.id&&x.date===date);
+  if(p&&!['D','P','L','V','X'].includes(p.code))return '';
+  const a=todayRefuerzoItem(emp.id,date);
+  return a?`<span class="od-tag od-refuerzo" title="${escapeHtml(a.reason||'Refuerzo')}">Refuerzo</span>`:'';
+}
+function openRefuerzoModal(){
+  openAdditionalModal();
+  if(!document.getElementById('additionalModal')?.classList.contains('open'))return;
+  document.getElementById('additionalTitle').textContent='Registrar refuerzo';
+  document.getElementById('additionalDate').value=todayUI.date.value||isoToday;
+  document.getElementById('additionalReason').value='Refuerzo';
 }
 
 function loadTodayBaseSchedule(){
@@ -10342,7 +10373,7 @@ function renderTodayDesktopShiftView(date,rows,execs){
         <div class="today-desktop-person-info">
           <button class="worker-link" onclick="openWorkerDrawer('${emp.id}')">${emp.name}</button>
           <span class="today-desktop-status ${statusClass}">${statusText}</span>
-          ${replacement}${todayAreaTag(emp)}
+          ${replacement}${todayAreaTag(emp)}${todayRefuerzoTag(emp,date)}
         </div>
         ${actions}
       </div>`;
@@ -10366,6 +10397,7 @@ function renderTodayDesktopShiftView(date,rows,execs){
         <p>${rows.length} trabajadores disponibles para ${fmt(date)}.</p>
       </div>
       <div class="today-desktop-summary-actions">
+        <button class="btn small" data-act="refuerzo" data-permission-action="additional.create" onclick="openRefuerzoModal()" title="Alguien que va a trabajar sin estar en el rol">+ Refuerzo</button>
         <button class="btn small" onclick="markPendingPresent()">Marcar pendientes presentes</button>
         <details class="today-more"><summary class="btn small" aria-label="Más acciones">⋯</summary><div class="today-more-menu"><button type="button" class="danger" onclick="this.closest('details').removeAttribute('open');clearTodayExecutions()">Reiniciar día</button></div></details>
       </div>
@@ -10447,7 +10479,7 @@ function renderTodayMobileShiftView(date,rows,execs){
         <div class="today-mobile-avatar">${emp.name.split(' ').map(v=>v[0]).slice(0,2).join('')}</div>
         <div class="today-mobile-person-main">
           <strong>${emp.name}</strong>
-          <span class="today-mobile-status ${statusClass}">${statusText}</span>${todayAreaTag(emp)}
+          <span class="today-mobile-status ${statusClass}">${statusText}</span>${todayAreaTag(emp)}${todayRefuerzoTag(emp,date)}
           ${replacementLine}
         </div>
         ${actionHtml}
