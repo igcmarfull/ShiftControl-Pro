@@ -375,6 +375,34 @@ module.exports=async function({abrir,prueba}){
     await q.context().close();
   });
 
+  await prueba('planificación: importar rol desde Excel (malla de demostración)',async()=>{
+    const q=await abrir();
+    await ir(q,'planning');
+    assert.strictEqual(await q.locator('[data-act="importar-rol"]').count(),1,'opción en Herramientas');
+    const dias=[...Array(31)].map((_,i)=>String(i+1));
+    const L=n=>Array(n).fill('L');
+    const sheets=[{nombre:'Publicar',rows:[['TURNOS ISLA: ENERO 2027'],['Nombre'],['',...dias],
+      ['Camila Rojas','S','M','T*','N','N','S',...L(25)],['J. Soto','M','M','C',...L(28)],['Nadie Inventada','M',...L(30)],['N','Noche']]}];
+    await q.evaluate(s=>window.PlanningImport.cargar(s,'malla.xlsx'),sheets);
+    await q.waitForSelector('#planImportModal.open');
+    const sel=await q.$$eval('[data-pimp-fila]',xs=>xs.map(x=>x.value));
+    assert.deepStrictEqual(sel,['e0','e2',''],'empareja por nombre');
+    const txt=await q.locator('#planImportBody').innerText();
+    assert.ok(/1 fila\(s\) no se importan/.test(txt),txt);
+    // misma trabajadora en dos filas: no deja importar
+    await q.selectOption('[data-pimp-fila="2"]','e0');
+    assert.ok(await q.locator('[data-pimp="importar"]').isDisabled());
+    await q.selectOption('[data-pimp-fila="2"]','');
+    await q.click('[data-pimp="importar"]');await q.waitForTimeout(400);
+    assert.ok(q.dialogos.some(d=>/Importar el rol de enero 2027 para 2/.test(d)),q.dialogos.join(' | '));
+    const r=await q.evaluate(()=>{const P=window.ShiftControlState.get().plans;const g=(e,d)=>P.find(p=>p.employeeId===e&&p.date===d)||{};
+      return [g('e0','2027-01-01').code,g('e0','2027-01-03').code,g('e0','2027-01-03').horario,g('e0','2027-01-05').code,g('e0','2027-01-06').code,g('e2','2027-01-03').code,
+        document.getElementById('planMonth').value,document.getElementById('planYear').value,document.getElementById('planImportModal').classList.contains('open')]});
+    assert.deepStrictEqual(r,['A','C','16:00–23:00','A','A','D','01','2027',false]);
+    assert.deepStrictEqual(q.errores,[]);
+    await q.context().close();
+  });
+
   await prueba('ausencias: «Editar» corrige las fechas sin duplicar y rehace los registros automáticos',async()=>{
     const q=await abrir();
     await ir(q,'absences');
